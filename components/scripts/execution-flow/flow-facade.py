@@ -78,7 +78,7 @@ def main():
         run = getattr(error, 'run', None)
         if run:
             print(f'The flow is at {run["state"]}: execution-flow.py where says what to do.', file=sys.stderr)
-        print(release.WAY_OUT.format(program=os.path.join(HERE, 'free-flow.py'), data=options.data), file=sys.stderr)
+        print(release.WAY_OUT.format(folder=HERE, data=options.data, token=options.token), file=sys.stderr)
         return 3 if refused else 4
     try:
         os.execvp(options.command[0], options.command)

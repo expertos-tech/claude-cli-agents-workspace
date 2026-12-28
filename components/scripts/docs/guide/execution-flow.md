@@ -28,16 +28,21 @@ Its exit is the one of the command; 3: refused, 4: the flow cannot be read, and 
 
 ## The release
 
-When the flow is wrong, the person runs, in a terminal of their own:
+When the flow is wrong, the session asks:
 
 ```sh
-python3 ./execution-flow/free-flow.py --data <dir>          # one flow, up to its end
-python3 ./execution-flow/free-flow.py --data <dir> --all    # every flow, for 24 hours (--hours <n>)
+python3 ./execution-flow/ask-free.py --data <dir> --token <token> "<what is wrong>"
+```
+
+The person answers, in a terminal of their own: the requests are shown, one is chosen, then `y` or `n`.
+
+```sh
+python3 ./execution-flow/free-flow.py --data <dir>          # the requests
+python3 ./execution-flow/free-flow.py --data <dir> --all    # every flow, for 24 hours, with no request
 python3 ./execution-flow/free-flow.py --data <dir> --lock   # ends every release
 ```
 
-- It asks the reason and a confirmation, and gives one token, `<run>-all-<hash>` or `all-<hash>`. The session finds it
-  with `where`.
+- `y` gives one token, `<run>-all-<hash>` or `all-<hash>`. The session finds it with `where`.
 - Under it every script runs, any result of the step is taken, and `done <token> --goto <state>` goes to any step.
 - What the flow would have refused is kept in `<dir>/free/log.jsonl` and shown at the end: what the flow has to learn.
 

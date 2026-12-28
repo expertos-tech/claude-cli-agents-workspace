@@ -262,10 +262,10 @@ def run_command(options):
         where(machine, options)
 
 
-def way_out(options):
+def way_out(options, run=None):
     """What to do when the flow itself is wrong."""
-    program = os.path.join(HERE, 'free-flow.py')
-    print(release.WAY_OUT.format(program=program, data=options.data), file=sys.stderr)
+    token = run['token'] if run else getattr(options, 'token', None) or '<token>'
+    print(release.WAY_OUT.format(folder=HERE, data=options.data, token=token), file=sys.stderr)
 
 
 def main():
@@ -288,7 +288,7 @@ def main():
             sys.stdout, out = sys.stderr, sys.stdout
             show(view(error.run, options.data), whole=True)
             sys.stdout = out
-        way_out(options)
+        way_out(options, error.run)
         return 4 if failed else 3
     return 0
 

@@ -4,6 +4,7 @@ The release is given here by its library: free-flow.py itself refuses to run in 
 scenarios. Run by ../test-execution-flow.sh, or by name: python3 -m unittest test_release.Facade (from this folder).
 """
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -17,6 +18,7 @@ from execution_flow import release  # noqa: E402
 
 FACADE = os.path.join(HERE, '..', 'flow-facade.py')
 FREE = os.path.join(HERE, '..', 'free-flow.py')
+ASK = os.path.join(HERE, '..', 'ask-free.py')
 
 
 class Shared(Case):
@@ -45,7 +47,7 @@ class Facade(Shared):
         token = self.now['token']
         self.facade(token, 'run-test', 'test_order')
         self.assertIn('not in the tests', self.facade(token, 'run-test', 'test_all', code=3))
-        self.assertIn('free-flow.py', self.facade(token, 'commit', code=3))
+        self.assertIn('ask-free.py', self.facade(token, 'commit', code=3))
         self.facade('a1b2c3-0123456789ab', 'run-test', 'test_order', code=3)
 
     def test_the_exit_code_is_the_one_of_the_command(self):
@@ -118,12 +120,12 @@ class Release(Shared):
         with open(os.path.join(self.data, 'runs', self.now['run'] + '.json'), 'w', encoding='utf-8') as file:
             file.write('{broken')
         self.assertIn('THE FLOW IS BROKEN', self.facade(self.now['token'], 'run-test', 'test_order', code=4))
-        self.assertIn('free-flow.py', self.call('where', self.now['token'], code=4).stderr)
+        self.assertIn('ask-free.py', self.call('where', self.now['token'], code=4).stderr)
         self.facade(self.free(), 'commit')
 
     def test_everything_for_some_hours(self):
         """With no flow open, and never past its time."""
-        given = release.grant(self.data, release.WORKSPACE, 'the flow does not start', 24)
+        given = release.grant(self.data, release.WORKSPACE, 'the flow does not start')
         self.facade(given['token'], 'commit')
         self.assertIn(given['token'], self.call('where').stdout)
         path = os.path.join(self.data, 'free', 'workspace.json')
@@ -149,3 +151,40 @@ class Release(Shared):
             self.assertEqual(done.returncode, 3, done.stdout + done.stderr)
             self.assertIn(why, done.stderr)
         self.assertFalse(os.path.exists(os.path.join(self.data, 'free')))
+
+    def ask(self, *arguments, code=0):
+        """A session asks for a release."""
+        line = [sys.executable, '-I', ASK, '--data', self.data, *arguments]
+        done = subprocess.run(line, capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+
+    def test_the_person_sees_only_what_was_asked(self):
+        """A flow with no request, one that ended and one answered are not shown."""
+        self.start('one')
+        self.start('two')
+        self.ask('--token', self.now['token'], 'list-tests fails')
+        self.ask('--token', 'zzz', 'x', code=2)
+        self.ask('--token', self.now['token'], ' ', code=2)
+        (request,) = release.asked(self.data)
+        self.assertEqual((request['name'], request['why']), (self.now['run'], 'list-tests fails'))
+        self.assertIn('classify: two', request['about'])
+        self.free()
+        self.assertEqual(release.asked(self.data), [])
+        self.ask('no flow opens')
+        self.assertEqual([request['name'] for request in release.asked(self.data)], [release.WORKSPACE])
+
+    def test_the_person_chooses_then_says_yes_or_no(self):
+        """The questions of free-flow.py, answered here in place of the terminal."""
+        spec = importlib.util.spec_from_file_location('free_flow', FREE)
+        program = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(program)
+        for typed, released in ((['1', 'n'], False), (['9'], False), (['1', 'y'], True)):
+            self.start()
+            self.ask('--token', self.now['token'], 'list-tests fails')
+            answers, shown = iter(typed), []
+            program.requests(self.data, lambda question, typed=answers: next(typed), shown.append)
+            self.assertIn('list-tests fails', shown[0])
+            self.assertEqual(release.of(self.data, self.now['run']) is not None, released)
+            release.drop_ask(self.data, self.now['run'])
+        program.requests(self.data, None, shown.append)
+        self.assertEqual(shown[-1], 'No request.')

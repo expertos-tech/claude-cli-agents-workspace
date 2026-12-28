@@ -1,7 +1,8 @@
 """The releases the person gives when the flow itself is wrong: one token for everything, up to the end of a run, or of
-every flow of the data folder for some hours.
+every flow of the data folder for 24 hours. The session asks for it; the person says yes or no.
 
 It reads and writes only its own files, <data>/free/, and never the machine: a release holds when the machine is broken.
+    asks/<run>.json what a session asked: {"name": ..., "about": ..., "why": ..., "at": ...}
     <run>.json      the release of a run: {"token": "<run>-all-<hash>", "reason": ..., "at": ...}
     workspace.json  the release of everything: the same, with "until"
     log.jsonl       what was done under a release, one line each: what the flow has to learn
@@ -11,6 +12,7 @@ Example:
     find("/tmp/data", given["token"])  # the release
 """
 
+import contextlib
 import datetime
 import json
 import os
@@ -18,36 +20,85 @@ import re
 import secrets
 
 WORKSPACE = 'workspace'
+HOURS = 24  # how long the release of everything lasts
 WAY_OUT = (
-    'Refused again for the same reason, or the flow itself is wrong: stop trying. Ask the person to run, in a terminal '
-    'of their own, never you:\n  python3 {program} --data {data}\n'
-    'It asks which flow, why, and a confirmation. Tell them what failed, for the why. Then the person says "go on".'
+    'Refused again for the same reason, or the flow itself is wrong: stop trying and ask for its '
+    'release:\n  python3 {folder}/ask-free.py --data {data} --token {token} "<what is wrong>"'
 )
 NAME = re.compile(r'[0-9a-f]{6}|workspace')
 FORMAT = '%Y-%m-%dT%H:%M:%SZ'
 
 
 def now():
+    """The time, in UTC."""
     return datetime.datetime.now(datetime.timezone.utc)
 
 
 def _path(data, name):
+    """A file of the releases."""
     return os.path.join(data, 'free', name)
 
 
-def grant(data, name, reason, hours=None):
-    """The release of a run, or of everything (name "workspace", with its hours)."""
+def _write(path, value):
+    """Keeps a JSON file, replaced in one move."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    temporary = f'{path}.{os.getpid()}.tmp'
+    with open(temporary, 'w', encoding='utf-8') as file:
+        json.dump(value, file, ensure_ascii=False, indent=2)
+    os.replace(temporary, path)
+
+
+def _run(data, name):
+    """The run, read here and not by the machine; empty when it cannot be read."""
+    try:
+        with open(os.path.join(data, 'runs', f'{name}.json'), encoding='utf-8') as file:
+            run = json.load(file)
+        return run if isinstance(run, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def ask(data, name, why):
+    """The request of a session to release a run, or everything (name "workspace"). A new one replaces the last."""
+    if name != WORKSPACE and not (NAME.fullmatch(name) and os.path.exists(os.path.join(data, 'runs', f'{name}.json'))):
+        raise ValueError(f'{name} is no flow of {data}')
+    if not why.strip():
+        raise ValueError('say what is wrong: it is what the person reads')
+    run = _run(data, name)
+    about = 'every flow, for 24 hours' if name == WORKSPACE else f'{run.get("skill", "flow")} {name}'
+    if run.get('state'):
+        about += f' at {run["state"]}: {str(run.get("text", ""))[:60]}'
+    _write(_path(data, f'asks/{name}.json'), {'name': name, 'about': about, 'why': why, 'at': now().strftime(FORMAT)})
+
+
+def asked(data):
+    """The requests not answered yet, the oldest first; the ones of a flow that ended are left out."""
+    folder = _path(data, 'asks')
+    names = [name for name in os.listdir(folder) if name.endswith('.json')] if os.path.isdir(folder) else []
+    found = []
+    for name in names:
+        with open(os.path.join(folder, name), encoding='utf-8') as file:
+            found.append(json.load(file))
+    found = [request for request in found if _run(data, request['name']).get('state') != 'end']
+    return sorted(found, key=lambda request: (request['at'], request['name']))
+
+
+def drop_ask(data, name):
+    """A request answered."""
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(_path(data, f'asks/{name}.json'))
+
+
+def grant(data, name, reason):
+    """The release of a run, or of everything (name "workspace") for 24 hours."""
     if not NAME.fullmatch(name):
         raise ValueError(f'{name} is no run')
     prefix = 'all' if name == WORKSPACE else f'{name}-all'
     given = {'token': f'{prefix}-{secrets.token_hex(6)}', 'reason': reason, 'at': now().strftime(FORMAT)}
-    if hours:
-        given['until'] = (now() + datetime.timedelta(hours=hours)).strftime(FORMAT)
-    os.makedirs(os.path.join(data, 'free'), exist_ok=True)
-    temporary = _path(data, f'{name}.{os.getpid()}.tmp')
-    with open(temporary, 'w', encoding='utf-8') as file:
-        json.dump(given, file, ensure_ascii=False, indent=2)
-    os.replace(temporary, _path(data, f'{name}.json'))
+    if name == WORKSPACE:
+        given['until'] = (now() + datetime.timedelta(hours=HOURS)).strftime(FORMAT)
+    _write(_path(data, f'{name}.json'), given)
+    drop_ask(data, name)
     return given
 
 
@@ -81,6 +132,13 @@ def end(data, name):
     except FileNotFoundError:
         return False
     return True
+
+
+def end_all(data):
+    """Ends every release; their names."""
+    folder = os.path.join(data, 'free')
+    names = [name[:-5] for name in os.listdir(folder) if name.endswith('.json')] if os.path.isdir(folder) else []
+    return sorted(name for name in names if end(data, name))
 
 
 def note(data, token, what):
