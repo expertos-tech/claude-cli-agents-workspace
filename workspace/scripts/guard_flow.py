@@ -1008,7 +1008,7 @@ def command_words(args):
     return ''
 
 
-def command_owned(root=ROOT, pid=None, read=read_process):
+def command_owned(root=ROOT, pid=None, read=read_process, wrapper=None, places=None):
     """True when the git this facade judges runs for the command of a workspace running a step of the flow: up from
     its caller (git_caller), every process runs a script file of the core (script_of under command_places), with no
     code put into it by its environment, up to the topmost such process, which is flow_main of the core's command
@@ -1017,13 +1017,15 @@ def command_owned(root=ROOT, pid=None, read=read_process):
     of the command on the way. Anything else, a process it cannot read, a chain with no such top or longer than
     MAX_CHAIN, is not the flow's: a command the flow runs for the session runs below a shell or a plan file of its own,
     no script of the core, so the chain stops below the command; a component a variable names elsewhere is no file of
-    the core."""
-    places = command_places(root)
-    wrapper = os.path.realpath(os.path.join(root, 'scripts', COMMAND))
+    the core. wrapper and places, given by a caller whose command and components lie elsewhere (the maintenance's
+    tests/caw-work.sh and components/scripts): the command's file and the folders of its programs instead (None:
+    the core's); the wrapper itself counts as a file of the chain wherever it is."""
+    places = command_places(root) if places is None else [os.path.realpath(place) for place in places]
+    wrapper = os.path.realpath(wrapper or os.path.join(root, 'scripts', COMMAND))
     info, top = git_caller(pid, read), None
     for _ in range(MAX_CHAIN):
         script = script_of(info) if info is not None else None
-        if script is None or not any(script.startswith(place + os.sep) for place in places):
+        if script is None or not (script == wrapper or any(script.startswith(place + os.sep) for place in places)):
             break
         if info.env is not None and injected(info.env):
             return False

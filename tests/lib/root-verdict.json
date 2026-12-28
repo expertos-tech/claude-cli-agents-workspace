@@ -1,0 +1,13 @@
+{
+  "tags": ["*"],
+  "allow": [
+    {
+      "kinds": ["root"],
+      "branches": ["developer"],
+      "actions": [
+        "push", "fetch", "commit", "commit-amend", "cherry-pick", "revert", "am", "rebase", "reset", "merge",
+        "merge-ff-only", "pull", "pull-ff-only", "pull-rebase"
+      ]
+    }
+  ]
+}

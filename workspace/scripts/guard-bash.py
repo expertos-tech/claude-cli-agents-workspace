@@ -1065,6 +1065,15 @@ RECORD_WRITE_REASON = (
 )
 
 
+def record_write_verdict(words):
+    """Returns ('deny', RECORD_WRITE_REASON) for the words of the unified command from its subcommand on (aiwp_words)
+    that write the record of a work branch, record <work> with a key=value word; else None. aiwp_verdict asks it first,
+    and so does a caller of the same command under another entry (the maintenance's root guard)."""
+    if words[:1] == ['record'] and any('=' in word for word in words[2:]):
+        return 'deny', RECORD_WRITE_REASON
+    return None
+
+
 def aiwp_verdict(argv):
     """Returns ('deny', reason) for record with a key=value word (RECORD_WRITE_REASON), ('ask', reason) for the commands
     of scripts/aiwp-cmds.sh that the human confirms (apply --apply, close --discard), ('warn', warning) for the ones
@@ -1074,8 +1083,9 @@ def aiwp_verdict(argv):
     are skipped."""
     words = aiwp_words(argv[1:])[0]
     sub = words[0] if words else ''
-    if sub == 'record' and any('=' in word for word in words[2:]):
-        return 'deny', RECORD_WRITE_REASON
+    written = record_write_verdict(words)
+    if written:
+        return written
     if sub == 'deploy':
         return 'warn', warning(
             'aiwp-cmds.sh deploy',
@@ -1778,15 +1788,15 @@ def aiwp_words(words):
     return words[i:], profile
 
 
-def aiwp_script(argv):
-    """Returns (the script word, the words after it) for scripts/aiwp-cmds.sh called directly, by a shell or by source;
-    None otherwise."""
+def aiwp_script(argv, script='aiwp-cmds.sh'):
+    """Returns (the script word, the words after it) for scripts/aiwp-cmds.sh (script: the file name of the entry,
+    another caller's own) called directly, by a shell or by source; None otherwise."""
     name, args = os.path.basename(argv[0]), argv[1:]
-    if name == 'aiwp-cmds.sh':
+    if name == script:
         return argv[0], args
     if name not in SHELLS | {'source', '.'}:
         return None
-    index = next((k for k, a in enumerate(args) if os.path.basename(a) == 'aiwp-cmds.sh'), None)
+    index = next((k for k, a in enumerate(args) if os.path.basename(a) == script), None)
     if index is None:
         return None
     return args[index], args[index + 1 :]
@@ -3735,12 +3745,13 @@ def emit_warnings(warnings):
     print(json.dumps({'systemMessage': '\n'.join(warnings)}))
 
 
-def flow_verdict(parts, folder, root, run, switched):
+def flow_verdict(parts, folder, root, run, switched, kinds=('clone',)):
     """Returns ('deny', reason) for a git command that would move a permanent branch or a tag in a clone of
     .work/clones/ (guard_flow.verdict, an alias the line defines followed first), or None. switched: by folder, the
     permanent branch a checkout or switch earlier on the line moved HEAD to, so a later merge or commit of the same
-    line is judged on it."""
-    if folder is None or repo_kind(run, root, folder) != 'clone':
+    line is judged on it. kinds: the kinds of repository (repo_kind) judged, a clone by default; a caller with a flow
+    of its own elsewhere names its kinds (the maintenance's root guard, its core)."""
+    if folder is None or repo_kind(run, root, folder) not in kinds:
         return None
     key = os.path.normpath(folder)
     reader = FLOW.GitReader(['git', '-C', folder], folder, run, switched.get(key), parts['settings'], line=True)

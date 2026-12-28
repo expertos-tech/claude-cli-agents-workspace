@@ -1932,6 +1932,24 @@ class ReviewFindingsTests(unittest.TestCase):
                         'bash scripts/aiwp-cmds.sh --dry-run record w/c'):  # fmt: skip
             self.assertIsNone(verdict(command, ROOT), command)
 
+    def test_record_write_verdict_alone(self):
+        # aiwp-cmds-switch D10: the record write check, split out of aiwp_verdict, judges the words of the unified
+        # command from its subcommand on, so another entry of the same command (the maintenance's) asks it alone.
+        reason = ('deny', guard.RECORD_WRITE_REASON)
+        for words in (['record', 'w/c', 'base=main'], ['record', 'w', 'base', 'tag=x'], ['record', 'w', 'leave=']):
+            self.assertEqual(guard.record_write_verdict(words), reason, words)
+        for words in (['record', 'w/c'], ['record', 'w/c', 'base', 'source'], ['record'], ['record=x', 'w', 'a=b'],
+                      ['status', 'w', 'a=b'], ['run', 'w', '--', 'x=y'], []):  # fmt: skip
+            self.assertIsNone(guard.record_write_verdict(words), words)
+        self.assertEqual(guard.aiwp_verdict(['aiwp-cmds.sh', '--session', 's', 'record', 'w', 'base=x']), reason)
+        # The entry's file name is a parameter of aiwp_script, the product's own by default.
+        self.assertEqual(guard.aiwp_script(['bash', 'tests/caw-work.sh', 'record', 'w'], script='caw-work.sh'),
+                         ('tests/caw-work.sh', ['record', 'w']))  # fmt: skip
+        found = guard.aiwp_script(['caw-work.sh', 'status'], script='caw-work.sh')
+        self.assertEqual(found, ('caw-work.sh', ['status']))
+        self.assertIsNone(guard.aiwp_script(['bash', 'tests/caw-work.sh', 'record', 'w']))
+        self.assertEqual(guard.aiwp_script(['bash', 'scripts/aiwp-cmds.sh', 'x']), ('scripts/aiwp-cmds.sh', ['x']))
+
     def test_aiwp_components_prefix_asks(self):
         # rules/security.md "Permissions": a script run with no question takes its scope from the session's
         # environment only; AIWP_COMPONENTS picks the code the command and the hooks it wrote run.
