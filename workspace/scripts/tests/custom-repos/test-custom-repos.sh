@@ -142,6 +142,134 @@ legacy_repo() { # item (pocs/<name> or tools/<name>)
   git -C "$C" commit -q -m "chore(custom): $1 becomes a repository of its own"
 }
 
+# The components of the unified command (the record of a work clone): AIWP_COMPONENTS, else the repository's.
+COMPONENTS="${AIWP_COMPONENTS:-}"
+[ -n "$COMPONENTS" ] || COMPONENTS="$(cd "$SCRIPTS/../../components/scripts" 2>/dev/null && pwd -P)" || COMPONENTS=""
+
+# A light workspace with no permanent branch made: the entry of the command and its renderer in scripts/, custom/ with
+# one commit on the branch work holding the POC cache-test.
+record_fixture() {
+  R="$BASE/ws.$CURRENT"
+  C="$R/custom"
+  rm -rf "$R"
+  mkdir -p "$R/scripts/lib" "$R/projects" "$R/.work/clones"
+  cp "$SCRIPTS/custom-repos.sh" "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-profile.py" "$SCRIPTS/git-flow.py" \
+    "$SCRIPTS/git-flow.json" "$SCRIPTS/type-repo.py" "$R/scripts/"
+  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/item-history.sh" "$SCRIPTS/lib/type-legacy.sh" \
+    "$SCRIPTS/lib/type-journal.sh" "$R/scripts/lib/"
+  git init -q -b work "$C"
+  put pocs/cache-test/README.md "# cache-test"
+  git -C "$C" add -A
+  commit_at 1700000000 "feat: cache-test"
+}
+
+# record_clone <work>/<clone> <source> <section>: a work clone on feat/x with one commit, origin/developer on it,
+# recorded under <section> (branch.feat/x: today's record; aiwp: an older core's, with aiwp.branch).
+record_clone() {
+  local c="$R/.work/clones/$1"
+  git init -q -b feat/x "$c"
+  git -C "$c" commit -q --allow-empty -m base
+  git -C "$c" update-ref refs/remotes/origin/developer HEAD
+  [ "$3" != aiwp ] || git -C "$c" config aiwp.branch feat/x
+  git -C "$c" config "$3.source" "$2"
+  git -C "$c" config "$3.base" developer
+}
+
+# crc <args>: custom-repos.sh with the components; output in OUT, status in RC.
+crc() {
+  OUT="$(cd "$R" && AIWP_COMPONENTS="$COMPONENTS" bash scripts/custom-repos.sh "$@" 2>&1)"
+  RC=$?
+}
+
+# BR-8, BR-3: type_stop reads the source and the base of each work clone through scripts/aiwp-cmds.sh record: a clone of
+# today's record (branch.<branch>.*) of an item of the type stops it, and so does one an older core opened (aiwp.*),
+# read with nothing written in it; a clone of custom/ stops it only once it changes <type>/ beyond its base; a folder
+# that is no work branch path is skipped; a record that cannot be read (no components) stops it, naming the clone.
+test_type_stop_reads_the_record() {
+  if [ ! -f "$COMPONENTS/aiwp-cmds/aiwp-cmds.sh" ]; then
+    echo "skip $CURRENT: no components (set AIWP_COMPONENTS)"
+    return 0
+  fi
+  record_fixture
+  local c
+  crc plan custom/pocs
+  rc_is 0
+  has "make custom/pocs"
+  record_clone 2026-12-05-cache/custom--pocs--cache-test "$C/pocs/cache-test" branch.feat/x
+  crc plan custom/pocs
+  rc_is 1
+  has "stop custom/pocs: the work 2026-12-05-cache has a clone of custom/pocs/cache-test: merge or close it first"
+  rm -rf "$R/.work/clones/2026-12-05-cache"
+  c="$R/.work/clones/2026-12-05-old/custom--pocs--cache-test"
+  record_clone 2026-12-05-old/custom--pocs--cache-test "$C/pocs/cache-test" aiwp
+  crc plan custom/pocs
+  rc_is 1
+  has "stop custom/pocs: the work 2026-12-05-old has a clone of custom/pocs/cache-test: merge or close it first"
+  eq "nothing adopted in the clone" "" "$(git -C "$c" config --get branch.feat/x.source)"
+  OUT="$(cd "$R" && env -u AIWP_COMPONENTS bash scripts/custom-repos.sh plan custom/pocs 2>&1)"
+  RC=$?
+  rc_is 1
+  has "stop custom/pocs: the record of the clone 2026-12-05-old/custom--pocs--cache-test cannot be read"
+  has "AIWP_COMPONENTS"
+  rm -rf "$R/.work/clones/2026-12-05-old"
+  c="$R/.work/clones/2026-12-05-notes/custom"
+  record_clone 2026-12-05-notes/custom "$C" branch.feat/x
+  mkdir -p "$R/.work/clones/2026-12-05-plain/folder"
+  crc plan custom/pocs
+  rc_is 0
+  has "make custom/pocs"
+  mkdir -p "$c/pocs/cache-test"
+  printf 'note\n' >"$c/pocs/cache-test/notes.md"
+  git -C "$c" add -A
+  git -C "$c" commit -q -m "docs: notes"
+  crc plan custom/pocs
+  rc_is 1
+  has "stop custom/pocs: the work 2026-12-05-notes changes pocs/ in its clone of custom/: merge or close it first"
+}
+
+# BR-7, BR-8: init-repo.sh opens the clone of a later POC with today's form, open <branch> custom/pocs --work <work>:
+# feat/new-poc-<name> for a new clone, the branch the record of an open clone names (asked of scripts/aiwp-cmds.sh
+# record with --dry-run), and feat/new-poc-<name> again when that record cannot be read. scripts/aiwp-cmds.sh is a
+# stand-in that logs its arguments, answers record from record.txt and makes the clone on open's branch.
+test_init_repo_opens_a_later_item_by_its_branch() {
+  record_fixture
+  cp "$SCRIPTS/init-repo.sh" "$R/scripts/"
+  printf '0.2.0\n' >"$R/VERSION"
+  git init -q -b work "$C/pocs"
+  cat >"$R/scripts/aiwp-cmds.sh" <<STUB
+#!/usr/bin/env bash
+printf '%s\\n' "\$*" >>"$R/calls.log"
+case "\$1" in
+  --dry-run) [ -f "$R/record.txt" ] || exit 1; cat "$R/record.txt" ;;
+  open)
+    work="\${5:-}"
+    [ -d "$R/.work/clones/\$work/custom--pocs/.git" ] || git init -q -b "\$2" "$R/.work/clones/\$work/custom--pocs"
+    echo "path: .work/clones/\$work/custom--pocs"
+    ;;
+esac
+STUB
+  OUT="$(cd "$R" && bash scripts/init-repo.sh --type poc --name queue-test --work 2026-12-05-queue 2>&1)"
+  RC=$?
+  rc_is 0
+  has "next: /merge takes custom/pocs/queue-test into developer"
+  eq "a new clone: open with the default branch" "open feat/new-poc-queue-test custom/pocs --work 2026-12-05-queue" \
+    "$(cat "$R/calls.log")"
+  eq "committed on that branch" feat/new-poc-queue-test \
+    "$(git -C "$R/.work/clones/2026-12-05-queue/custom--pocs" symbolic-ref --short HEAD)"
+  : >"$R/calls.log"
+  printf 'branch=feat/new-poc-queue-test\nbase=developer\n' >"$R/record.txt"
+  OUT="$(cd "$R" && bash scripts/init-repo.sh --type poc --name second-test --work 2026-12-05-queue 2>&1)"
+  RC=$?
+  rc_is 0
+  eq "an open clone: its record's branch" "$(printf '%s\n' '--dry-run record 2026-12-05-queue/custom--pocs' \
+    'open feat/new-poc-queue-test custom/pocs --work 2026-12-05-queue')" "$(cat "$R/calls.log")"
+  : >"$R/calls.log"
+  rm "$R/record.txt"
+  OUT="$(cd "$R" && bash scripts/init-repo.sh --type poc --name third-test --work 2026-12-05-queue 2>&1)"
+  eq "a record that cannot be read: the default branch" "$(printf '%s\n' '--dry-run record 2026-12-05-queue/custom--pocs' \
+    'open feat/new-poc-third-test custom/pocs --work 2026-12-05-queue')" "$(cat "$R/calls.log")"
+}
+
 # The unit tests of scripts/type-repo.py (the items, what a range touches, the test command of an item's README).
 test_type_repo_units() {
   OUT="$(python3 -I -m unittest discover -s "$SCRIPTS/tests" -p test_type_repo.py 2>&1)"
@@ -307,14 +435,7 @@ test_refusals_change_nothing() {
   [ -d "$C/pocs/fresh-idea/.git" ]; check "the legacy repository stays" $?
   rm -rf "$C/pocs/fresh-idea/.git"
   git -C "$C" revert --no-edit HEAD >/dev/null
-  # An open work clone of a legacy item repository of the type.
-  mkdir -p "$R/.work/clones/2026-12-05-cache"
-  git init -q "$R/.work/clones/2026-12-05-cache/custom--pocs--cache-test"
-  git -C "$R/.work/clones/2026-12-05-cache/custom--pocs--cache-test" config aiwp.source "$C/pocs/cache-test"
-  cr plan custom/pocs
-  rc_is 1
-  has "stop custom/pocs: the work 2026-12-05-cache has a clone of custom/pocs/cache-test: merge or close it first"
-  rm -rf "$R/.work/clones/2026-12-05-cache"
+  # An open work clone of a legacy item repository of the type: test_type_stop_reads_the_record.
   git -C "$C" switch -q --detach
   cr apply
   rc_is 1

@@ -3,14 +3,16 @@
 # repository's own git config, the refusal of a flow merge that needs it where it is not configured, and the check of
 # the indexes a merge brought in. A .gitattributes line "<index.json> merge=aiwp-index" declares it; git falls back to a
 # plain text merge, with no error, when it is declared and not configured: hence the refusal before the merge and the
-# check after it. Sourced by scripts/aiwp-cmds.sh (open), scripts/aiwp-gate.sh (phase 1), scripts/setup-claude.sh
-# (custom/) and the maintenance (tests/caw-work.sh open and run, tests/lib/flow.sh). A repository with no index (no path
-# with the attribute) is never touched by the refusal or the check; a merge stopped only on the files of items whose
-# index the driver merged is completed where the merged index names them (index_merge_resolve: tests/caw-work.sh run
-# and step start). Functions return 1, saying why on stderr. Below
+# check after it. Sourced by scripts/aiwp-gate.sh (phase 1), scripts/setup-claude.sh (custom/) and the maintenance
+# (tests/caw-work.sh open and run, tests/lib/flow.sh); the clones of scripts/aiwp-cmds.sh open get the driver from the
+# unified command itself. A repository with no index (no path with the attribute) is never touched by the refusal or
+# the check; a merge stopped only on the files of items whose index the driver merged is completed where the merged
+# index names them (index_merge_resolve: tests/caw-work.sh run and step start). Functions return 1, saying why on
+# stderr. Below
 # them, the commits of an operation on an index, checked by index.py shape before HEAD moves (index_commit), and the
 # clone of the moves (index_move_*), where every commit that moves the index of custom/ is made and pushed from, never
-# in the checkout of custom/; sourced for it by scripts/aiwp-cmds.sh, scripts/aiwp-flow.sh and scripts/docker-fix.sh.
+# in the checkout of custom/; sourced for it by scripts/docker-fix.sh (the moves of scripts/aiwp-cmds.sh and of its
+# promote qa|main are the unified command's own).
 
 INDEX_DRIVER=aiwp-index
 INDEX_DRIVER_NAME="the index.json merge of scripts/index.py"
@@ -270,7 +272,8 @@ main()' "$repo")" || { echo "the conflicts of the merge in $repo could not be re
 # index_step_state <index.py> <data root> <request name>
 # Prints "<steps> <current step> <its status> <its base: 1 or 0>" of a request: the current step is the one doing,
 # else the first one not done ("-" when every step is done, or there is none). Read only. Fails when the index cannot
-# show the request. Used by scripts/aiwp-cmds.sh step start and step done, and the maintenance's.
+# show the request. Used by the maintenance's step start and step done (scripts/aiwp-cmds.sh step is the unified
+# command's).
 index_step_state() {
   local out
   out="$(python3 -I -B "$1" --root "$2" show "request:$3" --json)" || return 1
@@ -290,8 +293,8 @@ else:
 # enters its base, and the request dev, only after its last step (index.py steps-left). The reason names the steps left
 # and the next one, the command that runs it (/request <name> in the product) and that nothing changed. Every step done,
 # or one step or none: returns 0, printing nothing. An index that cannot answer (no entry, a broken index) refuses too,
-# with its error. Called before anything changes by scripts/aiwp-gate.sh (phases 1 and 2), scripts/aiwp-cmds.sh merged
-# and the maintenance's merge.
+# with its error. Called before anything changes by scripts/aiwp-gate.sh (phases 1 and 2) and the maintenance's merge
+# (scripts/aiwp-cmds.sh merged refuses it in the unified command).
 index_steps_done() {
   local script="$1" data="$2" name="$3" run="$4" out next
   if out="$(python3 -I -B "$script" --root "$data" steps-left "$name" 2>&1)"; then
@@ -311,8 +314,9 @@ index_steps_done() {
 # index from HEAD, so the index file and the working tree of the repository, which another session may use, are never
 # touched but for the paths of the operation; checked by index.py shape before HEAD moves; HEAD moved only from the
 # commit read (compare and swap), once more on the new HEAD when another commit came meanwhile (the shape check then
-# refuses a path that commit changed). Sourced by scripts/aiwp-cmds.sh (open --request, close --discard, merged, and
-# the step records of index set --step, index_head_set).
+# refuses a path that commit changed). Sourced by scripts/docker-fix.sh, scripts/lib/flow-migration.sh and the
+# maintenance (scripts/aiwp-cmds.sh open --request, close --discard, merged and index set --step commit by the unified
+# command).
 
 # index_commit_object <repo> <index.py> <data root> <message> <shape arguments> <head> <path>...
 # Prints a commit of the paths given (relative to the repository; a path missing on disk is removed) on <head>,
@@ -768,8 +772,8 @@ index_push() {
 # attention: line). With
 # no remote, custom/ is the remote: the commits go back to its branch by compare and swap, and its working tree
 # follows for the paths they changed (index_follow_tree). The commit and shape checks of an operation run unchanged in
-# the clone: the caller points its data root at it. Sourced by scripts/aiwp-cmds.sh, scripts/aiwp-flow.sh (the
-# promotion) and scripts/docker-fix.sh; sourced again, an open clone stays open.
+# the clone: the caller points its data root at it. Sourced by scripts/docker-fix.sh; sourced again, an open clone stays
+# open.
 
 INDEX_MOVE_DIR="${INDEX_MOVE_DIR:-}"      # the temporary folder holding the clone
 INDEX_MOVE_CLONE="${INDEX_MOVE_CLONE:-}"    # the clone, named as the checkout (the paths of the entries start with that name)

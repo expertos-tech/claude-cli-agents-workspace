@@ -5,18 +5,20 @@ Usage: python3 -I -B scripts/session-clones.py --root <dir> --session <id> --nam
        python3 -I -B scripts/session-clones.py --help
 
 A clone is ready when:
-  - its own configuration (git config --local) has <namespace>.session equal to --session: the session that opened it,
-    or opened it again, owns it (aiwp-cmds.sh open writes aiwp.session);
-  - its HEAD has at least one commit that the local ref origin/<base> does not have, <base> being
-    <namespace>.base of the same configuration. The ref is read as git holds it, never fetched: a clone with no
-    such base or no such ref, or with HEAD on its base, is not ready.
+  - its record, in its own configuration (git config --local), has a session equal to --session: the session that
+    opened it, or opened it again, owns it. The record is branch.<branch>.session and branch.<branch>.base of the one
+    local branch that records a base (aiwp-cmds.sh open writes them); a clone where no branch, or more than one,
+    records a base falls back to the record of an older core, <namespace>.session and <namespace>.base;
+  - its HEAD has at least one commit that the local ref origin/<base> does not have, <base> being the base of the
+    same record. The ref is read as git holds it, never fetched: a clone with no such base or no such ref, or with
+    HEAD on its base, is not ready.
 Anything else under .work/clones/ (a file, a link, a folder with no .git, a folder of another session) is skipped,
 silently, as is a clone git cannot read.
 
 --root <dir>          The folder holding .work/clones/ (an installed workspace's root, or the maintenance's).
 --session <id>        The Claude Code session id: a plain name (letters, digits, '.', '_', '-'; 128 at most).
---namespace <name>    The configuration section of the clones: aiwp in an installed workspace, caw in the
-                      maintenance (caw.session, caw.base).
+--namespace <name>    The configuration section of the record of an older core, read when a clone has no
+                      branch record: aiwp in an installed workspace, caw in the maintenance (caw.session, caw.base).
 --json                One JSON document, {"clones": [{"clone": "<work>/<clone>", "head": "<sha>"}, ...]}, in place of
                       the lines.
 
@@ -103,13 +105,30 @@ def candidates(root):
             yield f'{work}/{name}', path
 
 
+def clone_record(path, namespace):
+    """Returns (session, base) of a clone's record, each None when missing, in one git call: the branch record
+    (branch.<branch>.session and .base of the one local branch whose record holds a base), else, with no such branch
+    or more than one, the legacy record (<namespace>.session and <namespace>.base); (None, None) when git fails."""
+    legacy = namespace.lower()
+    listed = git(path, 'config', '--local', '--get-regexp', rf'^(branch\..*\.(base|session)|{legacy}\.(base|session))$')
+    branches, old = {}, {}
+    for line in (listed or '').splitlines():
+        name, _, value = line.partition(' ')
+        if name.startswith('branch.'):
+            branch, _, key = name[len('branch.') :].rpartition('.')
+            branches.setdefault(branch, {})[key] = value
+        else:
+            old[name.rpartition('.')[2]] = value
+    recorded = [keys for keys in branches.values() if keys.get('base')]
+    found = recorded[0] if len(recorded) == 1 else old
+    return found.get('session'), found.get('base')
+
+
 def ready_head(path, session, namespace):
     """Returns the HEAD sha of a clone when it is ready (owned by the session, a commit ahead of origin/<base>), else
     None."""
-    if git(path, 'config', '--local', '--get', f'{namespace}.session') != session:
-        return None
-    base = git(path, 'config', '--local', '--get', f'{namespace}.base')
-    if not base:
+    owner, base = clone_record(path, namespace)
+    if owner != session or not base:
         return None
     head = git(path, 'rev-parse', '--verify', '-q', 'HEAD^{commit}')
     if not head or not SHA.fullmatch(head):

@@ -34,10 +34,11 @@ Usage: scripts/init-repo.sh --type <project|poc|tool> --name <kebab-name> [--par
              must be a repo of its own with a commit, on a branch, its .gitignore with no change uncommitted, and no
              stop reason (custom-repos.sh plan): else exit 1, nothing created. No remote: the person gives it one.
            - Every later item goes in through a work clone, never a commit on developer: bash scripts/aiwp-cmds.sh
-             open <work> custom/<type> (<work> from --work, else <yyyy-mm-dd>-new-<poc|tool>-<name>, on
-             feat/new-<poc|tool>-<name> when the clone is new), the files and the index row written in the clone, one
-             commit "feat(<name>): initial structure" there (pushed by the clone's hook); it prints "path: <clone>"
-             and "next: /merge takes custom/<type>/<name> into developer". The item is then worked in that clone.
+             open <branch> custom/<type> --work <work> (<work> from --work, else <yyyy-mm-dd>-new-<poc|tool>-<name>;
+             <branch> feat/new-<poc|tool>-<name> when the clone is new, else the branch its record names), the files
+             and the index row written in the clone, one commit "feat(<name>): initial structure" there (pushed by the
+             clone's hook); it prints "path: <clone>" and "next: /merge takes custom/<type>/<name> into developer".
+             The item is then worked in that clone.
            - An older workspace whose custom/<type>/<name> is a repository of its own (a legacy item repository,
              until aiwp update brings it into the repository of its type): only its missing base files and row.
   --work <work>  poc and tool only (else exit 2): the work of the clone of a later item, <yyyy-mm-dd>-<kebab-slug>.
@@ -267,13 +268,15 @@ fi
 if [ "$route" = clone ]; then
   # A later item: the work clone of the type repository, never a commit on its developer.
   [ -n "$work" ] || work="$today-new-$type-$name"
-  open_args=(open "$work" "custom/${type}s")
-  # A clone open already is reused on its own branch; a new one gets feat/new-<poc|tool>-<name>.
+  # A clone open already is reused on the branch its record names (read with no write: --dry-run); a new one gets
+  # feat/new-<poc|tool>-<name>.
+  branch=""
   if [ -e "$root/.work/clones/$work/custom--${type}s" ]; then
-    open_args+=(--branch "$(git -C "$root/.work/clones/$work/custom--${type}s" config --get aiwp.branch || echo "feat/new-$type-$name")")
-  else
-    open_args+=(--branch "feat/new-$type-$name")
+    branch="$(bash "$root/scripts/aiwp-cmds.sh" --dry-run record "$work/custom--${type}s" 2>/dev/null |
+      sed -n 's/^branch=//p' | head -n 1)" || branch=""
   fi
+  [ -n "$branch" ] || branch="feat/new-$type-$name"
+  open_args=(open "$branch" "custom/${type}s" --work "$work")
   opened="$(bash "$root/scripts/aiwp-cmds.sh" "${open_args[@]}")" ||
     { printf '%s\n' "$opened"; echo "error: the clone of custom/${type}s could not be opened (above); nothing created" >&2; exit 1; }
   printf '%s\n' "$opened" | grep -v '^path: ' || true

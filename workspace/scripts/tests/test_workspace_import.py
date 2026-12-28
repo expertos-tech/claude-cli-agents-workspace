@@ -1263,8 +1263,19 @@ class ApplyStepsTest(Base):
         clone = runner.open_clone('pocs')
         self.assertTrue(clone.endswith(f'{day}-import-older-3/custom--pocs'))
         opened = [c for c in self.fake.calls if c[:3] == ['bash', 'scripts/aiwp-cmds.sh', 'open']]
-        self.assertEqual(opened, [['bash', 'scripts/aiwp-cmds.sh', 'open', f'{day}-import-older-3', 'custom/pocs',
-                                   '--branch', 'feat/import-older-3', '--resume']])  # fmt: skip
+        self.assertEqual(opened, [['bash', 'scripts/aiwp-cmds.sh', 'open', 'feat/import-older-3', 'custom/pocs',
+                                   '--work', f'{day}-import-older-3', '--resume']])  # fmt: skip
+        # BR-8: the record of the clone (read by the command, with --dry-run) names its branch: reused, no open.
+        record = ['bash', 'scripts/aiwp-cmds.sh', '--dry-run', 'record', f'{day}-import-older-3/custom--pocs']
+        self.assertIn(record, self.fake.calls)
+        self.fake.scripts['scripts/aiwp-cmds.sh --dry-run'] = (0, 'branch=feat/import-older-3\nbase=developer\n')
+        self.fake.calls.clear()
+        self.assertEqual(runner.open_clone('pocs'), clone)
+        self.assertEqual(self.fake.calls, [record])
+        self.fake.scripts['scripts/aiwp-cmds.sh --dry-run'] = (0, 'branch=feat/other\nbase=developer\n')
+        self.fake.calls.clear()
+        runner.open_clone('pocs')
+        self.assertEqual([c[2] for c in self.fake.calls], ['--dry-run', 'open'])
 
     def test_ac6_a_checkout_folder_made_after_the_plan_is_refused_in_the_clone_route(self):
         """AC-6, route clone: custom/<type>/<name> in the checkout that this import did not make stops the step,

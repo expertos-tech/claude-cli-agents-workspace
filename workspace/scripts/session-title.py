@@ -66,19 +66,19 @@ porcelain field down: main not in qa, or qa not in developer), with the order to
 the request goes on either way. A message that runs /normalize-projects gets no warning.
 The merge order: a message that runs /merge, typed as is or in the expanded form Claude Code may pass
 (<command-name>/merge</command-name> first), appends the line "order<TAB><UTC time>" to the git-ignored
-.history/merge-orders/<session id>, followed by one "cover<TAB><work>/<clone><TAB><HEAD sha>" line per clone the
-session has ready at that moment (scripts/session-clones.py: owned by the session, aiwp.session, and a commit ahead
-of origin/<aiwp.base>, read with no fetch), all in one write under the lock of that file. The listing runs only for
-a plain /merge, with a deadline; one that fails or finds nothing leaves the order line alone. /merge takes no
-parameter: one typed with any argument is recorded as "order<TAB><UTC time><TAB>text<TAB>-", with no cover line,
-which the gate refuses. Phase 2 of the gate (scripts/aiwp-gate.sh gate --merge) runs inside Claude Code only after a
-plain order newer than the session's last merge, younger than its time limit and not ended, for a clone among its
-cover lines (an order with none: the clones of the first work it merges); it appends its own "merged" line there.
-Only the person's prompt reaches this hook, so the model cannot give the order; text that only mentions /merge, or
-/mergex, is no order.
+.history/merge-orders/<session id>, followed by one "cover<TAB><work>/<clone><TAB><HEAD sha>" line per clone the session
+has ready at that moment (scripts/session-clones.py: owned by the session, branch.<branch>.session of its record or
+aiwp.session of an older core's, and a commit ahead of origin/<its base>, read with no fetch), all in one write under
+the lock of that file. The listing runs only for a plain /merge, with a deadline; one that fails or finds nothing leaves
+the order line alone. /merge takes no parameter: one typed with any argument is recorded as
+"order<TAB><UTC time><TAB>text<TAB>-", with no cover line, which the gate refuses. Phase 2 of the gate
+(scripts/aiwp-gate.sh gate --merge) runs inside Claude Code only after a plain order newer than the session's last
+merge, younger than its time limit and not ended, for a clone among its cover lines (an order with none: the clones of
+the first work it merges); it appends its own "merged" line there. Only the person's prompt reaches this hook, so the
+model cannot give the order; text that only mentions /merge, or /mergex, is no order.
 The promotion order: a message that runs /promote appends "order<TAB><UTC time><TAB><environment>" to
 .history/merge-orders/promote/<session id> the same way, the environment its first argument (qa or main; anything
-else, or none, is recorded as "text"). scripts/aiwp-flow.sh promote runs inside Claude Code only after such an order
+else, or none, is recorded as "text"). scripts/aiwp-cmds.sh promote runs inside Claude Code only after such an order
 for its environment, younger than its time limit and not spent by a promotion that ended (its "promoted" line).
 The fix order: a message that runs /bugfix appends "order<TAB><UTC time><TAB><environment>" to
 .history/merge-orders/bugfix/<session id> the same way; /bugfix --merge, the order to end the fix (no other word, or
@@ -142,9 +142,10 @@ MERGE_TARGET = 'merge'
 WORK_NAME = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(?:-[a-z0-9]+)*')
 # The commands whose order names an environment: {command: the folder of its orders}.
 TARGET_ORDERS = {'promote': PROMOTE_ORDERS, 'bugfix': BUGFIX_ORDERS}
-# The cover lines of a /merge: the configuration section of an installed workspace's clones (aiwp.session,
-# aiwp.base), the deadline of their listing (scripts/session-clones.py) and the shape of one of its lines: two names
-# of no '/', neither starting with a dot, then a sha.
+# The cover lines of a /merge: the configuration section of the record an older core left in an installed
+# workspace's clones (aiwp.session, aiwp.base; the record of today is branch.<branch>.*), the deadline of their
+# listing (scripts/session-clones.py) and the shape of one of its lines: two names of no '/', neither starting with a
+# dot, then a sha.
 CLONE_NAMESPACE = 'aiwp'
 LIST_TIMEOUT_SECONDS = 3
 COVER_LINE = re.compile(r'[^\t\n/.][^\t\n/]*/[^\t\n/.][^\t\n/]*\t(?:[0-9a-f]{40}|[0-9a-f]{64})')

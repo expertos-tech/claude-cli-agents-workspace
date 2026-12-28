@@ -60,9 +60,9 @@ check-create <branch> [<start-sha>]
                      by the flow scripts) and, with --repo and <start-sha>, the start is what start computes; for a
                      way down, <sha> is on the upper permanent branch.
 check-commit <branch> <recorded-base>
-                     A commit on the branch: its base equals the base the clone recorded (aiwp.base; the pre-adoption
-                     base main counts only while the repository has no developer). A commit on a permanent branch is
-                     refused.
+                     A commit on the branch: its base equals the base the clone recorded (branch.<branch>.base of its
+                     record; the pre-adoption base main counts only while the repository has no developer). A commit
+                     on a permanent branch is refused.
 check-merge <branch> <destination>
                      The destination is the type's own, and the branch brings only its own commits: no commit of
                      git rev-list <destination>..<branch> may be reachable from another permanent branch (a fix-qa/
@@ -569,7 +569,7 @@ def cmd_check_commit(flow, args):
     if not allowed:
         raise Refused(f'{args.branch} is a {kind.spec["name"]} branch, based on {base}, but this clone was opened '
                       f'from {recorded}: commit on the branch the clone was opened with, or open a clone for '
-                      f'{args.branch} (aiwp-cmds.sh open --branch)')  # fmt: skip
+                      f'{args.branch} (aiwp-cmds.sh open {args.branch} <repo>)')  # fmt: skip
     print(f'ok: {args.branch} on {recorded}')
     return EXIT_OK
 
