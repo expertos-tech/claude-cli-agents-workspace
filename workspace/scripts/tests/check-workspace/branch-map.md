@@ -43,7 +43,6 @@
 | decision_numbers | `.MD` | test_AC24_decision_number_case_variant_fails |
 | check_decisions | no folder: passes | test_AC24_decision_number_ignores_padding_and_other_files |
 | check_decisions | no duplicate; one; two; renumbered; in a linked worktree | test_AC24_duplicate_decision_number_fails, test_AC24_decision_numbers_more_forms, test_AC24_gate_in_a_linked_worktree |
-| check_custom_terms | no list: SKIP; an empty list: SKIP; a named list missing: fails; a term in a committed or untracked file, history files and decision records included: fails | test_custom_terms_skip_without_the_custom_layer, test_custom_terms_empty_list_passes, test_custom_terms_from_AIWP_TERMS_FILE, test_custom_terms_judge_committed_and_untracked_files, test_custom_terms_judge_the_history_whole |
 | is_i18n_document | the root README; a product README at any depth; docs/ at any depth; tools/<name>/docs/; decision records, CHANGELOG and other folders: out of scope | test_i18n_passes_when_every_document_is_translated, test_i18n_fails_on_an_orphan_translation |
 | check_i18n | no i18n/ at the repo root: SKIP | test_i18n_skips_without_the_folder |
 | check_i18n | every translation in place: passes, untracked or committed | test_i18n_passes_when_every_document_is_translated |

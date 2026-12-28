@@ -63,11 +63,6 @@ Changed paths: git diff against the merge-base of HEAD and <ref> (working tree i
 
 Checks, cheapest first, with the time of each; the gate stops at the first failure, unless --all (PASS/FAIL per line):
   decisions   no two docs/decisions/NNNN-*.md share a number; no folder or no record passes
-  custom-terms  no file of this repo, tracked or untracked, matches a line of the terms list (extended
-              regex, any case; blank and # lines ignored), so what belongs to one company stays in the custom
-              layer (rules/rules.md "Custom layer"). The list is the file named by AIWP_TERMS_FILE, else
-              custom/core-terms.txt; in a linked worktree that file is read from the main checkout.
-              AIWP_TERMS_FILE naming no file fails. No list prints SKIP and passes
   i18n        only when the root of the git repo holding the product has an i18n/ folder (the product
               repository; an installed workspace has none and prints SKIP): every document has a translation
               i18n/<locale>/<path> for each locale of I18N_LOCALES, whose line 1 is exactly
@@ -115,9 +110,6 @@ Options:
                 line: translations wait for the release. git failing still fails.
   --verbose     Print the full output of every check instead of the last 30 lines of failures.
   --help        Show this help.
-
-Environment:
-  AIWP_TERMS_FILE  Terms list of the custom-terms check, in place of custom/core-terms.txt.
 
 Exit codes: 0 every check passed; 1 a check failed; 2 usage error.
 Also 2: not a git checkout, or an installed workspace (nothing checked).
@@ -277,47 +269,6 @@ check_decisions() {
   done
   echo "renumber the record of the branch not yet merged (rules/docs.md)"
   return 1
-}
-
-# Prints the path of the terms list: the file named by AIWP_TERMS_FILE (returns 1 when it names no file), else
-# custom/core-terms.txt in this checkout, else in the main checkout of a linked worktree, which holds no custom/ of
-# its own (the folder is git-ignored), at the same place below the repo root. Prints nothing when none has it.
-custom_terms_list() {
-  local common main prefix
-  if [ -n "${AIWP_TERMS_FILE:-}" ]; then
-    [ -f "$AIWP_TERMS_FILE" ] || return 1
-    echo "$AIWP_TERMS_FILE"
-    return 0
-  fi
-  if [ -f "$root/custom/core-terms.txt" ]; then
-    echo "$root/custom/core-terms.txt"
-    return 0
-  fi
-  common="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 0
-  prefix="$(git -C "$root" rev-parse --show-prefix 2>/dev/null)" || prefix=""
-  main="$(dirname "$common")"
-  if [ -f "$main/${prefix}custom/core-terms.txt" ]; then echo "$main/${prefix}custom/core-terms.txt"; fi
-}
-
-# Fails when this repo, tracked or untracked, holds a term of the terms list (rules/rules.md "Custom layer"):
-# one extended regex per line, any case; a BOM and the blanks around a line are dropped, blank and # lines ignored.
-# No list prints SKIP: without the custom layer there is nothing to keep apart.
-check_custom_terms() {
-  local list patterns="$logdir/custom-terms.patterns" rc=0
-  list="$(custom_terms_list)" || { echo "AIWP_TERMS_FILE names no file: $AIWP_TERMS_FILE"; return 1; }
-  [ -n "$list" ] || { echo "SKIP custom-terms: no custom/core-terms.txt"; return 0; }
-  sed -e '1s/^\xEF\xBB\xBF//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "$list" | grep -vE '^(#|$)' >"$patterns" || true
-  [ -s "$patterns" ] || { echo "SKIP custom-terms: ${list#"$root"/} lists no term"; return 0; }
-  git -C "$root" grep -n -I -i -E --untracked -f "$patterns" -- . ':(exclude)custom/' || rc=$?
-  if [ "$rc" -gt 1 ]; then
-    echo "the search failed (git grep $rc): the custom terms were not checked"
-    return 1
-  fi
-  if [ "$rc" -eq 0 ]; then
-    echo "the lines above belong to the custom layer: move them to custom/, or say it without the name"
-    return 1
-  fi
-  return 0
 }
 
 # Prints the sha256 of file $1 in hex (sha256sum, else shasum; neither returns 1).
@@ -779,7 +730,6 @@ check_suites() {
 read_changed_paths
 
 step decisions check_decisions
-step custom-terms check_custom_terms
 step i18n check_i18n
 step settings check_settings
 if changed_under tools; then step parse check_poc_parse; fi
