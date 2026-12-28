@@ -19,6 +19,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### One command for the product and the maintenance (minor)
+
+#### Added
+
+- One `aiwp-cmds.sh` in `components/scripts/aiwp-cmds/`, on the standalone components, with a profile for each side,
+  proven by parity to do what the product's and the maintenance's commands do today; nobody uses it until the switch
+  (`aiwp-cmds-switch`).
+
+#### Changed
+
+- The standalone components gained what both sides need, are tested on one repository pair brought back by git, and
+  are split into small libraries, each usable alone with its guide.
+
 ### Changelog update (patch)
 
 #### Changed
