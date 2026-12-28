@@ -483,6 +483,30 @@
     },
     {
       "kind": "request",
+      "name": "2026-12-28-execution-flow",
+      "path": "maintainers/requests/doing/2026-12-28-execution-flow.md",
+      "status": "doing",
+      "summary": "Functional request: execution-flow, the program that keeps each request's state and says the next step",
+      "created": "2026-12-28",
+      "since": "2026-12-28",
+      "history": [
+        {
+          "at": "2026-12-28T19:28:45Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-28T19:28:45Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        }
+      ],
+      "ready": true
+    },
+    {
+      "kind": "request",
       "name": "accordion-motion",
       "path": "maintainers/requests/dev/accordion-motion.md",
       "status": "dev",
