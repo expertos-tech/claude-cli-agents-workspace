@@ -4,14 +4,15 @@
 
 This prompt is a development environment; our only concern is the security of the data.
 
-It starts only when the owner authorizes the use of `components/scripts/`, after the unified scripts are finished
-(`aiwp-cmds-unified`) and tested step by step. Until then `workspace/` and the maintenance stay as they are.
+The unified command is finished (`aiwp-cmds-unified`). Running this request is the owner's authorization to use
+`components/scripts/`; its design decisions are D-13 to D-16 of the plan `aiwp-cmds-unified-inventory`, section 4.
 
 ## 1. Objective
 
 Put the product and the maintenance on the one command built in `components/scripts/aiwp-cmds/` by `aiwp-cmds-unified`,
 each with its profile, so a fix made once reaches both sides, and take out of both the logic the components now hold,
-with nothing either side does lost.
+with nothing either side does lost. The product goes first and is validated; the maintenance then adds only what
+differs from the product.
 
 ## 3. Business rules
 
@@ -42,6 +43,31 @@ with nothing either side does lost.
   `aiwp.source`, `aiwp.base`, `aiwp.branch` and `aiwp.fix` and refuses a path without them ("not a clone made by
   aiwp-cmds.sh open"), and every other script and hook of either side that reads an `aiwp.*` or `caw.*` key. Until then
   a work opened by the new command cannot pass the gate.
+- BR-9: The components are ready to be used inside this repository: `change-control.py`, given a folder that is not
+  the top of its git work tree, refuses it with a usage error naming the path; every test runner of the components
+  takes the folder it writes its throwaway repositories in as an input, with no fallback, and none writes inside
+  `components/scripts/`; the comments, help texts and documents that still say "the product" or `./tmp/` of the folder
+  follow the code.
+- BR-10: Before any call is switched, the unified command does what today's commands do now: the changes made to them
+  after the parity base `0d740b25` (the request `pocs-tools-type-repos`: POCs and tools in one repository per type,
+  the promotion of a type repository tagging each changed item, the import and the update bringing items into the
+  repository of their type) are read code to code and brought into the unified command, and the parity runs at the
+  new base.
+- BR-11: An installation of the product receives the components as a copy, in a folder of its scripts
+  (`scripts/components/`), read-only like the rest of its core, copied and updated by the installer and `aiwp update`
+  by an inclusion list and recorded in the manifest; nothing else of the repository's root reaches an installation.
+  The maintenance uses the original folder, `components/scripts/`.
+- BR-12: One environment variable, `AIWP_COMPONENTS`, holds the path of the folder of the components: the
+  installation's settings set it to its copy, the maintenance to `components/scripts/` of its root. Each side's
+  command reads it and gives it to its profile; no component reads it. Unset, or naming a folder with no components,
+  the command refuses and names the variable.
+- BR-13: The components write in use only where the profile gives (`.work/`, `logs/`, `tmp/` of the installation);
+  no folder inside `scripts/` becomes writable. A component that needs a folder of its own gets one under `.work/`,
+  given by the profile.
+- BR-14: The maintenance runs the product's code: where it behaves the same it calls the product's command with its
+  profile, and where it differs a `caw-<name>` script beside its others imports the product's common flow and
+  implements only the difference. With the same input both sides give the same result and output, but for what that
+  difference changes.
 
 ## 4. Acceptance criteria
 
@@ -59,27 +85,44 @@ with nothing either side does lost.
   and the old commands BR-2 keeps until the owner asks, then nothing is found.
 - AC-6: Given a work opened by the new command with the product's profile, when `/merge` runs its gate, then the gate
   reads its source, base and branch and judges it as one opened by the command of today.
+- AC-7: Given `change-control.py` and `components/scripts`, when it runs, then it exits 2 naming the path; given any
+  suite of the nine components, when it runs from a place the repository's guards do not judge, then it passes and
+  nothing is written inside `components/scripts/`.
+- AC-8: Given the parity at the base of today's `developer`, when it runs with each side's profile, then every
+  scenario passes, the scenarios of the type repositories included.
+- AC-9: Given a new test installation and an updated one, when listed, then `scripts/components/` holds the components
+  with the modes of the core and the manifest names them, `AIWP_COMPONENTS` in its settings names that folder, and a
+  run of the product's command with the variable unset refuses naming it.
+- AC-10: Given each command of the maintenance, when its input matches the product's, then its output and result are
+  the product's; each `caw-<name>` script holds only what the maintenance changes.
 
 ## 7. Out of scope
 
-- The code of the unified command and of the components: `aiwp-cmds-unified`; what `components/scripts/` still assumes
-  of a repository of its own: `components-scripts-before-use`.
+- The code of the unified command and of the components beyond what BR-9 and BR-10 bring: `aiwp-cmds-unified`.
 - The folder `components/` as the base of the product, with no `workspace/`: the plan `components-as-base`.
 
 ## 11. Steps and effort
 
-### step1: both sides on the unified command
+### step1: the components ready to be used inside this repository
 
-Why: the command of each side is what every skill, rule and hook calls. Covers: BR-1, BR-2, BR-3, BR-7, BR-8, AC-1,
-AC-2, AC-6.
+Why: what was the request `components-scripts-before-use`, which every later step needs. Covers: BR-9, AC-7.
 
-### step2: the company-terms validation out of both sides, the textual rule in
+### step2: the unified command brought to today's commands
 
-Why: it lives in the push and the gate that step1 moved. Covers: BR-4, BR-5, BR-7, AC-3, AC-4.
+Why: the parity proved it against an older base; nothing is switched before it matches today. Covers: BR-2, BR-10,
+AC-8.
 
-### step3: the copies of the maintenance and the inferred locations
+### step3: the product on the unified command, validated
 
-Why: the rule end to end, in every script the unified command does not replace. Covers: BR-1, BR-6, BR-7, AC-5.
+Why: the product first (D-15): its installation, its command, its gate, its guards, the company-terms validation out
+and the textual rule in, its copies out; validated by a test installation before the maintenance moves. Covers: BR-1,
+BR-2, BR-3, BR-4, BR-5, BR-7, BR-8, BR-11, BR-12, BR-13, AC-1, AC-2, AC-3, AC-4, AC-6, AC-9.
+
+### step4: the maintenance, only what differs from the product
+
+Why: the maintenance by reference (D-15): its command on the product's with its profile over the original folder, its
+company-terms scan out, its copies and inferred locations out. Covers: BR-1, BR-4, BR-6, BR-7, BR-14, AC-1, AC-3,
+AC-5, AC-10.
 
 ## What aiwp-cmds-unified found for the switch
 
@@ -114,6 +157,11 @@ work, in the step that touches it.
   read (it reads the publication's JSON log): finished before the switch, or migrated.
 - The parity's passthrough of a call naming the data root's repositories as one call (`translate.py`) is parity-only:
   it goes away with the switch's matrix.
+- The new command dates its versions and release paths by the clock its profile names (`caller.publication.date`:
+  the product by UTC, the maintenance by local time, as each side does today); the adoption record (`fix_record.py`)
+  is still dated by UTC, since today's maintenance has no adoption: decided when the maintenance gets a `qa`.
+- Tests of `workbranch` and of the command that still build a repository of their own (named in the Execution of
+  `aiwp-cmds-unified`) move to the one repository pair when a step changes them.
 - Taking down an adoption record in the maintenance's layout has no parity scenario, since today's maintenance has no
   `qa`: the switch proves it once the maintenance gets one.
 - The parity proved the unified command against today's commands at `0d740b25`. Since then the request
@@ -126,7 +174,6 @@ work, in the step that touches it.
 ## Depends on
 
 - aiwp-cmds-unified: the unified command, the two profiles and the parity matrix.
-- components-scripts-before-use: the code of the components ready to be used inside this repository.
 
 ## Assumed decisions
 
@@ -134,6 +181,11 @@ work, in the step that touches it.
   checks what the script checked, no more.
 - Open: the git-ignored lists already on disk (`custom/core-terms.txt`, the accepted list). Decided: left where they
   are, read by nothing. Reason: a person's file is not deleted unasked.
+- Open: the names of the installation's folders and of the variable. Decided: `scripts/components/` and
+  `AIWP_COMPONENTS`, and no writable folder inside `scripts/` (plan section 4.1). Reason: the owner left the names
+  open; the writable folders the core already has hold what the components write.
+- Open: when the use of `components/scripts/` is authorized. Decided: running this request. Reason: the owner asked
+  for the request that integrates them.
 
 ## Authorizations
 
@@ -143,9 +195,6 @@ work, in the step that touches it.
   completely excluded", on both sides.
 - Authorized: replacing `workspace/scripts/aiwp-cmds.sh`, part of the mandatory core, by the same command on the
   components, with nothing it does lost (BR-2).
-
-## Open questions
-
-- When the use of `components/scripts/` is authorized, and whether both sides switch together or the maintenance first.
-- How the installer brings the components into an installation: decided before as a folder `flow-scripts`, since
-  `scripts/` is the product's own folder there; confirm when this request starts.
+- Authorized: an installation receives `components/scripts/` besides `workspace/`, and the components the product's
+  command calls join the mandatory core, with `.claude/rules/product.md` changed to match. Reason: the owner's decision
+  D-16 of the plan `aiwp-cmds-unified-inventory` ("the product uses a copy").

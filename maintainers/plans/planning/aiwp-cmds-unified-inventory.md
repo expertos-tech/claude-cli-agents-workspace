@@ -6998,3 +6998,56 @@ Riscos:
   verificações de aceitação, e o step4 só começa com os gaps de work branch entregues.
 - O `down` de nome duplo (O-4) e a forma de `promote` (O-5) mudam a linha de comando de um lado; as skills e regras que
   os citam mudam na troca (`aiwp-cmds-switch`).
+
+## 4. A troca dos lados (`aiwp-cmds-switch`): decisões do dono, 2026-12-28
+
+Com o comando único entregue (`aiwp-cmds-unified` em `dev`), o dono decidiu, ao pedir o request que integra os
+componentes no produto e no mantenedor:
+
+- D-13. O request `aiwp-cmds-switch` é atualizado, não substituído: um request só para a troca dos dois lados.
+- D-14. O pré-requisito `components-scripts-before-use` (o código dos componentes deixa de supor um repositório
+  próprio) vira o primeiro step do switch, no mesmo branch; o request separado é baixado com o switch como substituto.
+- D-15. O produto primeiro: o produto passa para o comando único e é validado; num step seguinte a manutenção
+  implementa só o que difere do produto (o bloco "the product first, the maintenance by reference" de
+  `.claude/rules/review.md`, item 5: um `caw-<nome>` que importa o fluxo comum e implementa só a diferença).
+- D-16. Os componentes numa instalação do produto. A resposta do dono: a instalação recebe os componentes numa pasta
+  própria dentro dos scripts dela, copiada pelo instalador, e uma pasta para o que eles precisarem escrever; os nomes
+  podem ser outros; o mais importante é uma variável de ambiente com o caminho dos scripts; a manutenção usa a pasta
+  original, o produto usa uma cópia.
+
+### 4.1 Análise da instalação (D-16)
+
+Hoje uma instalação recebe só `workspace/`, por lista de inclusão, com o núcleo somente leitura (pastas e executáveis
+555, o resto 444) e só `custom/`, `projects/`, `tmp/`, `.work/`, `logs/`, `.claude/`, `.history/` e uma lista fechada de
+saídas de ferramentas graváveis (`.claude/rules/product.md`). D-16 muda dois desses invariantes, e por isso fica neste
+plano com a decisão do dono:
+
+- A cópia. O instalador e o `aiwp update` passam a copiar também `components/scripts/`, por lista de inclusão, para
+  `scripts/components/` da instalação (o lugar que o dono chamou de `scripts/base`), somente leitura como o resto do
+  núcleo, e o manifesto registra os caminhos dessa cópia. Nada mais da raiz do repositório chega a uma instalação.
+- A variável. Uma variável de ambiente, `AIWP_COMPONENTS`, guarda o caminho da pasta dos componentes. O
+  `setup-claude.sh` a escreve no `env` das configurações da instalação (como já faz com `CLAUDE_CODE_PLUGIN_DIRS`),
+  apontando para a cópia; na manutenção ela aponta para a pasta original, `components/scripts/` da raiz. O comando de
+  cada lado lê a variável e a dá ao perfil (o campo `scripts`); nenhum componente lê a variável nem deduz um lugar
+  (BR-2 de `aiwp-cmds-unified` continua valendo para eles). Sem a variável, ou com ela apontando para uma pasta sem os
+  componentes, o comando recusa e nomeia a variável.
+- A pasta de escrita. Recomendação: nenhuma pasta gravável dentro de `scripts/`. O que os componentes escrevem em uso
+  já vai para os lugares que o perfil dá (travas, logs da publicação e clones em `.work/`, os logs em `logs/`, o que é
+  descartável em `tmp/`), todos já graváveis; uma pasta gravável dentro do núcleo abriria uma exceção ao núcleo
+  somente leitura sem necessidade. Se o step da instalação achar um componente que precise de uma pasta própria, ela
+  fica em `.work/` (por exemplo `.work/flow/`, o lugar que o dono chamou de `scripts/flow`), dada pelo perfil. Conferir
+  no step da instalação, componente por componente.
+- O núcleo obrigatório: os componentes que o comando do produto chama passam a ser parte do núcleo (não podem ser
+  desligados por configuração), como o `aiwp-cmds.sh` que os chama.
+
+### 4.2 A ordem
+
+1. Os componentes prontos para uso dentro deste repositório (o antigo `components-scripts-before-use`).
+2. O comando único trazido aos comandos de hoje: a diferença que `pocs-tools-type-repos` fez nos comandos depois da
+   base `0d740b25` da paridade, lida código a código e levada ao comando único, com a paridade na nova base.
+3. O produto no comando único: a cópia e a variável da instalação, o `aiwp-cmds.sh` do produto sobre o comando único
+   com o perfil do produto, o gate lendo o registro `branch.<nome>.*`, a facade e o guard reconhecendo o comando novo,
+   a validação de termos da empresa fora do produto e a regra textual no lugar, as cópias de lógica do produto fora.
+   Validado por uma instalação de teste antes do step seguinte.
+4. A manutenção: só o que difere do produto, sobre a pasta original; a validação de termos fora da manutenção; as
+   cópias da manutenção fora.

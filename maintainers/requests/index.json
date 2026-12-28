@@ -515,7 +515,7 @@
       "name": "aiwp-cmds-switch",
       "path": "maintainers/requests/to-do/aiwp-cmds-switch.md",
       "status": "to-do",
-      "summary": "the product and the maintenance on the unified aiwp-cmds.sh of components/scripts, each with its profile; the replaced logic and the company-terms validation out of both, a textual rule in; only on the owner's authorization",
+      "summary": "the product, then the maintenance, on the unified aiwp-cmds.sh of components/scripts: the components ready for use, the command brought to today's commands, the installation's copy with AIWP_COMPONENTS, the product validated, then the maintenance's difference only; the company-terms validation out, a textual rule in",
       "keywords": [
         "aiwp-cmds",
         "caw-work",
@@ -541,15 +541,11 @@
       "criticality": "medium",
       "priority": "medium",
       "target": "both",
-      "ready": false,
+      "ready": true,
       "type": "refactor",
       "after": [
         {
           "name": "aiwp-cmds-unified",
-          "order": "required"
-        },
-        {
-          "name": "components-scripts-before-use",
           "order": "required"
         }
       ],
@@ -575,6 +571,15 @@
         },
         {
           "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
           "profile": [
             "developer"
           ],
