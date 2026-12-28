@@ -149,6 +149,7 @@ TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_bridges.py     # the b
 TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_promotions.py  # promote and prove, the pull request, the orders of a session
 TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_fixes.py       # bugfix: a fix, its way down, its records; a fix with no path
 TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_direct.py      # the promotion straight from developer to main
+TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_major.py       # a promotion to qa opened with --major, published
 TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_profiles.py    # each profile, from another folder
 TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_dates.py       # the clock of the versions and release paths, by each profile
 TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_parity_texts.py        # the parity runner on canned data: texts, translation, suites
