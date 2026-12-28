@@ -96,6 +96,8 @@ WIDTH = 116
 RECORDER = os.path.join('workspace', 'scripts', 'run-record.py')
 # The main root of a work clone: the one rule of the maintenance (tests/lib/caw_common.py).
 COMMON = os.path.join('tests', 'lib', 'caw_common.py')
+# The maintenance's command, whose record gives the base of a work branch (bash tests/caw-work.sh record --help).
+ENTRY = os.path.join('tests', 'caw-work.sh')
 _MODULES = {}
 # The fields of a step's state, each with the type it has when git could tell it (run-record.py: None when not).
 KNOWN_STATE = (('commit', str), ('dirty', bool), ('end_commit', str), ('end_dirty', bool))
@@ -568,6 +570,34 @@ def say(line):
     print(line, flush=True)
 
 
+def recorded_base(root):
+    """The base of the work branch of the work clone root, read from its record (branch.<name>.base, an older clone's
+    caw.* adopted by the read) through the clone's own command, bash tests/caw-work.sh --dry-run record <work> base,
+    nothing written; '' when the clone has no such command, the command fails (AIWP_COMPONENTS unset among the
+    causes) or the record holds no base."""
+    command = os.path.join(root, ENTRY)
+    if not os.path.isfile(command):
+        return ''
+    work = os.path.basename(os.path.dirname(os.path.realpath(root)))
+    try:
+        done = subprocess.run(
+            ['bash', command, '--dry-run', 'record', work, 'base'],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            check=False,
+        )
+    except OSError:
+        return ''
+    if done.returncode != 0:
+        return ''
+    for line in done.stdout.splitlines():
+        if line.startswith('base='):
+            return line[len('base=') :].strip()
+    return ''
+
+
 def run_proof(root, main_root, command, depth):
     """Runs a proof's command from root, its output to this terminal: through the execution record when there is a
     main root (run-record.py run, which records it), else as it is. Returns its exit code."""
@@ -577,9 +607,7 @@ def run_proof(root, main_root, command, depth):
     argv = list(command)
     if main_root and os.path.isfile(recorder):
         if read_identity(root) is None:
-            base = subprocess.run(
-                ['git', '-C', root, 'config', '--get', 'caw.base'], capture_output=True, text=True, check=False
-            ).stdout.strip()
+            base = recorded_base(root)
             init = ['python3', '-I', '-B', recorder, 'init', '--root', main_root, '--clone', root]
             subprocess.run(init + (['--base', base] if base else []), stdout=subprocess.DEVNULL, check=False)
         argv = ['python3', '-I', '-B', recorder, 'run', '--root', main_root, '--clone', root, '--script', command[0]]

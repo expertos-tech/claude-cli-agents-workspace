@@ -424,6 +424,37 @@ class Lifecycle(unittest.TestCase):
             self.assertEqual(telemetry.prune(root, 30, today), ['2026-11-07.jsonl'])
 
 
+class MainRoot(unittest.TestCase):
+    """The root the telemetry lives under: the main root of a work clone, the one rule of tests/lib/caw_common.py."""
+
+    def test_find_main_root_is_the_shared_rule(self):
+        """aiwp-cmds-switch BR-6: a work clone of the shape the command makes (a work name, the clone's name, a main
+        root holding tests/caw-work.sh) gives its main root; a work off the work-name pattern, another clone name or a
+        main root with no command gives None, as tests/lib/caw_common.py says."""
+        with tempfile.TemporaryDirectory() as tmp:
+            main = os.path.realpath(tmp)
+            os.makedirs(os.path.join(main, 'tests'))
+            with open(os.path.join(main, 'tests', 'caw-work.sh'), 'w', encoding='utf-8') as handle:
+                handle.write('# the marker of a main root\n')
+            clone = os.path.join(main, '.work', 'clones', '2026-12-28-sample', 'claude-cli-agents-workspace')
+            odd = os.path.join(main, '.work', 'clones', 'sample', 'claude-cli-agents-workspace')
+            other = os.path.join(main, '.work', 'clones', '2026-12-28-sample', 'billing-api')
+            for folder in (clone, odd, other):
+                os.makedirs(folder)
+            self.assertEqual(telemetry.find_main_root(clone), main)
+            self.assertIsNone(telemetry.find_main_root(odd))
+            self.assertIsNone(telemetry.find_main_root(other))
+            self.assertIsNone(telemetry.find_main_root(main))
+            os.remove(os.path.join(main, 'tests', 'caw-work.sh'))
+            self.assertIsNone(telemetry.find_main_root(clone))
+
+    def test_default_root_is_this_tree_or_its_main_root(self):
+        """default_root: the repository above tests/ of the script, or its main root when that is a work clone."""
+        tree = os.path.dirname(os.path.dirname(os.path.abspath(telemetry.__file__)))
+        self.assertEqual(telemetry.default_root(), telemetry.find_main_root(tree) or tree)
+        self.assertTrue(os.path.isfile(os.path.join(telemetry.default_root(), 'tests', 'caw-work.sh')))
+
+
 class Environment(unittest.TestCase):
     """The env command: what the product's usage-log flag sets."""
 

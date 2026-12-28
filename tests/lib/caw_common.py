@@ -1,12 +1,18 @@
 """What the scripts of the maintenance share, read from the product, never copied: the main root of a work clone, the
-owner's orders folder and the product's command names said as the maintenance's.
+name of a clone, the owner's orders folder and the product's command names said as the maintenance's.
 
 - The main root of a work clone: the shape bash tests/caw-work.sh open makes,
   <main>/.work/clones/<work>/claude-cli-agents-workspace, <work> of the product's work-name pattern
   (workspace/scripts/guard-bash.py WORK_NAME), the main root holding tests/caw-work.sh. tests/caw-guard.py,
-  tests/caw-session-index.py (and through it tests/caw-session-name.py), tests/caw-ask-question-format.py and
-  tests/proofs.py import it; tests/lib/flow.sh and tests/flow-lab.sh run the command main-root, tests/flow-lab.sh the
-  command work-name for the <work> it is given.
+  tests/caw-session-index.py (and through it tests/caw-session-name.py), tests/caw-ask-question-format.py,
+  tests/caw-telemetry.py and tests/proofs.py import it; tests/lib/flow.sh and tests/flow-lab.sh run the command
+  main-root, tests/flow-lab.sh the command work-name for the <work> it is given.
+- The name of a clone: CLONE_NAME, the folder of a clone of this repository and its name in the index of
+  maintainers/ (the "repos" of a delivered request, tests/caw-migrate-index.py; the --self-repo of the maintenance
+  profile, components/scripts/aiwp-cmds/profiles/maintenance.json); and the name the unified command gives the clone
+  of a given root (clone_name: the profile clones the root itself, "repository": "root", into a folder named as the
+  root's own folder, workbranch's path_name), which tests/flow-lab.sh asks for the clones of its lab root (the command
+  clone-name).
 - The orders folder of the owner's /caw-promote and /caw-bugfix: the product's MERGE_ORDERS (guard-bash.py), under
   the main root.
 - The product's commands /merge, /promote and /bugfix said as /caw-merge, /caw-promote and /caw-bugfix, a whole word
@@ -21,9 +27,11 @@ Usage: python3 -I -B tests/lib/caw_common.py main-root <dir>      prints the mai
        python3 -I -B tests/lib/caw_common.py merge-orders <dir>   prints <main root of dir>/<the product's MERGE_ORDERS>
        python3 -I -B tests/lib/caw_common.py product-commands     copies stdin to stdout, the product's commands renamed
        python3 -I -B tests/lib/caw_common.py work-name <name>     exit 0 when <name> is a work name (WORK_NAME), else 1
+       python3 -I -B tests/lib/caw_common.py clone-name <root>    prints the folder name of a clone of <root>
        python3 -I -B tests/lib/caw_common.py --help
 Exit codes: 0 done; 1 the product's guard-bash.py cannot be loaded, or work-name: no work name; 2 a usage error.
-Example: python3 -I -B tests/lib/caw_common.py main-root "$PWD"
+Examples: python3 -I -B tests/lib/caw_common.py main-root "$PWD"
+          python3 -I -B tests/lib/caw_common.py clone-name .work/clones/2026-12-28-sample/agent-flow-lab/root
 """
 
 import importlib.util
@@ -73,6 +81,13 @@ def main_root(root):
     return main_root_of_clone(root) or root
 
 
+def clone_name(root):
+    """Returns the folder name the unified command gives a clone of <root>: the name of <root>'s real path (the
+    maintenance profile clones the root itself, so its clone is named as the root's folder). For this repository's
+    root it is CLONE_NAME; for the lab root of tests/flow-lab.sh, root."""
+    return os.path.basename(os.path.realpath(root))
+
+
 def merge_orders(root):
     """Returns the orders folder of the main root of <root> (the product's MERGE_ORDERS under it)."""
     return os.path.join(main_root(root), product_guard().MERGE_ORDERS)
@@ -104,10 +119,13 @@ def main(argv=None):
         except Exception as error:  # noqa: BLE001 - a product that cannot be loaded is named, never guessed
             print(f'error: {PRODUCT_GUARD} cannot be loaded ({type(error).__name__})', file=sys.stderr)
             return EXIT_FAILED
+    if command == 'clone-name' and len(argv) == 2 and argv[1]:
+        print(clone_name(os.path.abspath(argv[1])))
+        return EXIT_OK
     if command == 'product-commands' and len(argv) == 1:
         sys.stdout.write(product_commands(sys.stdin.read()))
         return EXIT_OK
-    usage = 'main-root <dir> | merge-orders <dir> | product-commands | work-name <name>'
+    usage = 'main-root <dir> | merge-orders <dir> | product-commands | work-name <name> | clone-name <root>'
     print(f'error: usage: {usage} (see --help)', file=sys.stderr)
     return EXIT_USAGE
 

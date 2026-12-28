@@ -8,6 +8,9 @@ hookSpecificOutput.additionalContext tells the session to ask, in its first repl
 person's preferred language, write it as "language" in .claude/settings.local.json of the repository root keeping
 every other key, and reply in it from then on. It runs on startup, resume, clear and compact, so the question
 survives a compaction while it is unanswered.
+This read of the language is the maintenance's own, not a copy: the unified command carries the root's setting into a
+clone (the "language" of its profile), while this hook asks whether the root's file or the user's settings holds one,
+to ask the person when neither does; no component answers that.
 A hook must never break a session start: a missing, unreadable or malformed settings file counts as "not set", a
 missing CLAUDE_PROJECT_DIR skips the local file, and any other failure prints nothing; it always exits 0, with
 nothing on stderr. Only a usage error of the flags exits 2.

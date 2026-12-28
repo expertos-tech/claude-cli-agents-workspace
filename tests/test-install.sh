@@ -16,8 +16,9 @@ Builds tmp/test-install/<timestamp>/ (git-ignored):
   home/, xdg/   the HOME and XDG_DATA_HOME of the installation (the data folder is xdg/claude-cli-agents-workspace)
   workspace/    the workspace the installer creates (AIWP_WORKSPACE, no terminal), with a local custom/ skeleton
 Then checks: no .git at the workspace root; core files 444, executables 555, core folders 555; the writable folders
-present and writable; the manifest lists exactly the files of workspace/ in the snapshot, with their sha256 and mode;
-no file from outside workspace/ in the workspace; the workspace is in the registry; a project made by init-repo.sh
+present and writable; the manifest lists exactly the files of the inclusion list in the snapshot (AIWP_INCLUDED of
+workspace/scripts/aiwp.sh, read there: workspace/ to the workspace root, components/scripts/ to scripts/components/),
+with their sha256 and mode; no file from outside those prefixes in the workspace; the workspace is in the registry; a project made by init-repo.sh
 carries the marker and the UserPromptSubmit hook warns about one without it; custom/my-dockers/README.md is there,
 uncommitted, before and after aiwp update; aiwp repair finds nothing to repair; the
 hooks of the workspace's settings (the Bash and write guards, the question format, the session title) keep their
@@ -94,15 +95,19 @@ check "the workspace is in the registry" $?
 grep -q '^# My Dockers$' "$ws/custom/my-dockers/README.md" &&
   [ "$(git -C "$ws/custom" status --porcelain)" = "?? my-dockers/" ]
 check "custom/my-dockers/README.md written and left uncommitted" $?
-if ! python3 -I - "$ws" "$data" "$commit" <<'PY'
-"""Checks modes, the manifest and that nothing from outside workspace/ reached the workspace."""
+# The inclusion list of the installer, read from its one definition (AIWP_INCLUDED of workspace/scripts/aiwp.sh), never
+# copied: <source prefix>=<destination prefix> pairs separated by spaces.
+included="$(sed -n 's/^AIWP_INCLUDED="\([^"]*\)"$/\1/p' "$repo/workspace/scripts/aiwp.sh")"
+[ -n "$included" ]; check "the inclusion list read from workspace/scripts/aiwp.sh (AIWP_INCLUDED)" $?
+if ! python3 -I - "$ws" "$data" "$commit" "$included" <<'PY'
+"""Checks modes, the manifest and that nothing from outside the inclusion list reached the workspace."""
 import hashlib
 import json
 import os
 import subprocess
 import sys
 
-ws, data, commit = sys.argv[1:4]
+ws, data, commit, included = sys.argv[1:5]
 writable_root = {"custom", "projects", "tmp", ".work", "logs", ".claude", ".history"}
 failed = False
 
@@ -115,15 +120,21 @@ def report(name, ok, detail=""):
 
 
 manifest = json.load(open(os.path.join(ws, ".aiwp/manifest.json"), encoding="utf-8"))
-listing = subprocess.run(
-    ["git", "-C", data, "ls-tree", "-r", "--name-only", "-z", commit, "--", "workspace/"],
-    capture_output=True, check=True,
-).stdout.decode().split("\0")
-writable_root = {"custom", "projects", "tmp", ".work", "logs", ".claude", ".history"}
-# A file the repository tracks under a writable root folder (projects/README.md) is never installed.
-expected = sorted(p[len("workspace/"):] for p in listing if p and p[len("workspace/"):].split("/")[0] not in writable_root)
+# Each source prefix of the inclusion list at the snapshot, rewritten to its destination (. is the workspace root). A
+# file the repository tracks under a writable root folder (projects/README.md) is never installed.
+expected = []
+for item in included.split():
+    source, _, dest = item.partition("=")
+    dest = "" if dest.strip("/") in ("", ".") else dest.strip("/") + "/"
+    listing = subprocess.run(
+        ["git", "-C", data, "ls-tree", "-r", "--name-only", "-z", commit, "--", source],
+        capture_output=True, check=True,
+    ).stdout.decode().split("\0")
+    expected += [dest + p[len(source):] for p in listing if p and (dest + p[len(source):]).split("/")[0] not in writable_root]
+expected.sort()
 paths = [f["path"] for f in manifest["files"]]
-report("manifest lists exactly the files of workspace/ outside the writable folders", sorted(paths) == expected)
+report(f"manifest lists exactly the files of the inclusion list ({included}) outside the writable folders",
+       sorted(paths) == expected)
 report("manifest commit is the snapshot", manifest["commit"] == commit)
 bad = []
 for f in manifest["files"]:
@@ -163,7 +174,7 @@ for top, dirs, files in os.walk(ws):
         rel = os.path.relpath(os.path.join(top, name), ws)
         if rel not in set(paths):
             extra.append(rel)
-report("no file from outside workspace/ in the workspace", not extra, ", ".join(extra[:5]))
+report("no file from outside the inclusion list in the workspace", not extra, ", ".join(extra[:5]))
 sys.exit(1 if failed else 0)
 PY
 then

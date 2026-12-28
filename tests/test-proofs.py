@@ -505,6 +505,24 @@ class Check(unittest.TestCase):
         self.assertNotIn('running:', out)
         self.assertIn(f'proof guard/unit: recorded pass on {head[:12]}', out)
 
+    def test_run_proof_init_takes_the_base_from_the_record(self):
+        """aiwp-cmds-switch BR-6: a clone with no identity gets one whose base is its record's, read through the
+        clone's own bash tests/caw-work.sh --dry-run record <work> base (nothing written); a command that fails or a
+        clone with none gives no base."""
+        recorder = os.path.join(os.path.dirname(HERE), 'workspace', 'scripts', 'run-record.py')
+        os.makedirs(os.path.join(self.clone, 'workspace', 'scripts'))
+        with open(recorder, encoding='utf-8') as source:
+            self.write('workspace/scripts/run-record.py', source.read())
+        said = os.path.join(self.main, 'record-args.txt')
+        self.assertEqual(proofs.recorded_base(self.clone), '')
+        self.write('tests/caw-work.sh', f'printf "%s\\n" "$*" >>"{said}"\nprintf "base=base\\n"\n')
+        self.assertEqual(proofs.run_proof(self.clone, self.main, ['python3', 'tests/ok.py'], 0), 0)
+        with open(said, encoding='utf-8') as handle:
+            self.assertEqual(handle.read(), '--dry-run record 2026-12-07-w base\n')
+        self.assertEqual(proofs.read_identity(self.clone)['base'], 'base')
+        self.write('tests/caw-work.sh', 'echo "error: AIWP_COMPONENTS is not set" >&2\nexit 2\n')
+        self.assertEqual(proofs.recorded_base(self.clone), '')
+
     def test_a_failing_proof_fails_the_check(self):
         """A missing proof that fails makes the check fail; outside a work clone it runs with no record."""
         self.commit('broken', 'tests/broken.sh')
@@ -747,27 +765,30 @@ class RealMap(unittest.TestCase):
         self.assertEqual(missing, [])
 
     def test_real_map_rows(self):
-        """The git-flow row (.claude/rules/git.md "Proofs", BR-3): the flow rehearsal, the unit tests of the flow guard
-        and the suite of the root guard, the rehearsal whole or from a step; what the review and the session index read
-        is in their areas; the other rules, skills and agents need no proof."""
+        """The git-flow row (.claude/rules/git.md "Proofs"): the unit tests of the flow guard and the suite of the root
+        guard, the rehearsal of the old command out of the proofs (aiwp-cmds-switch D12); the maintenance's entry proven
+        by its suite, the components by their runners, the old command, its suites and the flow lab with no proof;
+        what the review and the session index read is in their areas; the other rules, skills and agents need no
+        proof."""
         data = proofs.load(os.path.dirname(HERE))
         flow = next(a for a in data['areas'] if a['name'] == 'git-flow')
         self.assertEqual(
             [p['command'] for p in flow['proofs']],
             [
-                ['bash', 'tests/flow-lab.sh', 'rehearse'],
                 ['python3', '-m', 'unittest', 'discover', '-s', 'workspace/scripts/tests', '-p', 'test_guard_flow.py'],
                 ['bash', 'tests/test-caw-guard.sh'],
             ],
         )
-        rehearsal = flow['proofs'][0]
-        work_arg = ['bash', 'tests/flow-lab.sh', 'rehearse', '2026-12-06-request-speed']
-        self.assertTrue(proofs.proof_matches(rehearsal, work_arg))
-        self.assertTrue(proofs.proof_matches(rehearsal, ['bash', 'tests/flow-lab.sh', 'rehearse', 'w', '--from', 'x']))
-        self.assertFalse(proofs.proof_matches(rehearsal, ['bash', 'tests/flow-lab.sh', 'rehearse', '--allow-suites']))
         work = next(p for a in data['areas'] if a['name'] == 'work-clones' for p in a['proofs'])
-        self.assertTrue(proofs.proof_matches(work, ['bash', 'tests/test-caw-work.sh']))
-        self.assertTrue(proofs.proof_matches(work, ['bash', 'tests/test-caw-work.sh', '--only', 'test_usage']))
+        self.assertTrue(proofs.proof_matches(work, ['bash', 'tests/test-caw-entry.sh']))
+        self.assertTrue(
+            proofs.proof_matches(work, ['bash', 'tests/test-caw-entry.sh', '--only', 'test_help_names_the_variable'])
+        )
+        components = next(a for a in data['areas'] if a['name'] == 'components')
+        flow_runner = next(p for p in components['proofs'] if p['name'] == 'flow')
+        self.assertTrue(
+            proofs.proof_matches(flow_runner, ['bash', 'components/scripts/flow/test-flow.sh', '--tmp', 'x'])
+        )
         gate = next(a for a in data['areas'] if a['name'] == 'gate')
         defect_run = next(p for p in gate['proofs'] if p['name'] == 'planted-defects')
         self.assertIn('--jobs', defect_run['command'])
@@ -776,8 +797,16 @@ class RealMap(unittest.TestCase):
         self.assertTrue(proofs.proof_matches(defect_run, [*defect_run['command'], '--only', '01']))
         self.assertFalse(proofs.proof_matches(defect_run, [*defect_run['command'], '--proof', 'true']))
         for path, areas in (
-            ('workspace/scripts/lib/flow-merge.sh', ['git-flow', 'work-clones', 'product-scripts']),
-            ('workspace/scripts/check-ledger.sh', ['git-flow', 'work-clones', 'product-scripts']),
+            ('workspace/scripts/lib/flow-merge.sh', ['git-flow', 'product-scripts']),
+            ('workspace/scripts/check-ledger.sh', ['git-flow', 'product-scripts']),
+            ('workspace/scripts/lib/aiwp-entry.sh', ['work-clones', 'product-scripts']),
+            ('tests/caw-work.sh', ['work-clones']),
+            ('tests/caw-work-legacy.sh', ['no-proof']),
+            ('tests/lib/flow.sh', ['no-proof']),
+            ('tests/test-caw-work.sh', ['no-proof']),
+            ('tests/flow-lab.sh', ['no-proof']),
+            ('components/scripts/aiwp-cmds/profiles/maintenance.json', ['components']),
+            ('.gitattributes', ['components']),
             ('workspace/scripts/run-cached.py', ['root-guard', 'installer', 'product-scripts']),
             ('workspace/rules/security.md', ['review-fixtures']),
             ('workspace/rules/review.md', ['review-fixtures']),

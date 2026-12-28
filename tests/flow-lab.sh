@@ -26,15 +26,18 @@ the calling clone; run inside a work clone, <work> must be that clone's own work
                 [0.1.0] left out, so the versions the rehearsal checks come from its own groups alone.
   remote.git/   the local bare remote: developer, qa and main at that first commit, the product's v0.1.0 on it (the
                 maintenance has no vm tag yet: its first is vm0.2.0, as in this repository).
-  root/.work/clones/<day>-lab-change/claude-cli-agents-workspace
-                the work clone, opened by the lab root's own tests/caw-work.sh open feat/lab-change, its hooks set.
-  home/, terms.txt, proof.log, rehearse.log, bin/ (a docker stub, only when Docker is not reachable at open).
+  root/.work/clones/<day>-lab-change/root
+                the work clone, opened by the lab root's own tests/caw-work.sh open feat/lab-change (the unified
+                command with the maintenance profile and the lab root's components), its hooks set; named as the
+                command names the clone of a root, after the root's folder (tests/lib/caw_common.py clone-name).
+  home/, proof.log, rehearse.log, bin/ (a docker stub, only when Docker is not reachable at open).
   ws/, ws-remotes/, ws-bin/, install-home/
                 made by the step projects: the installed workspace, the bare remotes of its repositories, its stand-ins
                 of docker and the secret scan, and the HOME of the install (below).
 Every command runs in a sandbox: HOME is home/, no global or system git config, the git facades of a session left out
 of PATH (the lab root's own tests/facade first for what the session would run), CLAUDECODE=1 with the session
-flow-lab, the invented terms list terms.txt, AIWP_GH=false.
+flow-lab, AIWP_GH=false, AIWP_COMPONENTS the lab root's components/scripts and FLOW_SCRIPTS its workspace/scripts
+(exported by this script, never on a command line).
 
 Commands:
   open <work>
@@ -45,7 +48,7 @@ Commands:
         every ref of the root (root/...), of the remote (remote/...: fetched) and of each clone under the root's
         .work/clones/ (c<n>/...: fetched, with its HEAD, so a clone deleted later comes back), and one commit,
         refs/flow-lab/<point>/state, whose tree holds the manifest (the HEAD of each repository, the clones and the
-        work folders), the git config of each repository (the caw.* keys the flow writes among them), the hooks and
+        work folders), the git config of each repository (the record branch.<name>.* among them), the hooks and
         info/ of each clone, and the git-ignored state the flow reads: .history/ (the owner's orders, the check
         ledger of a proof) of the root and of each clone, the root's .work/merges/ (the flow's lock and log) and a
         clone's .work-branch-hash. Once the step projects made it, the installed workspace too: each repository of
@@ -217,7 +220,8 @@ Commands:
                             their switch before they were the default, is still accepted.
         --verbose           every check, not only the steps.
   status <work>
-        The points marked, then one line per repository: the root, the remote, the work clone, and any other clone.
+        The points marked, then one line per repository: the root, the remote, the work clone, and any other clone
+        with the branch of its record (bash tests/caw-work.sh --dry-run record <work>; a release path: release).
   flow <work> -- <args of tests/caw-work.sh>
         Runs the lab root's tests/caw-work.sh with those arguments, from the lab root, in the sandbox, as the session
         would (for a step by hand: publishing again after back).
@@ -227,8 +231,8 @@ Commands:
   close <work>
         Removes the lab (read-only files included). Nothing to remove: says so.
 
-The code laid over: before rehearse runs (and at the end of back), each script of tests/ and workspace/scripts/ (*.sh,
-*.py, *.json, the facades) of the branch under change that differs from the lab root's copy is copied over it, marked
+The code laid over: before rehearse runs (and at the end of back), each script of tests/, workspace/scripts/ and
+components/scripts/ (*.sh, *.py, *.json, the facades) of the branch under change that differs from the lab root's copy is copied over it, marked
 skip-worktree (git update-index) or, when new, excluded in the root's .git/info/exclude: the lab runs the fixed code
 with nothing left uncommitted at its root. Prints "code: N file(s) ..." when there is any.
 
@@ -255,7 +259,8 @@ die() {
 
 STEPS=(locks candidate second production fix-qa fix-main projects)
 POINT_RE='^[a-z0-9][a-z0-9-]{0,62}$'
-CLONE=claude-cli-agents-workspace
+# The folder name of a clone of the lab root, as the unified command names it (resolve: caw_common.py clone-name).
+CLONE=""
 LAB_BRANCH=feat/lab-change
 TERM_WORD="flowlab""corp"
 # The request of the lab (git-flow-revalidation AC-28): to-do, doing, dev, qa and main along the chain.
@@ -315,7 +320,9 @@ lab_env() {
   unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CEILING_DIRECTORIES
   unset CLAUDE_ENV_FILE GIT_SSH_COMMAND
   export CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=flow-lab
-  export AIWP_TERMS_FILE="$LAB/terms.txt" AIWP_WORKSPACE="$LAB/home/no-workspace" AIWP_GH=false
+  export AIWP_WORKSPACE="$LAB/home/no-workspace" AIWP_GH=false
+  # The lab root's own components and flow scripts: the unified command and the product's flow libraries read them.
+  export AIWP_COMPONENTS="$LR/components/scripts" FLOW_SCRIPTS="$LR/workspace/scripts"
   export DOCKER_CONFIG="${DOCKER_CONFIG:-$REAL_HOME/.docker}"
   if [ -x "$LAB/bin/docker" ]; then
     case ":$PATH:" in *":$LAB/bin:"*) ;; *) PATH="$LAB/bin:$PATH" ;; esac
@@ -335,6 +342,7 @@ resolve() {
   LAB="$MAIN/.work/clones/$work/agent-flow-lab"
   LR="$LAB/root"
   RM="$LAB/remote.git"
+  CLONE="$(python3 -I -B "$SELF/tests/lib/caw_common.py" clone-name "$LR")" || die 1 "the name of a clone of the lab root cannot be told"
   WS="$LAB/ws"
   WR="$LAB/ws-remotes"
 }
@@ -457,10 +465,18 @@ write_order() {
 
 remote_sha() { git -C "$RM" rev-parse -q --verify "$1^{commit}" 2>/dev/null || echo none; }
 proof_count() { if [ -f "$LAB/proof.log" ]; then wc -l <"$LAB/proof.log" | tr -d ' '; else echo 0; fi; }
+# The record of a work of the lab (key=value lines, branch first), read through the lab root's command with nothing
+# written: bash tests/caw-work.sh --dry-run record <work> [<key>...].
+lab_record() { # work [key...]
+  (cd "$LR" && bash "$LR/tests/caw-work.sh" --dry-run record "$@" 2>/dev/null)
+}
+# The work clone of the lab: the clone of a *-lab-change work whose record names the branch feat/lab-change.
 work_clone() {
-  local c
-  for c in "$LR"/.work/clones/*-lab-change/"$CLONE"; do
-    [ -d "$c/.git" ] && { echo "$c"; return 0; }
+  local w said
+  for w in "$LR"/.work/clones/*-lab-change; do
+    [ -d "$w/$CLONE/.git" ] || continue
+    said="$(lab_record "${w##*/}")" || continue
+    case $'\n'"$said"$'\n' in *$'\n'"branch=$LAB_BRANCH"$'\n'*) echo "$w/$CLONE"; return 0 ;; esac
   done
   return 1
 }
@@ -807,7 +823,7 @@ sync_code() {
   local list f sha tracked n=0 rel="" ex="$LR/.git/info/exclude"
   drop_exclude_block
   list="$(mktemp)"
-  git -C "$SELF" ls-files -z -co --exclude-standard -- tests workspace/scripts | tr '\0' '\n' | while IFS= read -r f; do
+  git -C "$SELF" ls-files -z -co --exclude-standard -- tests workspace/scripts components/scripts | tr '\0' '\n' | while IFS= read -r f; do
     case "$f" in
       tests/check.sh | tests/test-install.sh | tests/test-*.sh) continue ;;
       *.sh | *.py | *.json | tests/facade/* | workspace/scripts/facade/*) ;;
@@ -930,11 +946,10 @@ empty_unreleased() { # file
 }
 
 cmd_open() {
-  local list f sha branch name
+  local list f sha branch name opened
   [ ! -e "$LAB" ] || die 1 "the lab is open already: ${LAB#"$MAIN"/} (rehearse reuses it; close removes it)"
   mkdir -p "$LAB/home" "$LR" || die 1 "could not make ${LAB#"$MAIN"/}"
   lab_env
-  printf '# the invented company terms of the flow lab\n%s\n' "$TERM_WORD" >"$LAB/terms.txt"
   : >"$LAB/proof.log"
   : >"$LAB/rehearse.log"
   # The tree of the branch under change: tracked and untracked files, git-ignored ones aside.
@@ -980,9 +995,15 @@ STUB
   fi
   cw open "$LAB_BRANCH"
   [ "$RC" -eq 0 ] || { echo "$OUT" >&2; die 1 "the work clone of the lab could not be opened (above)"; }
+  # The command says where it opened the clone: opened: <branch> at <path>.
+  opened="$(printf '%s\n' "$OUT" | sed -n "s#^opened: $LAB_BRANCH at ##p" | head -n 1)"
+  if [ -z "$opened" ] || [ ! -d "$opened/.git" ]; then
+    echo "$OUT" >&2
+    die 1 "the open of the lab names no clone of $LAB_BRANCH (above)"
+  fi
   cmd_mark opened >/dev/null
   echo "lab: ${LAB#"$MAIN"/} (the tree of $branch at $sha)"
-  echo "root: developer at $(git -C "$LR" rev-parse --short=12 HEAD); remote: developer, qa, main, v0.1.0; clone: $(work_clone | sed "s#^$LR/##")"
+  echo "root: developer at $(git -C "$LR" rev-parse --short=12 HEAD); remote: developer, qa, main, v0.1.0; clone: ${opened#"$LR"/}"
 }
 
 cmd_close() {
@@ -1007,7 +1028,7 @@ cmd_status() {
   while IFS= read -r c; do
     [ -n "$c" ] || continue
     dirty="$(git -C "$LR/$c" status --porcelain | wc -l | tr -d ' ')"
-    ahead="$(git -C "$LR/$c" config --get caw.branch || echo '?')"
+    ahead="$(lab_record "$(basename "$(dirname "$c")")" | awk -F= '$1 == "branch" && $2 != "" { b = $2 } $1 == "flow" { f = $2 } END { print b ? b : f ? "release" : "?" }')"
     echo "clone: $c $ahead HEAD $(git -C "$LR/$c" rev-parse --short=12 HEAD) uncommitted=$dirty"
   done < <(lab_clones)
 }

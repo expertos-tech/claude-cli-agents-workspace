@@ -103,10 +103,14 @@ SPEC = importlib.util.spec_from_file_location('index_script', ROOT / 'workspace'
 ix = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ix)
 
+COMMON_SPEC = importlib.util.spec_from_file_location('caw_common', ROOT / 'tests' / 'lib' / 'caw_common.py')
+caw_common = importlib.util.module_from_spec(COMMON_SPEC)
+COMMON_SPEC.loader.exec_module(caw_common)
+
 EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
 DATA = 'maintainers'
-# The name the requests of this repository record in repos (tests/caw-work.sh maintenance_repo).
-REPO_NAME = 'claude-cli-agents-workspace'
+# The name the requests of this repository record in repos: the name of its clone (tests/lib/caw_common.py CLONE_NAME).
+REPO_NAME = caw_common.CLONE_NAME
 ANSWERS = 'tests/caw-migrate-index/answers.json'
 READMES = 'tests/caw-migrate-index/readmes'
 TEMPLATE_SUFFIX = '.in'
