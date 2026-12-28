@@ -15,7 +15,7 @@ Usage: python3 -I -B scripts/index.py --root <data root> [--group-alias <from>=<
                      reached find that repository there (git rev-parse --show-toplevel from the data root, when it
                      tracks files of the data root), whatever its folder is named, before any folder of the
                      workspace; a data root outside git, or untracked there, falls back to the workspace. The
-                     maintenance passes claude-cli-agents-workspace (tests/caw-work.sh, tests/lib/flow.sh). Given once.
+                     maintenance passes claude-cli-agents-workspace (the index_args of its profile). Given once.
 --run-command </cmd> the command that runs a request, in Next to run of status and its run (default /request; the
                      maintenance passes /caw-request). Given once.
 --plan-command </cmd> the command that turns a plan into a request, in Next to run of status (default /new-request;

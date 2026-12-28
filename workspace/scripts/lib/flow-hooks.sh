@@ -3,7 +3,8 @@
 # before each push, the pushes after a commit) into the clone's own <git dir>/hooks and points the clone's
 # core.hooksPath at that folder, so a core.hooksPath of the global configuration never takes them away. Open of a
 # clone already open does it again, so a clone opened before a hook existed, or one whose hooks were removed, gets them
-# back. Sourced by scripts/aiwp-cmds.sh (open) and the maintenance (tests/caw-work.sh open).
+# back. Sourced by the maintenance's old command, kept (tests/caw-work-legacy.sh open); the unified command writes
+# the hooks of its own clones (workbranch).
 #
 # The trusted path: the git facade refuses a session's git config of core.hooksPath in a clone, the scripts' own
 # included (they run in the session). This writes the clone's own configuration file by path (git config --file, run

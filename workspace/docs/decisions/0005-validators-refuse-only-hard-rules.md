@@ -34,8 +34,8 @@ warning would. The agent works for the person, who knows their machine and their
     permission mode decides.
   - The Docker copy: a service with a key off the safe list (privileged, `cap_add`, devices, `sysctls`...) starts with
     a warning and gets no auto-allow of `exec`, which falls back to the permission mode.
-  - The maintenance: a company term in what a work clone pushes is a warning; the push waits for
-    `tests/caw-work.sh push <work> --accept-terms`, the owner's confirmation.
+  - The maintenance: a company term is a warning of the text rule (`rules/security.md` "Warnings", case 1); no
+    scan of what a work clone pushes looks for one (see the change history).
 - **Reviews.** One per merge, effort `medium` into `developer` and `high` into `main`; no effort above `high`, and no independent
   review of a stage. A BLOCKER is only a hard rule, a correctness defect, a change outside the request's scope, a risk
   a mistake reaches or a proof the request requires now; a WARNING only in the three cases, a small defect in scope a
@@ -66,3 +66,4 @@ warning would. The agent works for the person, who knows their machine and their
 merges, and both wait for a decision on each (`rules/security.md` "Warnings", `rules/git.md` "Waves") — the owner
 2026-12-05 — the questions of `release` and the `hotfix` commands replaced by the human's orders `/promote` and `/bugfix`, with no question in between; the hotfix scope rule gone — the git flow, 0006 — the owner
 2026-12-09 — a warning is only one of three cases (cannot resolve, a hard rule, a request that breaks a flow), defined once in `rules/security.md` "Warnings"; the risk levels give way to the case; a small defect in scope is fixed by the session, a FIX in the reports of the qa and the reviewer, and the rest is not reported — warnings boards had become a ritual of the end of every task — the owner
+2026-12-28 — the maintenance's scan of company terms in what a work clone pushes removed with the product's; a company term is a warning the session finds by reading (`rules/security.md` "Warnings", case 1) — the maintenance on the product's command (request aiwp-cmds-switch) — the owner

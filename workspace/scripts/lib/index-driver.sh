@@ -3,16 +3,15 @@
 # repository's own git config, the refusal of a flow merge that needs it where it is not configured, and the check of
 # the indexes a merge brought in. A .gitattributes line "<index.json> merge=aiwp-index" declares it; git falls back to a
 # plain text merge, with no error, when it is declared and not configured: hence the refusal before the merge and the
-# check after it. Sourced by scripts/aiwp-gate.sh (phase 1), scripts/setup-claude.sh (custom/) and the maintenance
-# (tests/caw-work.sh open and run, tests/lib/flow.sh); the clones of scripts/aiwp-cmds.sh open get the driver from the
-# unified command itself. A repository with no index (no path with the attribute) is never touched by the refusal or
-# the check; a merge stopped only on the files of items whose index the driver merged is completed where the merged
-# index names them (index_merge_resolve: tests/caw-work.sh run and step start). Functions return 1, saying why on
-# stderr. Below
-# them, the commits of an operation on an index, checked by index.py shape before HEAD moves (index_commit), and the
-# clone of the moves (index_move_*), where every commit that moves the index of custom/ is made and pushed from, never
-# in the checkout of custom/; sourced for it by scripts/docker-fix.sh (the moves of scripts/aiwp-cmds.sh and of its
-# promote qa|main are the unified command's own).
+# check after it. Sourced by scripts/aiwp-gate.sh (phase 1), scripts/setup-claude.sh (custom/), scripts/aiwp-flow.sh and
+# the maintenance's old command, kept (tests/caw-work-legacy.sh, tests/lib/flow.sh); the unified command, on either
+# side, reads it as the index_driver_lib of its profile, and its clones get the driver from it. A repository with no
+# index (no path with the attribute) is never touched by the refusal or the check; a merge stopped only on the files of
+# items whose index the driver merged is completed where the merged index names them (index_merge_resolve: the run and
+# step start of the old command). Functions return 1, saying why on stderr. Below them, the commits of an operation on
+# an index, checked by index.py shape before HEAD moves (index_commit), and the clone of the moves (index_move_*), where
+# every commit that moves the index of custom/ is made and pushed from, never in the checkout of custom/; sourced for it
+# by scripts/docker-fix.sh (the moves of scripts/aiwp-cmds.sh and of its promote qa|main are the unified command's own).
 
 INDEX_DRIVER=aiwp-index
 INDEX_DRIVER_NAME="the index.json merge of scripts/index.py"
