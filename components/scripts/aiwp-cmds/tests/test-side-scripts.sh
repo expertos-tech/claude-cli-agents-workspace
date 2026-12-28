@@ -673,9 +673,17 @@ test_publish_makes_a_test_installation() {
 }
 
 # The version programs of promote: usage, their options, the refusals before any repository is read, and the calls of
-# the workspace's release plan (a stand-in).
+# the workspace's release plan (a stand-in). The parts below share its words, which grow from one part to the next.
 test_version_programs() {
   local words
+  version_of_a_promotion
+  version_of_a_fix_and_of_direct
+  version_of_the_maintenance
+  documents_of_a_production
+}
+
+# The version program of each side for promote qa and main: its usage, its options, the release plan called.
+version_of_a_promotion() {
   stub "$T/rp.py" "print('plan of ' + ' '.join(args))"
   stub "$T/gf.py" "print('custom' if args[-1].startswith('custom') else 'project')"
   words=(--root "$T" --remote origin --repos-base projects --release-tests "$T/release-tests" --release-plan "$T/rp.py"
@@ -729,6 +737,10 @@ test_version_programs() {
   run aiwp-version.sh "${words[@]}" close a b
   rc_is 2
   has "usage: close <repo path> <tip> <final>"
+}
+
+# The modes of a fix and the version commit of a promotion straight from developer to main.
+version_of_a_fix_and_of_direct() {
   # The modes of a fix need flow-bugfix.py; each calls it with the repository, the commit and the target.
   run aiwp-version.sh "${words[@]}" fix-plan "$T" abc qa
   rc_is 2
@@ -758,6 +770,10 @@ test_version_programs() {
   rc_is 1
   called "rp.py changelog --repo $T --rev abc --version 1.1.0 --date 2026-12-22 --remote origin"
   has "the version commit of v1.1.0 could not be made in"
+}
+
+# The version program of the maintenance and its plans of the proof: usage and the refusals of their options.
+version_of_the_maintenance() {
   run caw-version.sh --help
   rc_is 0
   has "Usage: caw-version.sh <options> plan qa|main --repo <root> [--start <sha>]"
@@ -807,6 +823,10 @@ test_version_programs() {
   run caw-plan-fix-main.sh "$T" x
   rc_is 2
   has "usage: caw-plan-fix-main.sh <worktree> <base> <commit>"
+}
+
+# The document proof of a production: usage and the refusals of its places.
+documents_of_a_production() {
   run aiwp-documents.sh --help
   rc_is 0
   has "Usage: aiwp-documents.sh --docs <flow-docs.py> --validate <validate.sh> --tree <folder> <repo> <from|-> <to>"

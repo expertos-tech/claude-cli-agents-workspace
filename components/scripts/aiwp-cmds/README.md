@@ -35,7 +35,8 @@ How to run it: [./docs/guide/aiwp-cmds.md](../docs/guide/aiwp-cmds.md).
 | `./aiwp-cmds/aiwp-stack.sh`, `lib/stack-*.sh` | Docker copies, playgrounds, the deploy and rollback of a final stack |
 | `./aiwp-cmds/aiwp-notes.sh` | The state lines after an open |
 | `./aiwp-cmds/caw-publish.sh`, `lib/publish-parts.sh` | What a change of a repository of tools publishes on this machine |
-| `./aiwp-cmds/lib/release.py`, `order_bridge.py`, `pr_bridge.py` | The publications, through [publication](../publication/README.md), the person's orders of a session given to it, and the pull request of a protected branch |
+| `./aiwp-cmds/lib/release.py`, `order_bridge.py`, `pr_bridge.py` | The publications, through [publication](../publication/README.md), the person's orders of a session given to it, and the pull request of a protected branch; `release.py` is the command line of the publications alone, what each one does in the modules beside it ("Libraries") |
+| `./aiwp-cmds/lib/release_*.py`, `promote_*.py`, `fix_*.py`, `down_*.py`, `adoption.py` | The libraries of the publications, each usable alone ("Libraries") |
 | `./aiwp-cmds/lib/direct.py` | The promotion straight from `developer` to `main` of the repositories of one kind (the product's `custom/`), in one call: its dispatch, its plan, its version commits and their publication (`promote main <target>...`) |
 | `./aiwp-cmds/lib/fix_record.py` | The record of a fix with no path, the way down an adoption of `qa` leaves pending, which `bugfix down <work>` takes down |
 | `./aiwp-cmds/aiwp-version.sh`, `caw-version.sh`, `caw-plan-qa.sh`, `caw-plan-main.sh`, `caw-plan-fix-qa.sh`, `caw-plan-fix-main.sh`, `caw-plan-down-fix.sh`, `caw-plan-down-main.sh` | The version commit of each side (of `qa` and of `main`, the join of a first production, the tree of a cycle close, a fix) and the maintenance's plans of the proof, a step of a way down resolved in its path among them (of a fix: the validations; of a production's close: with the proofs of the areas of the files adapted) |
@@ -44,6 +45,74 @@ How to run it: [./docs/guide/aiwp-cmds.md](../docs/guide/aiwp-cmds.md).
 | `./aiwp-cmds/aiwp-documents.sh` | The document proof of a production, for both sides: the place and references of the documents, then their standard |
 | `./aiwp-cmds/profiles/<name>.json` | The two profiles: `product` and `maintenance` |
 | `./aiwp-cmds/tests/` | The unit tests, the parity runner and its scenarios |
+
+## Libraries
+
+Every Python module of `./aiwp-cmds/lib/` is a library usable alone, the bridges and programs among them. A program
+(`--help`) runs by its path; a library runs nothing on import. Each takes what it works on as parameters: the profile
+(`caller.Profile`), and, for the publications, the context of one call, `ctx`. Its docstring says what it does and how
+to use it alone, with an example.
+
+| Module | What it does | Main functions |
+| --- | --- | --- |
+| `caller` | The profile's `caller` fields: places, repositories, the commands of one side, the usage | `Profile`, `settings`, `repositories`, `usage_text`, `Usage`, `Refused` |
+| `flow_bridge` | The git flow program of a side, `check-push` answered by [flow](../flow/README.md) (a program) | `main` |
+| `index_bridge` | The index program of a side, in the terms `workbranch` asks it (a program) | `Bridge`, `entries_of`, `shape` |
+| `names_bridge`, `scan_bridge`, `points` | The session names, the secret scan of a range and the points of a side (programs) | `main`, `words_of` |
+| `side_facts` | The facts of a profile the scripts of one side need (a program) | `settings`, `final`, `base_of` |
+| `order_bridge` | The person's orders of a session given to publication as its order file, spent once it says so | `check`, `run`, `spent`, `session_env` |
+| `pr_bridge` | The pull request of a protected branch, by the program the profile names (a program) | `main`, `body` |
+| `fix_record` | The record of a fix with no path, the way down an adoption of `qa` leaves pending | `record`, `read`, `folder` |
+| `down_version` | The version of each step of a fix's way down and the merge driver of a changelog (a program) | `down`, `driver`, `step` |
+| `direct` | The promotion straight from `developer` to `main` of the repositories of one kind | `is_direct`, `promote`, `listing`, `no_qa` |
+| `release_basics` | `Exit` and `refuse`, a git call, the run of a program, the fetch, the tip of a remote's branch, the UTC date | `git`, `rev`, `shows`, `captured`, `refuse`, `fetch`, `remote_tip`, `today`, `repo_word` |
+| `release_context` | The context of one call: the profile, the publication section, the argvs of the programs it runs, the lock folder, logs and flow file of a repository, the route of a protected branch, the order check | `CallContext`, `lock_folder` |
+| `release_log` | The logs of a publication as the promotions read them: the version commit logged, the proof of a commit, a pass in the cycle still open, the commit a pull request carried | `read_log`, `logged`, `version_logged`, `main_version_logged`, `proven`, `merged_ref`, `passed_in_cycle`, `proof_target` |
+| `release_plans` | The plan of a proof (a file from a `--test` command, or the profile's program), the rows of a release plan, the version program's `key=value` lines | `write_plan`, `plan_program`, `plan_rows`, `plan_commands`, `version_lines` |
+| `release_programs` | What a publication is given for one repository: its close program, merge drivers, down program, series carried; the document proof and the lockfile commands | `close_program`, `merge_config`, `down_program`, `fix_merge_config`, `carried_series`, `documents`, `lock_commands` |
+| `release_steps` | One publication run with the session's order, a dry run's halfway refusal, the stop at open pull requests, the requests moved | `publish_step`, `resumes`, `left_pending`, `release_requests`, `index_in` |
+| `release_closing` | The closing check once published, as the commands of today close one | `promotion_closing`, `flow_closing`, `production_closing`, `session_closing` |
+| `fix_work` | The fix of a work: its paths and repositories, the merge lock of its branch, what it decided and its log, its tags | `fix_paths`, `fix_state`, `fix_keep`, `fix_log`, `fix_tags`, `own_commits`, `recorded_fix` |
+| `fix_migration` | The migration records of a fix at each point of `bugfix`, which never stop it | `migration_point`, `migration_argv`, `HOLD` |
+| `down_paths` | The paths of a way down: the step a publication stopped at, the steps waiting, a path opened and proven | `waiting_steps`, `way_down_paths`, `conflict_in`, `open_path`, `path_entry`, `path_prove` |
+| `down_steps` | The way down of a published fix step by step, the fix done; `bugfix analyze`, `migration`, `regularize` | `run_down`, `down_repo`, `way_down_rest`, `fix_done`, `bugfix_analyze`, `bugfix_regularize` |
+| `promote_program` | `promote qa`, `prove` and `--plan` where the version is by `program`: the repositories, the release plan, the version commits, their proof and publication | `program_open`, `program_prove`, `program_publish`, `program_listing`, `program_plan`, `program_repos` |
+| `promote_main` | `promote main` where the version is by `program`: the version commits of main, then each published with the close of its cycle, one function per step | `program_open_main`, `program_publish_main`, `production_rows`, `production_dry_runs`, `production_requests` |
+| `promote_session` | `promote qa\|main` and `prove` where the version is by `session`: the release path, its proof, its publication | `session_open`, `session_prove`, `session_publish`, `release_entry` |
+| `fix_publication` | The pieces of a fix's publication: its version, its proof, whether it is published, the secret scan, the argv of publication's `fix` | `fix_version_line`, `fix_prove`, `fix_tagged`, `scan_leaving`, `fix_words`, `published_point` |
+| `fix_publish` | `bugfix plan`, `bugfix publish` and `bugfix down`, by `program` and by `session` | `program_fix_plan`, `program_fix_publish`, `session_fix_plan`, `session_fix_publish`, `bugfix_down` |
+| `adoption` | `qa <repo>`: the adoption of `qa`, and the way down it leaves pending recorded as a fix with no path | `adopt`, `adoption_down` |
+| `release` | The entry of the publications: their command line, the dispatch, the exit codes; `Context`, the call with the run of that same call under the locks (`under_locks`); every name of the modules above, from `release_basics`, given too | `main`, `promote`, `prove`, `bugfix`, `Context` |
+
+The shell libraries, sourced, never run: `side-common.sh` (what the scripts of one side share), `stack-*.sh` (the
+parts of `aiwp-stack.sh`) and `publish-parts.sh` (of `caw-publish.sh`).
+
+The modules of the publications, from `release_basics` to `adoption`, import only the modules above them in the table,
+never `release.py`. To use one alone, put `./aiwp-cmds/lib/` on `sys.path` and import it; a function prints, runs git
+and the programs of the profile, and refuses (`release_basics.Exit`, its reason said) as it does under the entry:
+
+```python
+import sys
+
+sys.path.insert(0, '/opt/scripts/aiwp-cmds/lib')
+import caller
+import release_closing
+import release_context
+import release_log
+
+ctx = release_context.CallContext(caller.Profile('/srv/ws/profile.json'), '', False, True)
+try:
+    src = '/srv/ws/projects/billing-api'
+    proof = release_log.proven(ctx.log(src, 'qa'), 'c0ffee0123456789c0ffee0123456789c0ffee01')
+    missing = release_closing.flow_closing(ctx, [('projects/billing-api', src)], ('qa', 'developer'), True)
+finally:
+    ctx.close()
+```
+
+A function that takes the locks of the repositories (`program_open`, `program_publish_main`, `session_publish`,
+`program_fix_publish`, `bugfix_down`, `adopt` with `--create`...) runs that same call of `release.py` again under them
+(`Context.under_locks`), so it needs `release.Context`; made with `held` true, a call already under the locks, it runs
+where it is. `release_context.CallContext` serves every function that takes no lock.
 
 ## Not done here
 

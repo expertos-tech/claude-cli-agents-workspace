@@ -54,6 +54,11 @@ bash ./aiwp-cmds/aiwp-cmds.sh --profile <file> [--session <id>] [--dry-run] <com
 A `<work>/<path>` may also be given from the root (`.work/clones/<work>/<path>`) or absolute. The contracts of the
 commands of `workbranch`: [./docs/guide/workbranch.md](workbranch.md).
 
+The publications (`promote`, `prove`, `bugfix`, `qa`) run `lib/release.py` with the options the command was given:
+their command line alone, the reading of their arguments, the dispatch and the exit codes. What each one does lives in
+the modules of `lib/` beside it, each usable alone in a flow of one's own, with `lib/` on `sys.path`
+([./aiwp-cmds/README.md](../../aiwp-cmds/README.md) "Libraries"); `release.py` gives every name they define too.
+
 ## Exit codes
 
 | Code | Meaning |

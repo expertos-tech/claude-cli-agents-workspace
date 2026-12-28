@@ -146,11 +146,13 @@ the profile it is given.
 
 **Done:** the component (`./aiwp-cmds/`): its entry, the profiles `product` and `maintenance`, the bridges to the
 programs of a side, the scripts only one side has (Docker copies, playgrounds, the deploy and rollback of a final
-stack, publish); its README, its guide page and its tests, the parity runner among them, which runs each scenario with
-the command of today and with this one and compares the two.
+stack, publish); the publications of the flow (`promote`, `prove`, `bugfix` with its way down, `migration` and
+`regularize`, `qa`), whose entry `lib/release.py` keeps their command line alone over 17 small libraries, each usable
+alone ([./aiwp-cmds/README.md](../aiwp-cmds/README.md) "Libraries"); its README, its guide page and its tests, the
+parity runner among them, which runs each scenario with the command of today and with this one and compares the two.
 
-**Missing:** the publications of the flow (`promote`, `bugfix`, `migration`, `qa`, `regularize`, the way down) and what
-[./aiwp-cmds/README.md](../aiwp-cmds/README.md) lists in "Not done here". Nobody uses it until its owner authorizes it.
+**Missing:** what [./aiwp-cmds/README.md](../aiwp-cmds/README.md) lists in "Not done here". Nobody uses it until its
+owner authorizes it.
 
 ## 11. `repo-marks`: return points by git
 

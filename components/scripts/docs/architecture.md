@@ -14,7 +14,10 @@ The rules every script of this folder follows. How scripts are split into compon
   entry, so a module runs alone too, imported with the folder above the component on `sys.path`. Its entry keeps the
   command line: the reading of its arguments, the dispatch and the exit codes, and prints its usage, kept in the entry
   or in a module of its own when it is long (`./workbranch/usage.py`). Methods that share the state of one run may be
-  mixin classes, one module per responsibility, composed by one class (`./workbranch/entry.py`).
+  mixin classes, one module per responsibility, composed by one class (`./workbranch/entry.py`). The command
+  `./aiwp-cmds/` keeps its libraries as modules of its `lib/`, imported by their names with that folder on `sys.path`,
+  under the same rule: the entry of its publications, `lib/release.py`, keeps their command line, and the modules it
+  dispatches to never import it.
 
 ## Work branches and the flow
 
