@@ -145,7 +145,7 @@ class WayDownTest(EntryCase):
         self.down: the way down of it into developer."""
         super().setUp()
         if helpers.REAL:
-            self.skipTest('the flow of the product reads a table of <type>/<slug> branches: it has no way down')
+            self.skipTest('the real flow (./flow/) reads a table of <type>/<slug> branches: it has no way down')
         git(self.root, 'switch', '-q', 'qa')
         self.fix = self.commit(self.root, 'README.md', '# billing-api, fixed on qa\n', 'fix: rate on qa')
         git(self.root, 'push', '-q', 'origin', 'qa')
