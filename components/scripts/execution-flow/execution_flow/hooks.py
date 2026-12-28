@@ -29,6 +29,7 @@ TESTS = re.compile(
 COMMIT = re.compile(r'\bgit\b[^|;&]*\bcommit\b')
 BY_PROGRAM = re.compile(r'\b(open|start|step (start|done)|merged|close|drop|repair|index (add|set|move))\b')
 MERGE = re.compile(r'\bgate\b')
+QUOTED = re.compile(r"""(?P<before>\S*\s*)(?P<text>"(?:\\.|[^"\\])*"|'[^']*')""")
 
 
 def current(side, session):
@@ -150,6 +151,16 @@ def write(side, given):
     return None
 
 
+def bare(line):
+    """The command without its texts: what is quoted and has a space goes, but for a command given to a shell (-c)."""
+
+    def one(found):
+        shell = re.fullmatch(r'-\w*c|eval', found['before'].strip())
+        return found[0] if shell or not re.search(r'\s', found['text']) else found['before'] + '""'
+
+    return QUOTED.sub(one, line)
+
+
 def bash(side, given):
     """A command: never the release nor the files of the flow; a commit, a test, what the program does: by the step."""
     line = given.get('tool_input', {}).get('command', '')
@@ -159,6 +170,7 @@ def bash(side, given):
         )
     if side.config['data'] + '/' in line or side.data + '/' in line:
         return deny(f'The files of the flow are for its program: {side.entry} where shows it.')
+    line = bare(line)
     name = os.path.basename(side.config['command'][-1])
     called = re.search(rf'{re.escape(name)}["\']?\s+(?P<words>[^|;&]*)', line)
     run = current(side, given.get('session_id', ''))
@@ -171,7 +183,9 @@ def bash(side, given):
     if called and BY_PROGRAM.match(called['words']):
         return refuse(side, run, f'{name} {called["words"].split()[0]}: the program does it at its step', [])
     if COMMIT.search(line):
-        return refuse(side, run, 'a commit', ['commit', 'commit-request'])
+        if set(allowed(run)) & {'commit', 'commit-request'}:
+            return deny(f'The commit goes by the command of the step, which checks its message: {side.entry} where.')
+        return refuse(side, run, 'a commit', [])
     if TESTS.search(line):
         return deny(f'Tests run only from the list, by {side.entry} test <token> "<test>", at the step of the tests.')
     return None

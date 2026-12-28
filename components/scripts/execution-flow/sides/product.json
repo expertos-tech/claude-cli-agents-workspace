@@ -10,5 +10,11 @@
   "index": "scripts/index.py",
   "requestFormat": "scripts/request-format.py",
   "sessionClones": ["python3", "-I", "-B", "scripts/session-clones.py", "--root", ".", "--namespace", "aiwp", "--json"],
+  "commit": {
+    "types": ["feat", "fix", "docs", "refactor", "test", "chore", "perf", "build", "ci"],
+    "title": 72,
+    "last": "[#automatic-agent-commit]",
+    "never": ["co-authored-by", "generated with"]
+  },
   "flows": { "request": "flows/request.json", "merge": "flows/merge.json", "new-request": "flows/new-request.json" }
 }

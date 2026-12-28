@@ -44,6 +44,7 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/execution_flow/side.py` | One workspace, as its side file describes it |
 | `./execution-flow/execution_flow/request_actions.py`, `merge_actions.py`, `new_request_actions.py` | What the program does alone, and what a result has to prove, in each flow |
 | `./execution-flow/execution_flow/tests_of.py` | The tests of the clones of a work |
+| `./execution-flow/execution_flow/commit_message.py` | The message of a commit against the format of the workspace, before it runs |
 | `./execution-flow/execution_flow/contradictions.py` | The instructions of a request against a rule of the workspace |
 | `./execution-flow/execution_flow/next_request.py` | The next request, inside the group of projects |
 | `./execution-flow/execution_flow/hooks.py`, `hooks.json` | The hooks of a session, and their settings |
@@ -68,6 +69,8 @@ test the step does not authorize. A hook that fails has no opinion: it never hol
   asks whether something is left to run on that content.
 - `/new-request`: it writes and never runs. What contradicts a rule (`./flows/rules.json`), in the words of the person
   or in the request, is asked: follow the rule, or keep it on purpose, written in the request.
+- A commit runs only by the command of its step, which refuses a message out of the format of the workspace before the
+  commit exists: once pushed, it stays in the history.
 - The next request offered is of the same group of projects, `project-groups.json` in the custom layer
   (`{"billing": ["billing-api", "billing-web"]}`), never of another subject.
 

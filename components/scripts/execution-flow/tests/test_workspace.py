@@ -14,7 +14,7 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..'))
 
-from execution_flow import contradictions, hooks, next_request, release  # noqa: E402
+from execution_flow import commit_message, contradictions, hooks, next_request, release  # noqa: E402
 from execution_flow.side import Side, SideError  # noqa: E402
 from execution_flow.store import Store  # noqa: E402
 from execution_flow.tests_of import label, unlabel  # noqa: E402
@@ -49,6 +49,30 @@ class Contradictions(unittest.TestCase):
             text = f'**What:** The freight. Run all the tests.\n{line}\n'
             self.assertEqual(contradictions.find(text, contradictions.load()), [])
             self.assertEqual(len(contradictions.find(text + 'Push it to main.\n', contradictions.load())), 1)
+
+
+class Message(unittest.TestCase):
+    """The message of a commit, before it runs."""
+
+    def test_the_format(self):
+        """Each way of giving it; a merge that keeps the message of git has none to check."""
+        with open(SIDE, encoding='utf-8') as file:
+            rule = json.load(file)['commit']
+        good = ['-m', 'fix(freight): free over 100', '-m', '- The rule of the owner', '-m', rule['last']]
+        git = ['git', '-C', 'x', 'commit']
+        self.assertEqual(commit_message.wrong([*git, *good], rule), '')
+        self.assertEqual(commit_message.wrong([*git, '--no-edit'], rule), '')
+        publish = f"git -C custom commit -m 'docs: x' -m '- y; z' -m '{rule['last']}' -- a.md && git -C custom push"
+        self.assertEqual(commit_message.wrong(['bash', '-c', publish], rule), '')
+        for bad, how_many in (
+            (['-m', 'wip'], 3),
+            (['-am', 'fix: x.'], 3),
+            ([*good, '-m', 'Co-Authored-By: someone'], 2),
+            (['-m', 'fix: ' + 'x' * 70, *good[2:]], 1),
+        ):
+            with self.subTest(bad=bad):
+                self.assertEqual(len(commit_message.wrong([*git, *bad], rule).splitlines()), how_many)
+        self.assertTrue(commit_message.wrong(['bash', '-c', publish.replace('- y', 'y')], rule))
 
 
 class Workspace(unittest.TestCase):
@@ -113,11 +137,17 @@ class Hooks(Workspace):
             ('bash scripts/flow.sh free --all', True),
             ('python3 a/free-flow.py --data x', True),
             ('cat .work/flow/runs/abc123.json', True),
+            ("bash scripts/flow.sh done abc123-0 some --set warnings='the git commit has no body, pytest too'", False),
+            ('git -C "a b" commit -m "the \\"tests\\" of x"', True),
+            ('bash -c "git -C x commit -m y"', True),
+            ('bash "scripts/aiwp-cmds.sh" merged w/c', True),
         ):
             with self.subTest(line=line):
                 self.assertEqual(self.denied('bash', command=line), denied)
         self.at('commit')
-        self.assertFalse(self.denied('bash', command='git -C x commit -m y'))
+        self.assertTrue(self.denied('bash', command='git -C x commit -m y'))
+        line = 'bash scripts/flow.sh run abc123-0 commit -- git -C x commit -m y'
+        self.assertFalse(self.denied('bash', command=line))
 
     def test_a_release_opens_the_development_and_never_the_merge(self):
         """The gate stays closed, and the release stays the person's."""

@@ -5,6 +5,7 @@ import os
 import re
 
 from . import next_request
+from .commit_message import sample
 from .machine import as_list
 from .side import SideError, git, not_clean, said, slug_of
 from .tests_of import list_all, not_passed
@@ -302,12 +303,13 @@ PROOFS = {
 def commands(side):
     """What to run or write for each action a step authorizes."""
     custom = side.config['custom']
-    publish = f"git -C {custom} commit -m '<message>' -- <path> && git -C {custom} push"
+    message = sample(side.config['commit'], quote="'")
+    publish = f'git -C {custom} commit {message} -- <path> && git -C {custom} push'
     return {
         'write-draft': f'{side.config["drafts"]}/<yyyy-mm-dd>-<words>.md',
         'write-clone': 'any file of the clones',
         'write-request': 'the file of the request',
         'run-test': f'{side.entry} test {{token}} "<test>"',
-        'commit': f'{side.entry} run {{token}} commit -- git -C <clone> commit -m "<message>"',
+        'commit': f'{side.entry} run {{token}} commit -- git -C <clone> commit {sample(side.config["commit"])}',
         'commit-request': f'{side.entry} run {{token}} commit-request -- bash -c "{publish}"',
     }

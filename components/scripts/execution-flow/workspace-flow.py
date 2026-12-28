@@ -29,6 +29,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+from execution_flow import commit_message  # noqa: E402
 from execution_flow.side import Side, SideError, quoted  # noqa: E402
 
 PYTHON = [sys.executable, '-I', '-B']
@@ -69,6 +70,10 @@ def run_script(side, words):
     """A script behind the facade."""
     cut = words.index('--')
     target = words[words.index('--target') + 1] if '--target' in words[:cut] else ''
+    if words[1].startswith('commit'):
+        why = commit_message.wrong(words[cut + 1 :], side.config['commit'])
+        if why:
+            raise SideError(f'the commit did not run, its message breaks the format of the workspace:\n{why}')
     line = ['--data', side.data, '--token', words[0], '--action', words[1], '--target', target]
     go('flow-facade.py', *line, '--', *words[cut + 1 :])
 
@@ -135,7 +140,7 @@ def main():
     except (IndexError, ValueError):
         parser.error(f'{options.command}: see --help')
     except (SideError, KeyError, OSError) as error:
-        print(f'{type(error).__name__}: {error}', file=sys.stderr)
+        print(error if isinstance(error, SideError) else f'{type(error).__name__}: {error}', file=sys.stderr)
         return 1
     return 0
 
