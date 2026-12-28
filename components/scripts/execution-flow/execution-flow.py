@@ -61,7 +61,8 @@ from execution_flow.store import Store  # noqa: E402
 
 def given(data):
     """What a result gave, for a line of the past."""
-    return f' ({", ".join(f"{name}={value}" for name, value in data.items())})' if data else ''
+    kept = [f'{name}={value}'[:120] for name, value in data.items() if value != []]
+    return f' ({", ".join(kept)})' if kept else ''
 
 
 def view(run, data_dir):
@@ -147,6 +148,8 @@ def show(seen, whole):
         for past in seen['past'][-PAST:]:
             print(f'PAST   {past}')
     for name, value in seen['data'].items():
+        if value == []:
+            continue
         print(f'DATA   {name} = {", ".join(map(str, value)) if isinstance(value, list) else value}')
     for action, may in seen['allows'].items():
         print(f'MAY    {action}' + (f': {may["command"]}' if may['command'] else ''))

@@ -1,0 +1,163 @@
+"""The scenarios of the test list: what runs, what does not and why, on one repository brought back by git.
+
+Run by ../test-execution-flow.sh, or by name: python3 -m unittest test_tests.List (from this folder).
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(HERE, '..'), os.path.join(HERE, '..', '..', 'repo-marks')]
+
+import marks  # noqa: E402
+from execution_flow import selection  # noqa: E402
+
+PROGRAM = os.path.join(HERE, '..', 'flow-tests.py')
+CONTROL = os.path.join(HERE, '..', '..', 'change-control', 'change-control.py')
+FREIGHT = 'python3 freight/tests/test_price.py'
+TEST = 'import sys, unittest\nsys.path.insert(0, {folder!r})\nimport price\n\n\nclass Price(unittest.TestCase):\n'
+TEST += '    def test_price(self):\n        self.assertEqual(price.price(1), {value})\n\n\n'
+TEST += "if __name__ == '__main__':\n    unittest.main()\n"
+
+
+def write(root, name, text):
+    """A file of the repository."""
+    path = os.path.join(root, 'acme', name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as file:
+        file.write(text)
+
+
+def build(root):
+    """Two parts, freight and tax, with a price.py and its test each."""
+    for folder, value in (('freight', 10), ('tax', 20)):
+        write(root, f'{folder}/price.py', f'def price(n):\n    return {value} * n\n')
+        write(root, f'{folder}/tests/test_price.py', TEST.format(folder=folder, value=value))
+    write(root, '.gitignore', '__pycache__/\n')
+    repo = os.path.join(root, 'acme')
+    marks.run_git(root, 'init', '-q', '-b', 'developer', repo)
+    marks.run_git(repo, 'add', '-A')
+    marks.run_git(repo, 'commit', '-q', '-m', 'feat: billing-api')
+
+
+class List(unittest.TestCase):
+    """The list, a run and the next list."""
+
+    @classmethod
+    def setUpClass(cls):
+        """The one repository of these scenarios."""
+        for role in ('AUTHOR', 'COMMITTER'):
+            os.environ.update({f'GIT_{role}_NAME': 'acme', f'GIT_{role}_EMAIL': 'dev@example.com'})
+        cls.world = tempfile.mkdtemp()
+        cls.pair = marks.Pair(os.path.join(cls.world, 'root'), build)
+
+    def setUp(self):
+        """The repository as built, and an empty data folder."""
+        marks.case(self, self.pair)
+        self.repo = os.path.join(self.world, 'root', 'acme')
+        self.data = tempfile.mkdtemp()
+
+    def call(self, command, *arguments, code=0):
+        """A call of the program."""
+        line = [sys.executable, '-I', PROGRAM, command, '--repo', self.repo, '--data', self.data, *arguments]
+        done = subprocess.run(line, capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+        return done.stdout
+
+    def list(self):
+        """(the tests to run, why each other one does not)."""
+        plan = json.loads(self.call('list', '--change-control', CONTROL, '--json'))
+        return [item['test'] for item in plan['run']], {item['test']: item['why'] for item in plan['skip']}
+
+    def write(self, name, text):
+        """A change in the repository."""
+        write(os.path.dirname(self.repo), name, text)
+
+    def price(self, value):
+        """The change of these scenarios."""
+        self.write('freight/price.py', f'def price(n):\n    return {value} * n + 0\n')
+
+    def test_the_test_of_another_part_with_the_same_name_does_not_run(self):
+        """Only the test beside what changed."""
+        self.price(10)
+        run, skip = self.list()
+        self.assertEqual(run, [FREIGHT])
+        self.assertIn('it tests tax/price.py, not freight/price.py', skip['python3 tax/tests/test_price.py'])
+
+    def test_what_passed_does_not_run_again_until_it_changes(self):
+        """Again with a new content; not with the old one back, nor after its commit."""
+        self.price(10)
+        self.list()
+        self.call('run', '--', *FREIGHT.split())
+        self.assertEqual(self.call('passed', FREIGHT), 'all passed\n')
+        run, skip = self.list()
+        self.assertEqual(run, [])
+        self.assertIn('passed on this content', skip[FREIGHT])
+        self.price(11)
+        self.assertEqual(self.list()[0], [FREIGHT])
+        self.call('passed', FREIGHT, code=1)
+        self.price(10)
+        self.assertEqual(self.list()[0], [])
+        marks.run_git(self.repo, 'commit', '-qam', 'fix: the price')
+        self.assertEqual(self.list(), ([], {}))
+
+    def test_a_failure_never_leads_to_a_skip(self):
+        """The exit code is the one of the test."""
+        self.price(12)
+        self.list()
+        self.call('run', '--', *FREIGHT.split(), code=1)
+        self.assertEqual(self.list()[0], [FREIGHT])
+
+    def test_only_a_test_of_the_list_runs(self):
+        """With what follows it kept beside the result."""
+        self.price(10)
+        self.call('run', '--', *FREIGHT.split(), code=2)
+        self.list()
+        self.call('run', '--', 'python3', 'tax/tests/test_price.py', code=2)
+        self.call('run', '--', *FREIGHT.split(), 'Price.test_price')
+        self.assertIn('(Price.test_price)', self.list()[1][FREIGHT])
+
+    def test_who_calls_what_changed_is_tested(self):
+        """One level only; a caller with no test is said."""
+        self.write('order/total.py', 'from price import price\n\n\ndef total(n):\n    return price(n)\n')
+        self.write('order/tests/test_total.py', '"""Imports total."""\nimport unittest\n')
+        self.write('order/show.py', 'from price import price\n\nprint(price(1))\n')
+        marks.run_git(self.repo, 'add', '-A')
+        marks.run_git(self.repo, 'commit', '-qm', 'feat: the total')
+        self.price(10)
+        plan = json.loads(self.call('list', '--change-control', CONTROL, '--json'))
+        tests = [item['test'] for item in plan['run']]
+        self.assertEqual(sorted(tests), sorted([FREIGHT, 'python3 -m unittest order/tests/test_total.py']))
+        self.assertEqual(plan['callers'], ['order/show.py'])
+
+    def test_nothing_changed(self):
+        """No test."""
+        self.assertEqual(self.list(), ([], {}))
+
+
+class Judge(unittest.TestCase):
+    """The reasons, one by one."""
+
+    def test_each_kind_of_reason(self):
+        """Changed, by name, named, and one it does not know: when in doubt the test stays."""
+        changes = {'a/flow.py': 'A', 'b/run.sh': 'M'}
+        files = [*changes, 'c/flow.sh', 'c/test-flow.sh', 'c/test-all.sh', 'd/test-flow.sh', 'a/tests/test_flow.py']
+        for reason, test, kept in (
+            ('its test by name: a/flow.py', 'a/tests/test_flow.py', ['a/flow.py']),
+            ('its test by name: a/flow.py', 'c/test-flow.sh', []),
+            ('its test by name: a/flow.py, with x', 'd/test-flow.sh', ['a/flow.py']),
+            ('it names flow.py (line 3 and 1 more)', 'c/test-all.sh', []),
+            ('it names run.sh (line 3)', 'c/test-all.sh', ['b/run.sh']),
+            ('it holds the fixture b/run.sh', 'c/test-all.sh', ['b/run.sh']),
+            ('config: b/run.sh and 1 more', 'c/test-all.sh', ['a/flow.py', 'b/run.sh']),
+        ):
+            with self.subTest(reason=reason, test=test):
+                self.assertEqual(selection.judge([reason], changes, test, files)[0], kept)
+
+
+if __name__ == '__main__':
+    unittest.main()

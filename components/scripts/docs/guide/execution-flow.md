@@ -26,6 +26,25 @@ python3 ./execution-flow/flow-facade.py --data <dir> --token <token> --action ru
 Its exit is the one of the command; 3: refused, 4: the flow cannot be read, and in both the command did not run.
 `execution-flow.py check` answers the same question without running anything.
 
+## The tests of a change
+
+```sh
+python3 ./execution-flow/flow-tests.py list --repo <dir> --data <dir> --change-control ./change-control/change-control.py
+python3 ./execution-flow/flow-tests.py run --repo <dir> --data <dir> -- python3 freight/tests/test_price.py
+python3 ./execution-flow/flow-tests.py passed --repo <dir> --data <dir> "python3 freight/tests/test_price.py"
+```
+
+`list` prints the two lists, `RUN` and `DOES NOT RUN`, each test with its reason. Use `--base <ref>` for what a branch
+changed. `run` takes only a test of the last list. What change-control names is changed in three ways:
+
+| The test | What happens |
+| --- | --- |
+| It passed, and the files it was for and the test itself have the same content | It does not run, whatever the clone, the branch or the commit |
+| It only shares a name with what changed: it has a file of its own by that name, or it names a file by a name the change has just created | It does not run |
+| It is the test, by name, of a file that calls what changed | It is added, one level only; a caller with no test is named |
+
+Over 15 minutes, by the time each one took last, the verdict is `too-long`: the person decides with both lists.
+
 ## The release
 
 When the flow is wrong, the session asks:

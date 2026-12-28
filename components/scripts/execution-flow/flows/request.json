@@ -133,7 +133,7 @@
     },
     "test": {
       "who": "ai",
-      "do": "Run the listed tests, no other.",
+      "do": "Run the listed tests, no other. In your last reply, say which ran and which did not (not_run), and why.",
       "allows": { "run-test": "tests" },
       "results": { "passed": "commit", "failed": "fix" },
       "needs": { "failed": ["failures", "message"] },
@@ -162,6 +162,7 @@
       "allows": { "commit": null },
       "results": { "committed": "find-review", "committed-more-to-do": "implement", "refused": "fix" },
       "proof": { "committed": "clone-clean-and-pushed", "committed-more-to-do": "clone-clean-and-pushed" },
+      "clears": ["not_run", "no_test_yet"],
       "resets": ["fix"]
     },
     "find-review": {

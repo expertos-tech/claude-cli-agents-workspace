@@ -21,3 +21,5 @@ This prompt is a development environment; our only concern is the security of th
 - Each step has a token, and a script runs only when the current step authorizes it. That is a rule of the workspace: it lives in a facade over the standalone scripts, which do not change for it.
 - A flow never holds the work: the session asks for a release, the person answers `y` or `n` in a terminal, and the session can never give it to itself.
 - The release is for the development only. The merge never uses it: it starts a flow of its own, locked, with its own tokens, whatever was released before (the release of everything for 24 hours included).
+- The work is built over the branch `refactor/aiwp-cmds-switch`, merged here, since much of it is what the workspace will use. It enters `developer` after that one.
+- The list of tests is closed and comes from a facade over `change-control`, which does not change: what passed on the same content never runs again, and the test of who calls what changed runs, one level only.

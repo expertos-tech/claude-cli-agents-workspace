@@ -1,0 +1,67 @@
+"""What each test last did, on which content: <data>/tests/ledger.jsonl, one line per run, shared by every clone.
+
+A pass holds while every file it was for has the same content, whatever the branch or the commit.
+
+Example:
+    ledger = Ledger("/tmp/data")
+    ledger.add({"test": "t", "passed": True, "seconds": 2.0, "content": {"a.py": "<hash>"}})
+    ledger.holding("t", ["a.py"], lambda path: "<hash>")  # that line
+"""
+
+import fcntl
+import hashlib
+import json
+import os
+
+
+def content_of(repo, path):
+    """The fingerprint of a file, or of every file of a folder; None when it is not there."""
+    full = os.path.join(repo, path)
+    if os.path.isdir(full):
+        seen = hashlib.sha256()
+        for folder, folders, names in os.walk(full):
+            folders[:] = sorted(name for name in folders if name not in ('.git', '__pycache__'))
+            for name in sorted(names):
+                inside = os.path.relpath(os.path.join(folder, name), repo)
+                seen.update(f'{inside} {content_of(repo, inside)}\n'.encode())
+        return seen.hexdigest()
+    try:
+        with open(full, 'rb') as file:
+            return hashlib.sha256(file.read()).hexdigest()
+    except FileNotFoundError:
+        return None
+
+
+class Ledger:
+    """The runs of the tests of one data folder."""
+
+    def __init__(self, data):
+        self.path = os.path.join(data, 'tests', 'ledger.jsonl')
+
+    def add(self, run):
+        """Keeps a run; two at the same time keep both."""
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        with open(self.path, 'a', encoding='utf-8') as file:
+            fcntl.flock(file, fcntl.LOCK_EX)
+            file.write(json.dumps(run, ensure_ascii=False) + '\n')
+
+    def of(self, test):
+        """The runs of a test, the last one first."""
+        try:
+            with open(self.path, encoding='utf-8') as file:
+                runs = [json.loads(line) for line in file]
+        except FileNotFoundError:
+            return []
+        return [run for run in reversed(runs) if run['test'] == test]
+
+    def holding(self, test, paths, now):
+        """The last run for all these paths on the content of now (now(path) is its fingerprint), when it passed."""
+        for run in self.of(test):
+            content = run['content']
+            if set(paths) <= set(content) and all(now(path) == seen for path, seen in content.items()):
+                return run if run['passed'] else None
+        return None
+
+    def seconds(self, test):
+        """How long its last pass took; None when it never passed."""
+        return next((run['seconds'] for run in self.of(test) if run['passed']), None)

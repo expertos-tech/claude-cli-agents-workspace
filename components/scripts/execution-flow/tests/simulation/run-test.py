@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""run-test.py <clone> <test>: runs one test of the project. It knows nothing of the flow."""
+"""run-test.py <clone> "<test>": runs one test of the last list, as the list names it, and keeps its result."""
 
-import json
+import os
+import shlex
 import subprocess
 import sys
 
@@ -9,13 +10,8 @@ import workspace
 
 if len(sys.argv) != 3:
     sys.exit(__doc__)
-clone = sys.argv[1]
-before = workspace.content(clone)
-code = subprocess.run([sys.executable, '-B', '-m', 'unittest', sys.argv[2]], cwd=clone, check=False).returncode
+line = [sys.executable, workspace.program('flow-tests.py'), 'run', '--repo', os.path.abspath(sys.argv[1])]
+line += ['--data', os.path.join(workspace.WORK, 'flow'), '--', *shlex.split(sys.argv[2])]
+code = subprocess.run(line, check=False).returncode
 workspace.log(f'run-test {sys.argv[2]}: {"passed" if code == 0 else "failed"}')
-if code == 0:
-    known = workspace.passes()
-    known[sys.argv[2]] = before
-    with open(workspace.PASSES, 'w', encoding='utf-8') as file:
-        json.dump(known, file)
 sys.exit(code)

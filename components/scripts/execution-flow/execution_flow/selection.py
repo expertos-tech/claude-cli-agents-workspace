@@ -1,0 +1,87 @@
+"""Which of the tests change-control names have something to do with the change, from the reasons it gives for each.
+
+change-control finds a test by names, so it also names one that only shares a file name with what changed. Here a test
+stays when one of its reasons holds, and what is left out keeps why.
+
+Example:
+    judge(["its test by name: b/flow.py"], {"b/flow.py": "A"}, "a/test-flow.sh", ["a/flow.sh", "a/test-flow.sh"])
+    # ([], ["it tests a/flow.sh, not b/flow.py"])
+"""
+
+import os
+import re
+
+BY_NAME = re.compile(r'its test by name: (?P<path>.+?)(?:, with .+)?')
+NAMES = re.compile(r'it names (?P<name>.+?)(?: \(line .+| and its changed section .+)?')
+TEST_FOLDERS = ('test', 'tests', '__tests__', 'spec', 'specs')
+TEST_FILE = re.compile(r'^(test[-_.]|conftest)|[-_.](test|spec)\.|Tests?\.')
+
+
+def path_of(command, repo):
+    """The file or folder of the repository a test command runs; '' when it names none."""
+    for word in command.split()[1:]:
+        module = word.replace('.', '/') + '.py'  # python3 -m unittest <module>
+        for path in (os.path.normpath(word), module):
+            if not word.startswith('-') and os.path.exists(os.path.join(repo, path)):
+                return path
+    return ''
+
+
+def covers(test, files):
+    """The folder a test (a file, or a folder of tests) covers: its own, or the one above its tests folder."""
+    folder = os.path.dirname(test) if test in files else test
+    parts = folder.split('/') if folder else []
+    for number, part in enumerate(parts):
+        if part in TEST_FOLDERS:
+            return '/'.join(parts[:number])
+    return folder
+
+
+def _stem(path):
+    """The name of a file with no extension or separator, as change-control compares it."""
+    return re.sub(r'[-_]', '', os.path.basename(path).partition('.')[0]).lower()
+
+
+def own_subject(test, path, files):
+    """The file of its own a test is for, when it only shares the name of path; '' when path may be its subject."""
+    folder = covers(test, files)
+    if not folder or path.startswith(folder + '/'):
+        return ''
+    inside = (name for name in files if name.startswith(folder + '/') and not TEST_FILE.search(os.path.basename(name)))
+    return next((name for name in inside if _stem(name) == _stem(path)), '')
+
+
+def callers(dependents, changes):
+    """The code that calls what changed, tests and changed files apart: {path: the changed paths it calls}."""
+    found = {}
+    for entry in dependents:
+        for path, *_ in entry.get('calls', []):
+            if path not in changes and not TEST_FILE.search(os.path.basename(path)):
+                found.setdefault(path, set()).add(entry['path'])
+    return {path: sorted(called) for path, called in sorted(found.items())}
+
+
+def judge(reasons, changes, test, files):
+    """(the changed paths the test is for, why each other reason does not hold). changes: {path: status}; test: its
+    path; files: every file of the repository. A reason it does not know keeps the test."""
+    kept, left = [], []
+    for reason in reasons:
+        by_name, names = BY_NAME.fullmatch(reason), NAMES.fullmatch(reason)
+        if by_name:
+            path = by_name['path']
+            own = own_subject(test, path, files)
+            if own:
+                left.append(f'it tests {own}, not {path}')
+            else:
+                kept.append(path)
+        elif names:
+            name = names['name']
+            paths = [path for path in changes if path == name or path.endswith('/' + name.lstrip('./'))]
+            if paths and test not in changes and all(changes[path] == 'A' for path in paths):
+                left.append(f'{name} is new and this test did not change: it names another file')
+            else:
+                kept += paths or list(changes)  # a name with no path found: every change may be the cause
+        else:
+            named = [path for path in changes if path in reason] if not reason.endswith(' more') else []
+            kept += named or list(changes)
+    return sorted(set(kept)), left

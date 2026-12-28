@@ -4,11 +4,13 @@
 import json
 import os
 import re
+import subprocess
 import sys
 
 import workspace
 
-TESTS_OF = {'freight.py': ['test_freight', 'test_order'], 'order.py': ['test_order'], 'report.py': ['test_report']}
+DATA = os.path.join(workspace.WORK, 'flow')
+CONTROL = os.path.join(os.path.dirname(workspace.program('')), '..', 'change-control', 'change-control.py')
 
 
 def open_clone(run):
@@ -29,15 +31,23 @@ def changed(clone):
     return names + workspace.git(clone, 'ls-files', '--others', '--exclude-standard').split()
 
 
+def flow_tests(command, clone, *arguments):
+    """A call of the facade of the tests."""
+    line = [sys.executable, workspace.program('flow-tests.py'), command, '--repo', clone, '--data', DATA, *arguments]
+    return subprocess.run(line, capture_output=True, text=True, check=False)
+
+
 def list_tests(run):
-    """The tests of what changed, less the ones that passed on this content."""
-    clone = run['data']['clone']
-    wanted = set()
-    for name in changed(clone):
-        wanted.update(TESTS_OF.get(name, [name[:-3]] if name.startswith('test_') else []))
-    known, now = workspace.passes(), workspace.content(clone)
-    tests = sorted(name for name in wanted if known.get(name) != now)
-    return {'result': 'some' if tests else 'none', 'data': {'tests': tests}}
+    """The tests of what the work changed and not proven yet, and why each other one is left out."""
+    control = ('--change-control', CONTROL, '--base', 'origin/developer', '--json')
+    done = flow_tests('list', run['data']['clone'], *control)
+    if done.returncode:
+        sys.exit(done.stderr)
+    plan = json.loads(done.stdout)
+    left_out = [f'{item["test"]}: {item["why"]}' for item in plan['skip']]
+    tests = [item['test'] for item in plan['run']]
+    data = {'tests': tests, 'not_run': left_out, 'no_test_yet': plan['write'] + plan['callers']}
+    return {'result': plan['verdict'], 'data': data}
 
 
 def prove(name, run):
@@ -57,11 +67,8 @@ def prove(name, run):
         return '' if changed(clone) else f'nothing changed in {clone}'
     if name == 'tests-recorded':
         listed = data['tests'] if run['state'] == 'test' else data['failures']
-        now = workspace.content(clone)
-        left = [
-            test for test in (listed if isinstance(listed, list) else [listed]) if workspace.passes().get(test) != now
-        ]
-        return f'no pass on this content: {", ".join(left)}' if left else ''
+        done = flow_tests('passed', clone, '--', *(listed if isinstance(listed, list) else [listed]))
+        return (done.stdout + done.stderr).strip() if done.returncode else ''
     if name in ('clone-clean', 'clone-clean-and-pushed'):
         if workspace.git(clone, 'status', '--porcelain'):
             return 'there are files not committed in the clone'
@@ -83,7 +90,7 @@ FACADE = f'python3 {workspace.program("flow-facade.py")} --data .work/flow --tok
 COMMANDS = {
     'write-draft': '.work/requests/<slug>.md',
     'write-clone': 'any file of the clone',
-    'run-test': f'{FACADE} run-test --target <test> -- python3 scripts/run-test.py {{clone}} <test>',
+    'run-test': f'{FACADE} run-test --target "<test>" -- python3 scripts/run-test.py {{clone}} "<test>"',
     'commit': f'{FACADE} commit -- python3 scripts/commit.py {{clone}} "<message>"',
 }
 

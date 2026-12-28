@@ -23,7 +23,8 @@ WORKSPACE = 'workspace'
 HOURS = 24  # how long the release of everything lasts
 WAY_OUT = (
     'Refused again for the same reason, or the flow itself is wrong: stop trying and ask for its '
-    'release:\n  python3 {folder}/ask-free.py --data {data} --token {token} "<what is wrong>"'
+    'release:\n  python3 {folder}/ask-free.py --data {data} --token {token} '
+    '"<what is wrong, in the language of the person>"'
 )
 NAME = re.compile(r'[0-9a-f]{6}|workspace')
 FORMAT = '%Y-%m-%dT%H:%M:%SZ'
