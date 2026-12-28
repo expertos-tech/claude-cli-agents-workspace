@@ -310,3 +310,51 @@ work, in the step that touches it.
   BR-8 makes it read `branch.<name>.*`, a parity scenario that opens with the new command and then runs the gate needs
   `"mirror": true` (Gap 7). The runner (`.work/clones/<work>/runner.sh`, outside git) takes `side-scripts:<test>` and
   `parity-tests:<file>:<Class.test>[,...]`, and no longer `only=all`.
+
+## Stopped — step3 — 2026-12-28
+
+- Built: the product on the unified command. `scripts/aiwp-cmds.sh` is a thin entry: it reads `AIWP_COMPONENTS`
+  (refused naming it when unset or wrong), renders the product profile for the workspace (`aiwp-profile.py`, under
+  `.work/cache/aiwp-cmds/`, mode 444) and runs the command; the internal calls of an older clone's hooks run their
+  counterpart. An installation receives `components/scripts/` as `scripts/components/` (one inclusion list in
+  `aiwp.sh`, read-only, in the manifest and the mandatory core); `setup-claude.sh` writes `AIWP_COMPONENTS` into the
+  settings and `aiwp` gives it to its own steps in a terminal. The gate, `custom-repos.sh`, `init-repo.sh`,
+  `workspace-import.py`, the session hooks and `lib/flow-migration.sh` read the record `branch.<name>.*` through the
+  command (an older clone's `aiwp.*` adopted or read as fallback); the flow guard owns only the publication commands
+  of the core entry, protects the record keys and refuses a rename or copy of a recorded branch; guard-bash refuses
+  `record <work> key=value` and asks on a line that sets `AIWP_COMPONENTS`, `AIWP_SECRETS_CMD` or `FLOW_SCRIPTS`. The
+  company-terms validation left the product (the gate, `aiwp new`, `/bug-report`), one textual rule in
+  `rules/security.md` "Warnings" case 1; `aiwp-legacy.py` migrates the old adoption records and refuses an update over
+  a direct promotion left half done. Rules, skills, templates, `AGENTS.md`, documents, `.claude/rules/product.md` and
+  decision 0001 say what holds after the switch. In the component: a promotion to qa opened with `--major` is
+  published (the publication took no `--major` and refused).
+- Commits (branch `refactor/aiwp-cmds-switch`): `fbbdca53`, `821c81c4`, `8fd2c813`, `a5c8aaa1`, `5a5365c1`,
+  `a9f736d2`, `5806a9f0`, `bc8d1d26`, `7bb868a3`, `23cd59d8`, `ab90b2d9`, `44dc3208`, `055ac0ba`, `12ac664d`,
+  `a677e1b2`.
+- Kept, replaced and unused (BR-2, until the owner asks to delete them): `scripts/aiwp-flow.sh`,
+  `lib/flow-bugfix.sh`, `lib/flow-down.sh`, `lib/flow-adopt.sh`, `lib/flow-direct.sh`, `lib/flow-cycle.sh`,
+  `lib/flow-production.sh`, `lib/flow-hooks.sh` (sourced only by the maintenance and fixtures), the old suite
+  `tests/aiwp-cmds/test-aiwp-cmds.sh` and the git-flow groups `tests/git-flow/groups/`.
+- Decisions: the plan of the step (`tmp/step3-plan.md`, git-ignored, D1 to D10); D1 (no change in the components)
+  gave way to one fix found while documenting (`23cd59d8`), proven by its unit test and the scenarios that call it.
+- Pending for the owner, at the final merge: the old suites that assert the old outputs (the rest of
+  `test-aiwp-gate.sh`, `test-custom-repos.sh`, `test-docker-fix.sh`, `test-aiwp-cmds.sh`, the git-flow groups) were not
+  run (BR-15): run them once in the runner, or retire them with the kept files; BR-6 on the product side: about 50
+  product scripts take the workspace root from their own folder, which is the installed layout (recommended: kept,
+  any change a request of its own); the test installation (`/caw-test-install`) in the owner's terminal.
+- Warnings: none.
+- Review: qa (claude-opus-5-5, high) on `6ca083a1..44dc3208`: one BLOCKER (the write form of `record` allowed with no
+  question), confirmed by the reviewer (claude-opus-5-5, medium, CHANGES), fixed in `055ac0ba`; fixes: the secrets
+  stand-in and `FLOW_SCRIPTS` asked for (`055ac0ba`), the gate naming the fix of a way-down clone (`12ac664d`),
+  decision 0001 (`a677e1b2`); the parity of the changed publication, S-008 and S-264 at `a4aa4f50`, passed in
+  the runner.
+- Tests: each by name, recorded (BR-15): `test_aiwp_profile.py`; `test-aiwp-cmds-switch.sh`; `test_guard_flow.py`,
+  `test_guard_bash.py`, `test-aiwp.sh`, `test-setup-claude.sh`, `test_rules_config.py`, `test_aiwp_legacy.py`,
+  `test_bug_report.py`, `test-check-workspace.sh`, `test_session_clones.py`, `test_session_title.py`,
+  `test_workspace_import.py`, `test-custom-repos.sh`, `test-aiwp-gate.sh`, `test_flow_migration.py`, each with the
+  tests of what changed; `test_command_major.py`; lint of every changed file.
+- Next step must know: the maintenance (step4) still names `workspace/` and `install.sh` as the product in the
+  versioning rule (`CLAUDE.md`, `.claude/rules/docs.md`, `docs/releases.md`, the promotion), while `components/scripts/`
+  now reaches an installation; `tests/lib/flow.sh` and `tests/flow-lab.sh` must set `FLOW_SCRIPTS` before sourcing
+  `lib/flow-merge.sh` and `lib/flow-close.sh`; `tests/caw-guard.py` protects `^(aiwp|caw)` keys and must protect
+  `branch.<name>.*`; `.claude/rules/security.md` points at the product's textual rule.
