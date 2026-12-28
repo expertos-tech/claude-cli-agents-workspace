@@ -486,7 +486,19 @@
       "name": "2026-12-28-execution-flow",
       "path": "maintainers/requests/doing/2026-12-28-execution-flow.md",
       "status": "doing",
-      "summary": "Functional request: execution-flow, the program that keeps each request's state and says the next step",
+      "summary": "a Python program in components/scripts that keeps each request's flow state and says the next step, never runs again a test that passed on unchanged content, and checks a request against the workspace's rules before it is saved",
+      "keywords": [
+        "execution-flow",
+        "deterministic",
+        "next step",
+        "flow state",
+        "test ledger",
+        "tests",
+        "rules check",
+        "contradiction",
+        "new-request",
+        "compaction"
+      ],
       "created": "2026-12-28",
       "since": "2026-12-28",
       "history": [
@@ -509,7 +521,12 @@
           "to": "step1,step2,step3,step4,step5,step6,step7,step8,step9,step10"
         }
       ],
+      "subject": "tools",
+      "criticality": "high",
+      "priority": "high",
+      "target": "both",
       "ready": true,
+      "type": "feat",
       "steps": [
         {
           "id": "step1",
