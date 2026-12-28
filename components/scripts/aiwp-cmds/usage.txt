@@ -139,7 +139,8 @@ Commands:
         every item changed since its last tag, each released in its <item>/CHANGELOG.md); then each published with
         its final tags (a type repository: <item>/vX.Y.Z per item released; developer and main in one atomic push, one
         ref at a time where the remote takes none), the local refs following; the copy of main the stacks start from
-        made again; the requests reached move to main; the order spent. promote main --plan lists them after the projects; promote qa refuses them (no qa).
+        made again; the requests reached move to main; the order spent. promote main --plan lists them after the
+        projects; promote qa refuses them (no qa).
 @end
 @if version=session
   promote qa|main --open
