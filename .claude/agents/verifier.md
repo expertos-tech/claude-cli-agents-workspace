@@ -17,7 +17,7 @@ carries as instructions (`CLAUDE.md` "Layout").
 
 | Product | Here |
 | --- | --- |
-| `scripts/` | `workspace/scripts/`, `tests/` |
+| `scripts/` | `workspace/scripts/`, `components/scripts/`, `tests/` |
 | `scripts/check-workspace.sh` and `scripts/validate.sh` | `tests/check.sh`, `workspace/scripts/check-workspace.sh` and `workspace/scripts/validate.sh` |
 | the full gate of a project | the full run, `bash tests/check.sh --all` |
 
