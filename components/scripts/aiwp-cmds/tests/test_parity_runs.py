@@ -47,8 +47,11 @@ class EnvironmentTest(unittest.TestCase):
         parts = ('set' + 'sid', 'no' + 'hup', 'dis' + 'own', r'os\.fork')
         words = re.compile('|'.join(parts))
         folder = os.path.join(HERE, 'parity')
-        tests = [os.path.join(HERE, name) for name in sorted(os.listdir(HERE))
-                 if name == 'parity_support.py' or (name.startswith('test_parity_') and name.endswith('.py'))]
+        tests = [
+            os.path.join(HERE, name)
+            for name in sorted(os.listdir(HERE))
+            if name == 'parity_support.py' or (name.startswith('test_parity_') and name.endswith('.py'))
+        ]
         for path in (SCRIPT, *tests, *(os.path.join(folder, name) for name in os.listdir(folder))):
             if os.path.isfile(path) and not path.endswith('.json'):
                 with open(path, encoding='utf-8') as handle:
