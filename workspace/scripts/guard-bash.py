@@ -1056,14 +1056,26 @@ def warning(seen, why, action):
     return 'WARNING: ' + ' — '.join((seen, why, action))
 
 
+# The record of a work branch (branch.<name>.*: its base, its scan of what leaves, its scanner...) is written only by
+# the commands that own it (open, the flow); the session reads it (record <work>/<clone> [<key>...]), never sets a key
+# through record <work> key=value, which the flow guard refuses as a git config write too (guard_flow CLONE_KEYS).
+RECORD_WRITE_REASON = (
+    'aiwp-cmds.sh record with key=value writes the record of a work branch (its base, its scan of what leaves), which '
+    'only the commands that own it write; read it with bash scripts/aiwp-cmds.sh record <work>/<clone> [<key>...]'
+)
+
+
 def aiwp_verdict(argv):
-    """Returns ('ask', reason) for the commands of scripts/aiwp-cmds.sh that the human confirms (apply --apply, close
-    --discard), ('warn', warning) for the ones that are no hard rule and run with no question from this hook (deploy,
-    checkpoint, developer --create, qa --create, gate --untested), or None. The steps of the flow (promote, bugfix) ask
-    nothing (git-flow BR-8): they run under the person's order (/promote, /bugfix) and the locks of the flow. The
-    global options before the subcommand (aiwp_words) are skipped."""
+    """Returns ('deny', reason) for record with a key=value word (RECORD_WRITE_REASON), ('ask', reason) for the commands
+    of scripts/aiwp-cmds.sh that the human confirms (apply --apply, close --discard), ('warn', warning) for the ones
+    that are no hard rule and run with no question from this hook (deploy, checkpoint, developer --create, qa --create,
+    gate --untested), or None. The steps of the flow (promote, bugfix) ask nothing (git-flow BR-8): they run under the
+    person's order (/promote, /bugfix) and the locks of the flow. The global options before the subcommand (aiwp_words)
+    are skipped."""
     words = aiwp_words(argv[1:])[0]
     sub = words[0] if words else ''
+    if sub == 'record' and any('=' in word for word in words[2:]):
+        return 'deny', RECORD_WRITE_REASON
     if sub == 'deploy':
         return 'warn', warning(
             'aiwp-cmds.sh deploy',
@@ -2414,13 +2426,28 @@ SESSION_DEFAULT = re.compile(r'\$\{(CLAUDECODE|CLAUDE_CODE_SESSION_ID):?=')
 # The folder of the components scripts/aiwp-cmds.sh runs (the unified command, workbranch...), set by the workspace's
 # settings (scripts/setup-claude.sh): a line that sets it picks the code the command and its hooks run.
 COMPONENTS_VARIABLE = 'AIWP_COMPONENTS'
-COMPONENTS_WORD = re.compile(r'(?<![\w${])AIWP_COMPONENTS(?!\w)')
-COMPONENTS_DEFAULT = re.compile(r'\$\{AIWP_COMPONENTS:?=')
 COMPONENTS_REASON = (
     'this line sets AIWP_COMPONENTS, which picks the code scripts/aiwp-cmds.sh and the hooks it wrote run; a script '
     "run with no question takes it from the workspace's settings only (.claude/settings.json, written by "
     'scripts/setup-claude.sh)'
 )
+# The variables that pick code or a check the flow runs, each asked for when a line sets it, with its reason:
+# AIWP_COMPONENTS (above); AIWP_SECRETS_CMD, the tests' stand-in of the secret scan, which aiwp-cmds.sh renders into
+# the profile the hooks of a clone it opens keep; FLOW_SCRIPTS, the folder of git-flow.py the gate's merge and close
+# read (lib/flow-merge.sh, lib/flow-close.sh), set only by the maintenance's own tools.
+PICKED_VARIABLES = {
+    COMPONENTS_VARIABLE: COMPONENTS_REASON,
+    'AIWP_SECRETS_CMD': (
+        'this line sets AIWP_SECRETS_CMD, the stand-in of the secret scan for tests: scripts/aiwp-cmds.sh writes it '
+        'into the profile the hooks of a clone it opens keep, so every later push of that clone skips the real scan'
+    ),
+    'FLOW_SCRIPTS': (
+        "this line sets FLOW_SCRIPTS, which picks the git-flow.py whose branch types and destinations the gate's merge "
+        'and close act on; the product takes it from scripts/ of the workspace'
+    ),
+}
+PICKED_WORDS = {name: re.compile(r'(?<![\w${])' + name + r'(?!\w)') for name in PICKED_VARIABLES}
+PICKED_DEFAULTS = {name: re.compile(r'\$\{' + name + r':?=') for name in PICKED_VARIABLES}
 # Shell builtins that set, export or unset the variable they name.
 NAMING_BUILTINS = {
     'export', 'declare', 'typeset', 'readonly', 'local', 'unset', 'read', 'printf', 'mapfile', 'readarray', 'getopts',
@@ -2615,17 +2642,19 @@ def session_change(entry):
 
 
 def components_verdict(entry):
-    """Returns ('ask', COMPONENTS_REASON) for one command that sets or exports AIWP_COMPONENTS (VAR=x cmd, VAR=x alone,
-    env VAR=x, export, declare, read, printf -v, ${VAR:=x}), whatever it runs: a hook a git command fires, of a clone
-    opened by an older command, runs scripts/aiwp-cmds.sh with it too; else None. Unsetting or clearing it is free:
-    the command then refuses to run."""
-    if COMPONENTS_VARIABLE in entry['env']:
-        return 'ask', COMPONENTS_REASON
+    """Returns ('ask', reason) for one command that sets or exports a variable of PICKED_VARIABLES (AIWP_COMPONENTS,
+    AIWP_SECRETS_CMD, FLOW_SCRIPTS: VAR=x cmd, VAR=x alone, env VAR=x, export, declare, read, printf -v, ${VAR:=x}),
+    whatever it runs: a hook a git command fires, of a clone opened by an older command, runs scripts/aiwp-cmds.sh with
+    it too; else None. Unsetting or clearing one is free: the command then refuses to run or takes its default."""
     argv = entry['argv']
-    if os.path.basename(argv[0]) in NAMING_BUILTINS - {'unset'} and any(COMPONENTS_WORD.search(a) for a in argv[1:]):
-        return 'ask', COMPONENTS_REASON
-    if any(COMPONENTS_DEFAULT.search(a) for a in argv):
-        return 'ask', COMPONENTS_REASON
+    naming = os.path.basename(argv[0]) in NAMING_BUILTINS - {'unset'}
+    for name, reason in PICKED_VARIABLES.items():
+        if name in entry['env']:
+            return 'ask', reason
+        if naming and any(PICKED_WORDS[name].search(a) for a in argv[1:]):
+            return 'ask', reason
+        if any(PICKED_DEFAULTS[name].search(a) for a in argv):
+            return 'ask', reason
     return None
 
 
@@ -3736,8 +3765,9 @@ def decide(data, root, run=subprocess.run):
     verdict its plain form gets, a deny of them winning, only in the core, a repository of projects/, custom/, a
     repository it cannot tell and git run on another machine, container or user (hidden_verdict; its reason names what
     was found); deleting a database (but in the task's own Docker group), deleting, moving or emptying Grafana's data,
-    aiwp-cmds.sh apply --apply and close --discard, a line that sets AIWP_COMPONENTS (components_verdict); a line
-    that would ask and holds other top-level commands too is denied instead, with "Run it alone:", so the question
+    aiwp-cmds.sh apply --apply and close --discard, a line that sets AIWP_COMPONENTS, AIWP_SECRETS_CMD or FLOW_SCRIPTS
+    (components_verdict); a line that would ask and holds other top-level commands too is denied instead, with "Run
+    it alone:", so the question
     shows only what it asks about (a cd, pushd, popd or an assignment travels with the asked command). Warns, with no
     permission decision: aiwp-cmds.sh deploy, checkpoint, developer --create and gate --untested (a WARNING shown to
     the human; Claude Code's permission mode decides, and a deny or an ask of the same line keeps its decision; an ask

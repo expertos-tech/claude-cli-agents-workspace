@@ -82,7 +82,8 @@ USAGE
 # custom/ (a drop: the move, then its reason and substitute), refusing a request whose work is open. aiwp-cmds.sh
 # merged (/merge step 8) moves the request of a clone phase 2 merged to dev/ with its Execution block and the sha
 # phase 1 judged, in one commit of custom/ checked by index.py shape (that file and that entry only), then pushes it.
-# aiwp-cmds.sh record prints the record of a work branch (its keys in the clone's git config), and only reads.
+# aiwp-cmds.sh record prints the record of a work branch (its keys in the clone's git config); its write form
+# (key=value) is refused by guard-bash (RECORD_WRITE_REASON), so the allowed rule only reads.
 core_allow=(
   "Edit(/.work/clones/**)"
   "Bash(bash scripts/aiwp-cmds.sh open *)"
