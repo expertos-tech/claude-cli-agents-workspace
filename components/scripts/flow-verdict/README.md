@@ -23,10 +23,58 @@ How to run it: [./docs/guide/flow-verdict.md](../docs/guide/flow-verdict.md).
 
 ## What it holds
 
+Its entry, `./flow-verdict/flow-verdict.py`, the command line a caller runs by its path, and behind it a Python
+package, `flow_verdict`, one module per responsibility ("Libraries"). Standard library only. The package has a folder
+of its own beside the entry, `./flow-verdict/flow_verdict/`: the component's folder name holds a hyphen, which no
+package name takes, so the entry puts its own folder on `sys.path` and imports `flow_verdict` from there.
+
 | File | What it is |
 | --- | --- |
-| `./flow-verdict/flow-verdict.py` | The entry: one file, standard library only |
+| `./flow-verdict/flow-verdict.py` | The entry: its usage (`--help`), the reading of its arguments, the report printed as text or JSON, the exit codes |
+| `./flow-verdict/flow_verdict/` | The libraries, a Python package, each module usable alone ("Libraries") |
 | `./flow-verdict/test-flow-verdict.sh` | Its tests: scenarios on a throwaway repository (`acme`, `billing-api`) |
+
+## Libraries
+
+Each module takes what it works on as parameters (a line, the folder it starts in, a `repo.Repo`, the table
+`table.load_table` reads, the kinds given) and imports only the modules above it in this table, never the entry. Its
+docstring says what it does and how to use it alone, with an example.
+
+| Module | What it does | Main functions |
+| --- | --- | --- |
+| `common` | The errors of a verdict: a usage error (exit `2`) and a git command it cannot read (refused); the test of a word that holds a variable or a substitution | `Usage`, `Unclear`, `clear`, `UNREADABLE`, `MAX_DEPTH` |
+| `table` | The flow's table and the verdict's rules, read and checked; whether a rule allows a move for one of the kinds given | `load_table`, `allowed`, `matches`, `is_glob` |
+| `repo` | The repository judged, read with git, each answer read once: its folders, its configuration with the `-c` values first, its current branch, its branches, tags and refs | `Repo`, `git_dir` |
+| `line` | The git commands of a shell line in line order, each with the folder it runs in: separators, `( )` groups, `cd` and `pushd`, here-documents skipped, wrappers removed, `sh -c` read again | `walk`, `tokens`, `unwrap`, `drop_heredocs` |
+| `options` | Which git commands may move a ref, the options of each that take a value or only list, and the arguments of a command split into flags, operands and paths | `MOVERS`, `VALUED`, `BRANCH_LIST`, `TAG_LIST`, `Options` |
+| `moves` | The moves of one git command: each branch or tag it creates, moves, forces or deletes, here or on a remote, the current branch followed along the line | `Command` (`run`, `push`, `refspec`, `fetch`, `pull`, `merge`, `rebase`, `reset`, `branch_command`, `tag`, `update_ref`, `rewrite`...) |
+| `report` | The report as the text the command prints, and one move in words | `render`, `describe` |
+| `judgement` | The verdict on a line: the moves of each git command (its aliases followed, the global options of git read), kept when the flow judges their ref, each allowed or refused, with the reasons | `judge`, `judge_git`, `git_globals` |
+
+To use one alone, put `./flow-verdict/` on `sys.path` and import the module: only the modules it needs load and
+nothing runs on import. Git runs only through `repo` (`moves` and `judgement` read the repository through it), and
+only to read; `line`, `options`, `table` and `report` never run it:
+
+```python
+import sys
+
+sys.path.insert(0, '/opt/scripts/flow-verdict')  # the folder that holds ./flow_verdict/
+from flow_verdict.judgement import judge
+from flow_verdict.line import walk
+from flow_verdict.repo import Repo
+from flow_verdict.report import render
+from flow_verdict.table import load_table
+
+for argv, folder, xargs in walk('cd docs && git push origin main', '/srv/acme'):
+    print(argv, folder)  # what the line runs, with no repository read
+table = load_table('/srv/acme/flow.json', '/srv/acme/verdict.json')
+report = judge('git merge --ff-only feat/billing-api', Repo('/srv/acme'), table, ['root'])
+print(render(report))
+```
+
+A table or rules that are not valid raise `common.Usage`, as does a folder that is no repository (`Repo`); a git
+command it cannot read is a reason of the verdict, not an exception of `judge`. Copied elsewhere, the component is its
+folder: the entry and `./flow_verdict/` together.
 
 ## Not met yet
 
