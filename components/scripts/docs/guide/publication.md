@@ -928,10 +928,10 @@ the same lines and keep the same exit rules, `Refused` for `1` and `Usage` for `
 ## Its tests
 
 ```sh
-bash ./publication/test-publication.sh  # from the top of this folder
+bash ./publication/test-publication.sh --tmp <folder>  # <folder>: an existing folder outside this one
 ```
 
 The runner builds the repository and its bare remote once, then sources the cases of `./publication/tests/`, one file
 per group in a fixed order, with their helpers in `./publication/tests/helpers.sh`; it prints each failed check and
-`passed: <n>  failed: <n>` at the end. Everything they write stays in `./tmp/` of this folder, the one above
-`./publication/`, with no `TMPDIR` to set.
+`passed: <n>  failed: <n>` at the end. Everything they write stays in a folder of their own made in the folder given
+by `--tmp`, required, outside this one ([./docs/testing.md](../testing.md)).

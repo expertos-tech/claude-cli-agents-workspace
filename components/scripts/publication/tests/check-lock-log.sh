@@ -197,7 +197,7 @@ SLOW="$D/slow.sh"
 printf '#!/bin/sh\nsleep 3\nexec git-upload-pack "$@"\n' >"$SLOW"
 chmod +x "$SLOW"
 g config remote.origin.uploadpack "$SLOW"
-python3 -I "$TOOL" promote "$R" --flow "$F" --plan "$PASS" --to qa --lock "$LK" --session s-1 >"$D/first.out" 2>&1 &
+python3 -I -B "$TOOL" promote "$R" --flow "$F" --plan "$PASS" --to qa --lock "$LK" --session s-1 >"$D/first.out" 2>&1 &
 first=$!
 for _ in $(seq 50); do [ -s "$LK/lock/owner" ] && break; sleep 0.1; done
 run promote "$R" --flow "$F" --plan "$PASS" --to qa --lock "$LK" --session s-2

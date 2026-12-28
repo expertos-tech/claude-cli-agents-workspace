@@ -49,8 +49,8 @@ A name git refuses as a branch (`git check-ref-format`) has no type, whatever th
 table once and give its path as `git_flow`:
 
 ```sh
-python3 -I ./flow/flow.py --table ./tmp/flow.json bind ./tmp/git_flow.py
-python3 -I -B ./tmp/git_flow.py type feat/billing-api   # prints feat
+python3 -I ./flow/flow.py --table ~/scratch/flow.json bind ~/scratch/git_flow.py
+python3 -I -B ~/scratch/git_flow.py type feat/billing-api   # prints feat
 ```
 
 ## What it prints
@@ -70,9 +70,9 @@ it.
 ## Examples
 
 ```sh
-python3 -I ./flow/flow.py --table ./tmp/flow.json type hotfix/acme                     # prints hotfix
-python3 -I ./flow/flow.py --table ./tmp/flow.json start --repo ./tmp/billing-api --remote origin --kind project feat/billing-api
-python3 -I ./flow/flow.py --table ./tmp/flow.json check-commit --repo ./tmp/billing-api feat/billing-api main  # refused
+python3 -I ./flow/flow.py --table ~/scratch/flow.json type hotfix/acme                     # prints hotfix
+python3 -I ./flow/flow.py --table ~/scratch/flow.json start --repo ~/scratch/billing-api --remote origin --kind project feat/billing-api
+python3 -I ./flow/flow.py --table ~/scratch/flow.json check-commit --repo ~/scratch/billing-api feat/billing-api main  # refused
 ```
 
 ## External programs
@@ -85,5 +85,5 @@ python3 -I ./flow/flow.py --table ./tmp/flow.json check-commit --repo ./tmp/bill
 ## Its tests
 
 ```sh
-TMPDIR="$PWD/tmp" bash ./flow/test-flow.sh  # from the top of this folder
+bash ./flow/test-flow.sh --tmp <folder>  # <folder>: an existing folder outside this one
 ```

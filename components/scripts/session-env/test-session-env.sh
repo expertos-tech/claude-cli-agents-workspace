@@ -1,17 +1,55 @@
 #!/usr/bin/env bash
 # Scenarios of session-env.py in throwaway folders: each builds a facade (an executable git) and an environment file,
 # runs the script and checks what it printed, what the file holds and its exit code; then its query, with invented
-# variables (ACME_*) and programs of a fixed exit. Usage: bash test-session-env.sh
+# variables (ACME_*) and programs of a fixed exit.
+# Usage: bash test-session-env.sh --tmp <folder>
+# --tmp <folder>: an existing folder outside the components' folder (the folder above ./session-env/), required,
+# with no fallback. Everything the run writes stays in a folder of its own made there, its temporary folders
+# through TMPDIR too; it removes that folder when it ends.
+# Exit: 0 every case passed; 1 a case failed; 2 a usage error.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOL="$HERE/session-env.py"
-WORK="$(mktemp -d)"
+usage() {
+  echo "usage: test-session-env.sh --tmp <folder>" >&2
+  exit 2
+}
+tmp=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --tmp)
+      [ $# -ge 2 ] || usage
+      tmp="$2"
+      shift 2
+      ;;
+    --help | -h)
+      sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    *) usage ;;
+  esac
+done
+[ -n "$tmp" ] || usage
+[ -d "$tmp" ] || {
+  echo "test-session-env.sh: --tmp $tmp: not a folder" >&2
+  exit 2
+}
+TMP_ROOT="$(cd "$tmp" && pwd -P)"
+case "$TMP_ROOT/" in
+  "$(cd "$HERE/.." && pwd -P)"/*)
+    echo "test-session-env.sh: --tmp $tmp: inside the components' folder" >&2
+    exit 2
+    ;;
+esac
+WORK="$(mktemp -d "$TMP_ROOT/test-session-env.XXXXXX")" || exit 2
 trap 'rm -rf "$WORK"' EXIT
+export TMPDIR="$WORK/tmp"
+mkdir -p "$TMPDIR"
 # git never walks up out of the folder holding the run's folder: a git command in a folder of the run that is no
 # repository fails ("not a git repository") instead of reaching the repository holding it; no global or system
 # configuration is read or written. Absolute and real, as git takes it.
-GIT_CEILING_DIRECTORIES="$(cd "$(dirname "$WORK")" && pwd -P)"
+GIT_CEILING_DIRECTORIES="$TMP_ROOT"
 export GIT_CEILING_DIRECTORIES GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 # A signal stops the run between two of its commands, and first ends the tests it started in the background (each
 # with what it runs): no test still writes when the EXIT trap removes the run's folder.
@@ -38,7 +76,7 @@ rc_is() { if [ "$RC" -eq "$1" ]; then ok; else bad "exit $RC, want $1"; fi; }
 file_is() { if [ "$(cat "$1")" = "$2" ]; then ok; else bad "$1 holds: $(cat "$1")"; fi; }
 absent() { if [ -e "$1" ]; then bad "written: $1"; else ok; fi; }
 run() {
-  OUT="$(python3 -I "$TOOL" "$@" 2>&1)"
+  OUT="$(python3 -I -B "$TOOL" "$@" 2>&1)"
   RC=$?
 }
 
@@ -163,7 +201,7 @@ has "Usage:"
 # machine changes its answer.
 hasnt() { if grep -qF -- "$1" <<<"$OUT"; then bad "unexpected: $1"; else ok; fi; }
 query() {
-  OUT="$(env -i PATH=/usr/bin:/bin "${QENV[@]}" python3 -I "$TOOL" query "$@" 2>&1)"
+  OUT="$(env -i PATH=/usr/bin:/bin "${QENV[@]}" python3 -I -B "$TOOL" query "$@" 2>&1)"
   RC=$?
 }
 QENV=()

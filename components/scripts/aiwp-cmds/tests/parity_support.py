@@ -10,6 +10,8 @@ import sys
 import tempfile
 import unittest
 
+import scratch  # noqa: F401  (TMPDIR, required: scratch.py)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 COMMAND = os.path.dirname(HERE)
 SCRIPT = os.path.join(HERE, 'parity.py')

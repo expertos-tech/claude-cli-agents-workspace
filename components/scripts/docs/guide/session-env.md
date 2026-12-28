@@ -94,5 +94,5 @@ python3 -I ./session-env/session-env.py query --id-env ACME_SESSION_ID          
 ## Its tests
 
 ```sh
-TMPDIR="$PWD/tmp" bash ./session-env/test-session-env.sh  # from the top of this folder
+bash ./session-env/test-session-env.sh --tmp <folder>  # <folder>: an existing folder outside this one
 ```

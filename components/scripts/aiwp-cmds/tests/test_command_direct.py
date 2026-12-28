@@ -31,7 +31,12 @@ with open(os.path.join(os.path.dirname(__file__), 'direct.log'), 'a') as log:
     log.write(json.dumps(words) + '\\n')
 given = [w for w in words[3:] if not w.startswith('-')] if words[0] == 'targets' else []
 if words[0] == 'targets':
-    print('\\n'.join(given or ['custom', 'custom/pocs/a']))
+    # An item of a type repository (here: a word ending in /item) is resolved to its type, as the side's program does,
+    # with a line saying so.
+    for w in given:
+        if w.endswith('/item'):
+            print(w + ': an item of ' + w[: -len('/item')], file=sys.stderr)
+    print('\\n'.join([w[: -len('/item')] if w.endswith('/item') else w for w in given] or ['custom', 'custom/pocs/a']))
 elif '--tsv' in words:
     print(open(os.path.join(os.path.dirname(__file__), 'rows.tsv')).read(), end='')
 else:
@@ -154,6 +159,7 @@ class DirectPromotions(Lab):
             calls = [json.loads(line) for line in handle]
         self.assertEqual(calls[0], ['targets', '--root', self.root, 'custom', 'custom/pocs/a', 'custom/tools/b'])
         self.assertEqual(calls[1][:7], ['plan', '--root', self.root, '--remote', 'origin', '--tsv', '--date'])
+        self.assertEqual(calls[1][-3:], ['custom', 'custom/pocs/a', 'custom/tools/b'])
 
     def test_the_words_of_a_publication(self):
         """A target published on the chain developer -> main, its proof recorded untested first, by promote --to main
@@ -182,6 +188,24 @@ class DirectPromotions(Lab):
             flow = json.load(handle)
         self.assertEqual((flow['branches'], flow['tags']), (['developer', 'main'], {}))
         self.assertEqual(out.getvalue(), f'in production: custom: main and developer at {"a" * 12}, tagged v1.1.0\n')
+        # A type repository: every tag of the plan, each with its message "<item> <X.Y.Z>", said with a space.
+        kits = {**row, 'path': 'custom/pocs', 'tag': 'cache-test/v1.1.0,fresh/v0.1.0',
+                'label': 'cache-test=1.1.0,fresh=0.1.0'}  # fmt: skip
+        with (
+            mock.patch.object(release, 'remote_tip', return_value='d' * 40),
+            mock.patch.object(release, 'captured', return_value=(0, '', '')),
+            mock.patch.object(release, 'publish_step', return_value=(0, False)) as step,
+            redirect_stdout(io.StringIO()) as out,
+        ):
+            direct.publish(ctx, 'custom/pocs', src, kits, 'a' * 40, True, [])
+        argv = step.call_args.args[1]
+        self.assertEqual([argv[i + 1] for i, word in enumerate(argv) if word == '--tag'],
+                         ['cache-test/v1.1.0', 'fresh/v0.1.0'])  # fmt: skip
+        self.assertEqual([argv[i + 1] for i, word in enumerate(argv) if word == '--tag-message'],
+                         ['cache-test/v1.1.0=cache-test 1.1.0', 'fresh/v0.1.0=fresh 0.1.0'])  # fmt: skip
+        self.assertEqual(out.getvalue(), f'in production: custom/pocs: main and developer at {"a" * 12}, tagged '
+                                         'cache-test/v1.1.0 fresh/v0.1.0\n')  # fmt: skip
+        self.assertEqual(direct.tag_messages(row), [])
         run(['git', '-C', src, 'remote', 'remove', 'origin'])
         with mock.patch.object(release, 'shows') as shown, redirect_stdout(io.StringIO()) as out:
             direct.publish(ctx, 'custom', src, {**row, 'action': 'done'}, 'a' * 40, False, [])
@@ -202,10 +226,25 @@ class DirectPromotions(Lab):
             self.assertEqual(fetched.call_count, 2)
             self.assertEqual(release.promote(ctx, [], ['main', '--plan', 'custom']), 0)
             self.assertEqual(shown.call_args.args[0][-3:], ['--remote', 'origin', 'custom'])
+            # An item of a type repository: the plan of its type, as targets resolved it.
+            self.assertEqual(release.promote(ctx, [], ['main', '--plan', 'custom/pocs/item']), 0)
+            self.assertEqual(shown.call_args.args[0][-3:], ['--remote', 'origin', 'custom/pocs'])
             shown.reset_mock()
             self.assertEqual(release.promote(ctx, [], ['qa', '--plan']), 0)
             shown.assert_not_called()
         self.assertEqual(projects.call_count, 2)
+
+    def test_the_line_of_an_item_said_once(self):
+        """The line of an item named by its type: said by a call that holds its locks or is a dry run, not by the call
+        that runs itself again under them; a refusal always said."""
+        ctx = self.context()
+        for say, said in ((True, 'custom/pocs/item: an item of custom/pocs\n'), (False, '')):
+            with mock.patch('sys.stderr', new_callable=io.StringIO) as err:
+                self.assertEqual(
+                    direct.targets(ctx, ['custom/pocs/item'], say=say),
+                    [('custom/pocs', os.path.realpath(os.path.join(self.root, 'custom/pocs')))],
+                )
+            self.assertEqual(err.getvalue(), said, say)
 
     def test_the_copy_of_main(self):
         """The copy of main of the repository the profile names, made again at the new main; a failure, an attention

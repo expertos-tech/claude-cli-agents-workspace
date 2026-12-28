@@ -5,6 +5,8 @@ and no repository made (command_support.py). Everything runs in temporary folder
 Run: python3 -I components/scripts/aiwp-cmds/tests/test_command_line.py [<TestCase>[.<test>]...]
 """
 
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -140,6 +142,50 @@ class Commands(Lab):
             names = ['acme/api', 'globex/api/', 'data/tools/t', 'same', 'away', 'acme/api']
             found = caller.repositories(profile, names)
         self.assertEqual(found, [api, web, data, away])
+
+    def test_an_item_opens_the_repository_of_its_type(self):
+        """A named pattern with "in": an item opens the repository of its type once that is one (its folder line said,
+        two items one repository), else its own repository (its own line said once it is found); the refusals of the
+        type and of the item take the profile's texts, and a refused item says no line of its own."""
+        self.data['caller']['repositories']['named'].update({
+            'data/kits': {'hint': '{repo} is none yet', 'missing': '{repo} is none yet'},
+            'data/kits/*': {'in': 'data/kits', 'folder': '{repo}: a folder of {in} (clone {clone})',
+                            'own': 'attention: {repo} is on its own ({in})', 'hint': '{in} is none yet: --name {name}'},
+        })  # fmt: skip
+        self.save()
+        kits, own = self.folder('data/kits'), self.folder('data/kits/c')
+        self.folder('data/kits/d')
+        profile, tops = caller.Profile(self.profile), {kits}
+
+        def toplevel(folder):
+            """The tops of this case: the folder itself when it is one, else its parent's top (none: None)."""
+            real = os.path.realpath(folder)
+            return real if real in tops else os.path.dirname(real) if os.path.dirname(real) in tops else None
+
+        def resolved(names):
+            """The paths of the names, and what was said on stderr."""
+            said = io.StringIO()
+            with mock.patch.object(caller, 'toplevel', toplevel), contextlib.redirect_stderr(said):
+                found = caller.repositories(profile, names)
+            return found, said.getvalue()
+
+        self.assertEqual(resolved(['data/kits/a', 'data/kits/b/', 'data/kits']),
+                         ([kits], 'data/kits/a: a folder of data/kits (clone data--kits)\n'
+                                  'data/kits/b: a folder of data/kits (clone data--kits)\n'))  # fmt: skip
+        tops = {own}
+        self.assertEqual(resolved(['data/kits/c']), ([own], 'attention: data/kits/c is on its own (data/kits)\n'))
+        refusals = (('data/kits/d', 'data/kits is none yet: --name d'), ('data/kits/none', 'not found: data/kits/none'),
+                    ('data/kits', 'data/kits is none yet'))  # fmt: skip
+        for name, reason in refusals:
+            said = io.StringIO()
+            with mock.patch.object(caller, 'toplevel', toplevel), contextlib.redirect_stderr(said):
+                with self.assertRaises(caller.Refused) as refused:
+                    caller.repositories(profile, [name])
+            self.assertEqual((str(refused.exception), said.getvalue()), (reason, ''), name)
+        shutil.rmtree(kits)
+        with mock.patch.object(caller, 'toplevel', toplevel), self.assertRaises(caller.Refused) as refused:
+            caller.repositories(profile, ['data/kits'])
+        self.assertEqual(str(refused.exception), 'data/kits is none yet')
 
     def test_open_one_wrong_repository_opens_none(self):
         """One repository that cannot be opened: workbranch never runs."""

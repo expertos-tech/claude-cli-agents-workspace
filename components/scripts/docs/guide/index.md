@@ -164,10 +164,11 @@ profile's `index_config` (passed as `--config <file>` before each command), and 
 ## Its tests
 
 ```sh
-TMPDIR="$PWD/tmp" bash ./index/tests/test-index.sh [--only <name>]  # from the top of this folder
-TMPDIR="$PWD/tmp" python3 ./index/tests/test_<module>.py             # the tests of one module
+bash ./index/tests/test-index.sh --tmp <folder> [--only <name>]  # <folder>: an existing folder outside this one
+TMPDIR=<folder> python3 -I -B ./index/tests/test_<module>.py     # the tests of one module
 ```
 
-With no `TMPDIR`, the tests write in this folder's `./tmp/`. git stops at that folder (`GIT_CEILING_DIRECTORIES`, set by the runner and by
-`./index/tests/fixtures/support.py`), so a test's git never reaches the repository that holds this folder; stopped by a signal, the
-runner ends its tests first ([./docs/testing.md](../testing.md)).
+The folder is required, with no fallback: with none, `./index/tests/fixtures/support.py` stops with exit 2 naming
+`TMPDIR`. git stops at that folder (`GIT_CEILING_DIRECTORIES`, set by the runner and by
+`./index/tests/fixtures/support.py`), so a test's git never reaches the repository that holds this folder; stopped by a
+signal, the runner ends its tests first ([./docs/testing.md](../testing.md)).

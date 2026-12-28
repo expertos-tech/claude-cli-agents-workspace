@@ -2,19 +2,56 @@
 # Scenarios of run-record.py on throwaway repositories (billing-api): each runs init or run on a fresh path and checks
 # its exit code, its output, the marker and the record. The last one runs the same calls on the stand-in workbranch
 # is given (workbranch/tests/standins/run_record.py) and checks both answer the contract alike.
-# Usage: bash run-record/test-run-record.sh, with TMPDIR set to a folder of ./tmp/
+# Usage: bash run-record/test-run-record.sh --tmp <folder>
+# --tmp <folder>: an existing folder outside the components' folder (the folder above ./run-record/), required,
+# with no fallback. Everything the run writes stays in a folder of its own made there, its temporary folders
+# through TMPDIR too; it removes that folder when it ends.
+# Exit: 0 every case passed; 1 a case failed; 2 a usage error.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOL="$HERE/run-record.py"
 STANDIN="$HERE/../workbranch/tests/standins/run_record.py"
-WORK="$(mktemp -d)"
+usage() {
+  echo "usage: test-run-record.sh --tmp <folder>" >&2
+  exit 2
+}
+tmp=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --tmp)
+      [ $# -ge 2 ] || usage
+      tmp="$2"
+      shift 2
+      ;;
+    --help | -h)
+      sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    *) usage ;;
+  esac
+done
+[ -n "$tmp" ] || usage
+[ -d "$tmp" ] || {
+  echo "test-run-record.sh: --tmp $tmp: not a folder" >&2
+  exit 2
+}
+TMP_ROOT="$(cd "$tmp" && pwd -P)"
+case "$TMP_ROOT/" in
+  "$(cd "$HERE/.." && pwd -P)"/*)
+    echo "test-run-record.sh: --tmp $tmp: inside the components' folder" >&2
+    exit 2
+    ;;
+esac
+WORK="$(mktemp -d "$TMP_ROOT/test-run-record.XXXXXX")" || exit 2
 trap 'rm -rf "$WORK"' EXIT
+export TMPDIR="$WORK/tmp"
+mkdir -p "$TMPDIR"
 export LC_ALL=C
 # git never walks up out of the folder holding the run's folder: a git command in a folder of the run that is no
 # repository fails ("not a git repository") instead of reaching the repository holding it; no global or system
 # configuration is read or written. Absolute and real, as git takes it.
-GIT_CEILING_DIRECTORIES="$(cd "$(dirname "$WORK")" && pwd -P)"
+GIT_CEILING_DIRECTORIES="$TMP_ROOT"
 export GIT_CEILING_DIRECTORIES GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 # A signal stops the run between two of its commands, and first ends the tests it started in the background (each
 # with what it runs): no test still writes when the EXIT trap removes the run's folder.
@@ -41,7 +78,7 @@ absent() { if [ -e "$1" ]; then bad "${2:-written}: $1"; else ok; fi; }
 rc_is() { if [ "$RC" -eq "$1" ]; then ok; else bad "exit $RC, want $1"; fi; }
 is() { if [ "$1" = "$2" ]; then ok; else bad "${3:-value}: got [$1], want [$2]"; fi; }
 rr() {
-  OUT="$(python3 -I "$TOOL" "$@" 2>&1)"
+  OUT="$(python3 -I -B "$TOOL" "$@" 2>&1)"
   RC=$?
 }
 g() { git -C "$1" -c user.name=t -c user.email=t@example.com "${@:2}"; }
@@ -149,7 +186,7 @@ is "$(find "$ROOT/run-record" -name 'billing-api-*.json' | wc -l | tr -d ' ')" "
 
 fresh runs-at-the-same-time-all-land
 for n in 1 2 3 4 5 6 7 8 9 10; do
-  python3 -I "$TOOL" run --root "$ROOT" --clone "$P" --level "$n" -- true &
+  python3 -I -B "$TOOL" run --root "$ROOT" --clone "$P" --level "$n" -- true &
 done
 wait
 is "$(q "$ROOT" 'sorted(x["level"] for x in s)')" "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]" levels
@@ -157,8 +194,8 @@ is "$(q "$ROOT" 'sorted(x["level"] for x in s)')" "[1, 2, 3, 4, 5, 6, 7, 8, 9, 1
 fresh deterministic
 for r in a b; do
   mkdir -p "$WORK/$CASE/$r"
-  python3 -I "$TOOL" init --root "$WORK/$CASE/$r" --clone "$P" --base developer
-  python3 -I "$TOOL" run --root "$WORK/$CASE/$r" --clone "$P" --level 1 -- sh -c 'exit 1' >/dev/null
+  python3 -I -B "$TOOL" init --root "$WORK/$CASE/$r" --clone "$P" --base developer
+  python3 -I -B "$TOOL" run --root "$WORK/$CASE/$r" --clone "$P" --level 1 -- sh -c 'exit 1' >/dev/null
 done
 if cmp -s "$WORK/$CASE/a/run-record/"*.json "$WORK/$CASE/b/run-record/"*.json; then ok; else bad "two records differ"; fi
 

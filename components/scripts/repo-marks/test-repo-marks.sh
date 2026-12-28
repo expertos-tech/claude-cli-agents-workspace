@@ -3,42 +3,57 @@
 # tests/test_marks.py, one pair of repositories (a local repository and its bare remote) per test class, built once,
 # marked, changed by each test and brought back by git; pair.sh and marks.Pair, the pattern of a test, among them.
 # The component is copied first and run from that copy, so a module that finds a place from its own folder fails
-# here. Everything it writes stays in ./tmp/ of the product (the folder above ./repo-marks/): the copy, the
-# repositories, their stores and the temporary folders of the tests, through TMPDIR. It removes its folder there when
-# it ends.
+# here. Everything it writes stays in a folder of its own made in the folder given by --tmp: the copy, the
+# repositories, their stores and the temporary folders of the tests, through TMPDIR. It removes that folder when it
+# ends.
 #
-# Usage: bash repo-marks/test-repo-marks.sh [--only <name>]
-#   --only <name>  only the tests whose name holds it (a class: PairTest, PairShellTest, FilesTest...)
+# Usage: bash repo-marks/test-repo-marks.sh --tmp <folder> [--only <name>]
+#   --tmp <folder>  an existing folder outside the components' folder (the folder above ./repo-marks/), required,
+#                   with no fallback
+#   --only <name>   only the tests whose name holds it (a class: PairTest, PairShellTest, FilesTest...)
 # Exit codes: 0 every test passed; 1 a test failed; 2 a usage error, or the run's folder cannot be made.
 # Examples:
-#   bash components/scripts/repo-marks/test-repo-marks.sh
-#   bash components/scripts/repo-marks/test-repo-marks.sh --only PairTest
+#   bash components/scripts/repo-marks/test-repo-marks.sh --tmp ~/scratch
+#   bash components/scripts/repo-marks/test-repo-marks.sh --tmp ~/scratch --only PairTest
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PRODUCT="$(cd "$HERE/.." && pwd)"
 usage() {
-  echo "usage: test-repo-marks.sh [--only <name>]" >&2
+  echo "usage: test-repo-marks.sh --tmp <folder> [--only <name>]" >&2
   exit 2
 }
-only=""
+tmp="" only=""
 while [ $# -gt 0 ]; do
   case "$1" in
+    --tmp)
+      [ $# -ge 2 ] || usage
+      tmp="$2"
+      shift 2
+      ;;
     --only)
       [ $# -ge 2 ] || usage
       only="$2"
       shift 2
       ;;
     --help | -h)
-      sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *) usage ;;
   esac
 done
-
-TMP_ROOT="$PRODUCT/tmp"
-mkdir -p "$TMP_ROOT" || exit 2
+[ -n "$tmp" ] || usage
+[ -d "$tmp" ] || {
+  echo "test-repo-marks.sh: --tmp $tmp: not a folder" >&2
+  exit 2
+}
+TMP_ROOT="$(cd "$tmp" && pwd -P)"
+case "$TMP_ROOT/" in
+  "$(cd "$HERE/.." && pwd -P)"/*)
+    echo "test-repo-marks.sh: --tmp $tmp: inside the components' folder" >&2
+    exit 2
+    ;;
+esac
 WORK="$(mktemp -d "$TMP_ROOT/test-repo-marks.XXXXXX")" || exit 2
 # shellcheck disable=SC2329  # the EXIT trap calls it
 cleanup() {
@@ -51,7 +66,7 @@ mkdir -p "$TMPDIR"
 # git never walks up out of the folder holding the run's folder: a git command in a folder of the run that is no
 # repository fails ("not a git repository") instead of reaching the repository holding it; no global or system
 # configuration is read or written (tests/support.py also stops it at TMPDIR). Absolute and real, as git takes it.
-GIT_CEILING_DIRECTORIES="$(cd "$TMP_ROOT" && pwd -P)"
+GIT_CEILING_DIRECTORIES="$TMP_ROOT"
 export GIT_CEILING_DIRECTORIES GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 # A signal ends the tests first: they run in a process group of their own (set -m), ended whole, with every git
 # they run, before the runner exits and its EXIT trap removes the run's folder.

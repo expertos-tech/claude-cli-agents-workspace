@@ -76,7 +76,7 @@
       "direct": {
         "kind": "custom",
         "one": "a repository of custom/",
-        "many": "the repositories of custom/ (custom, custom/pocs/<name>, custom/tools/<name>)",
+        "many": "the repositories of custom/ (custom, custom/pocs, custom/tools, an item of them)",
         "plan": ["python3", "-I", "{root}/scripts/flow-direct.py"],
         "copy": {
           "repository": "custom",
@@ -109,8 +109,20 @@
       "base": "projects",
       "named": {
         "custom": null,
-        "custom/pocs/*": "{repo} is not a repository of its own yet: bash scripts/custom-repos.sh apply {repo} (migrations/0.2.0.md), or open custom",
-        "custom/tools/*": "{repo} is not a repository of its own yet: bash scripts/custom-repos.sh apply {repo} (migrations/0.2.0.md), or open custom"
+        "custom/pocs": {"hint": "{repo} is not a repository yet: bash scripts/init-repo.sh --type poc --name <name> makes it with its first item (rules/rules.md \"Custom layer\"), and aiwp update brings an older workspace's POCs and tools into it", "missing": "{repo} is not a repository yet: bash scripts/init-repo.sh --type poc --name <name> makes it with its first item (rules/rules.md \"Custom layer\"), and aiwp update brings an older workspace's POCs and tools into it"},
+        "custom/tools": {"hint": "{repo} is not a repository yet: bash scripts/init-repo.sh --type tool --name <name> makes it with its first item (rules/rules.md \"Custom layer\"), and aiwp update brings an older workspace's POCs and tools into it", "missing": "{repo} is not a repository yet: bash scripts/init-repo.sh --type tool --name <name> makes it with its first item (rules/rules.md \"Custom layer\"), and aiwp update brings an older workspace's POCs and tools into it"},
+        "custom/pocs/*": {
+          "in": "custom/pocs",
+          "folder": "{repo}: a folder of the repository {in} (clone {clone})",
+          "own": "attention: {repo} is not in the repository of its type yet: aiwp update brings it (bash scripts/custom-repos.sh apply {in})",
+          "hint": "{in} is not a repository yet: bash scripts/init-repo.sh --type poc --name {name} makes it with its first item, and aiwp update brings an older workspace's POCs and tools into it"
+        },
+        "custom/tools/*": {
+          "in": "custom/tools",
+          "folder": "{repo}: a folder of the repository {in} (clone {clone})",
+          "own": "attention: {repo} is not in the repository of its type yet: aiwp update brings it (bash scripts/custom-repos.sh apply {in})",
+          "hint": "{in} is not a repository yet: bash scripts/init-repo.sh --type tool --name {name} makes it with its first item, and aiwp update brings an older workspace's POCs and tools into it"
+        }
       }
     },
     "programs": {
@@ -227,9 +239,9 @@
     },
     "usage": {
       "about": [
-        "Work happens in {works}/<work>/<path>/: a work branch of a repository of projects/ (or of a POC or tool of",
-        "custom/, or of custom/ itself). Everything is allowed there; projects/ and the core change only through the",
-        "gate. <work> is <yyyy-mm-dd>-<kebab-slug>, one folder per request."
+        "Work happens in {works}/<work>/<path>/: a work branch of a repository of projects/ (or of the repository of",
+        "the POCs or of the tools of custom/, or of custom/ itself). Everything is allowed there; projects/ and the core",
+        "change only through the gate. <work> is <yyyy-mm-dd>-<kebab-slug>, one folder per request."
       ],
       "examples": [
         "  {command} start add-export --branch feat/add-export",

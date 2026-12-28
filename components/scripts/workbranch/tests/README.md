@@ -5,7 +5,7 @@ with a bare origin, invented data only (`billing-api`).
 
 | File | What it is |
 | --- | --- |
-| `./workbranch/tests/test-workbranch.sh` | The runner: copies the package to a folder of its own in `./tmp/` of this folder and runs the tests from that copy, so a module that finds a place from its own folder fails; every repository goes there too (`TMPDIR`), and the folder is removed at the end. With `--real`, the real components of this folder play the programs instead of the stand-ins |
+| `./workbranch/tests/test-workbranch.sh` | The runner: copies the package to a folder of its own in the folder it is given (`--tmp <folder>`, required, outside the components' folder) and runs the tests from that copy, so a module that finds a place from its own folder fails; every repository goes there too (`TMPDIR`), and the folder is removed at the end. With `--real`, the real components of this folder play the programs instead of the stand-ins |
 | `./workbranch/tests/test-real-components.sh` | The proof with the real components: the runner with `--real`, every scenario once with `./flow/`, `./shell-line/`, `./run-record/` and `./index/` |
 | `./workbranch/tests/helpers.py` | The fixtures: the package import, the programs given (the stand-ins, or the components with `--real`), the configuration given to the index, the throwaway repositories |
 | `./workbranch/tests/entry_support.py` | What the tests of the entry and `test_moves.py` share: the entry's path, the profile's defaults, the base classes that build a root repository with its data root and a profile for each test from the repositories `helpers.py` lends (`EntryCase`; `OwnRoot`, `SafeCase` and `OwnCase` over it) and the checks several of them make. It holds no test, and its name keeps it out of discovery |

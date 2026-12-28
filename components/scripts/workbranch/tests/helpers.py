@@ -3,7 +3,7 @@ folder, the programs the libraries are given as paths, and throwaway repositorie
 only (billing-api).
 
 The programs are the stand-ins of standins/, or, when test-workbranch.sh runs with --real (WORKBRANCH_PROGRAMS=real),
-the product's own components: the flow through the launcher the runner bound to fixtures/flow-table.json
+the real components of this folder: the flow through the launcher the runner bound to fixtures/flow-table.json
 (WORKBRANCH_GIT_FLOW), ./shell-line/, ./run-record/ and ./index/ with its driver library. Either way the index program
 is given the configuration fixtures/index-config.json (INDEX_ARGS).
 
@@ -22,22 +22,22 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# The folder of the product: the one above ./workbranch/, where the real components are.
-PRODUCT = os.path.dirname(os.path.dirname(HERE))
+# The components' folder: the one above ./workbranch/, where the real components are.
+COMPONENTS = os.path.dirname(os.path.dirname(HERE))
 FIXTURES = os.path.join(HERE, 'fixtures')
 # The configuration of the index (its kinds, statuses and layout), given to the index program before each command.
 INDEX_CONFIG = os.path.join(FIXTURES, 'index-config.json')
 INDEX_ARGS = ('--config', INDEX_CONFIG)
 # The programs the libraries are given as paths (never found by the libraries themselves): stand-ins written for the
-# tests, each answering what the package asks of it (its docstring), or the product's own components (--real).
+# tests, each answering what the package asks of it (its docstring), or the real components (--real).
 STANDINS = os.path.join(HERE, 'standins')
 REAL = os.environ.get('WORKBRANCH_PROGRAMS') == 'real'
 if REAL:
     GIT_FLOW = os.environ['WORKBRANCH_GIT_FLOW']
-    GUARD_BASH = os.path.join(PRODUCT, 'shell-line', 'shell-line.py')
-    RUN_RECORD = os.path.join(PRODUCT, 'run-record', 'run-record.py')
-    INDEX_PY = os.path.join(PRODUCT, 'index', 'index.py')
-    INDEX_DRIVER_LIB = os.path.join(PRODUCT, 'index', 'index-driver.sh')
+    GUARD_BASH = os.path.join(COMPONENTS, 'shell-line', 'shell-line.py')
+    RUN_RECORD = os.path.join(COMPONENTS, 'run-record', 'run-record.py')
+    INDEX_PY = os.path.join(COMPONENTS, 'index', 'index.py')
+    INDEX_DRIVER_LIB = os.path.join(COMPONENTS, 'index', 'index-driver.sh')
 else:
     GIT_FLOW = os.path.join(STANDINS, 'git_flow.py')
     GUARD_BASH = os.path.join(STANDINS, 'bash_guard.py')
@@ -49,9 +49,9 @@ INDEX_DRIVER_NAME = 'json-index'
 LIB = os.environ.get('WORKBRANCH_LIB') or os.path.dirname(os.path.dirname(HERE))
 if LIB not in sys.path:
     sys.path.insert(0, LIB)
-# repo-marks, which keeps the repositories of the tests (Kept), imported from the product; a copy of this component
-# alone, with no repo-marks beside it, builds them in each test's folder as they are (lent).
-MARKS = os.path.join(PRODUCT, 'repo-marks')
+# repo-marks, which keeps the repositories of the tests (Kept), imported from the components' folder; a copy of this
+# component alone, with no repo-marks beside it, builds them in each test's folder as they are (lent).
+MARKS = os.path.join(COMPONENTS, 'repo-marks')
 if os.path.isfile(os.path.join(MARKS, 'marks.py')) and MARKS not in sys.path:
     sys.path.insert(0, MARKS)
 try:
@@ -69,11 +69,28 @@ ENV = {
     'GIT_TERMINAL_PROMPT': '0',
 }
 os.environ.update(ENV)
-# git never walks up out of the folder that holds the throwaway folders (TMPDIR when set): a git command in a folder of
-# the tests that is no repository fails ("not a git repository") instead of reaching the repository holding TMPDIR.
-# Absolute and real, as git compares it with the real current folder; added to the ceilings the runner set, which stop
-# git above TMPDIR too, never in their place.
-CEILING = os.path.realpath(tempfile.gettempdir())
+
+
+def scratch(holder):
+    """The folder the tests write their throwaway folders in: TMPDIR, required, with no fallback, an existing folder
+    outside holder (the folder of these tests' code). Anything else stops the run with exit 2, naming TMPDIR."""
+    given = os.environ.get('TMPDIR', '')
+    if not given or not os.path.isdir(given):
+        print(f'usage: TMPDIR={given}: set it to an existing folder outside {holder} (no fallback)', file=sys.stderr)
+        sys.exit(2)
+    real = os.path.realpath(given)
+    if (real + os.sep).startswith(os.path.realpath(holder) + os.sep):
+        print(f'usage: TMPDIR={given}: inside {holder}', file=sys.stderr)
+        sys.exit(2)
+    tempfile.tempdir = real
+    return real
+
+
+# Every throwaway folder in TMPDIR, which the runner gives (test-workbranch.sh --tmp), never elsewhere. git never walks
+# up out of it: a git command in a folder of the tests that is no repository fails ("not a git repository") instead of
+# reaching the repository holding TMPDIR. Absolute and real, as git compares it with the real current folder; added to
+# the ceilings the runner set, which stop git above TMPDIR too, never in their place.
+CEILING = scratch(COMPONENTS)
 os.environ['GIT_CEILING_DIRECTORIES'] = ':'.join(
     [CEILING] + [p for p in os.environ.get('GIT_CEILING_DIRECTORIES', '').split(':') if p and p != CEILING]
 )
@@ -300,7 +317,7 @@ def snapshot(repo):
 
 
 def build_enclosing(base):
-    """Builds a repository <base>/enclosing with one commit, its tmp/ ignored as the product's."""
+    """Builds a repository <base>/enclosing with one commit, its tmp/ ignored: a repository holding a run's folder."""
     repo = os.path.join(base, 'enclosing')
     git(base, 'init', '-q', '-b', 'developer', repo)
     with open(os.path.join(repo, '.gitignore'), 'w', encoding='utf-8') as handle:
@@ -310,7 +327,7 @@ def build_enclosing(base):
 
 
 def enclosing(base):
-    """A repository <base>/enclosing with one commit, its tmp/ ignored as the product's: the repository that holds the
+    """A repository <base>/enclosing with one commit, its tmp/ ignored: the repository that holds the
     run's folder when TMPDIR lies in one. Kept for the whole process (Kept) when base is a RepoCase's folder."""
     lent(base, ('enclosing',), build_enclosing, ('enclosing',))
     return os.path.join(base, 'enclosing')

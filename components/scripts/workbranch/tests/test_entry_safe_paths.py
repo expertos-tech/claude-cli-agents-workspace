@@ -35,7 +35,7 @@ class BaseTest(SafeCase):
         """The remote answers and has no developer: refused, no path and no branch; developer back there: it opens."""
         sha = git(self.origin, 'rev-parse', 'developer')
         git(self.origin, 'update-ref', '-d', 'refs/heads/developer')
-        # The flow of the product may name another base there, as the test below does.
+        # The real flow (./flow/) may name another base there, as the test below does.
         for profile in (self.flow_profile(), *([] if helpers.REAL else [self.profile])):
             code, out, err = self.wb('open', BRANCH, profile=profile)
             self.assertEqual((code, out), (1, ''), err)

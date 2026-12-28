@@ -45,6 +45,8 @@ Config, optional JSON (--config): {"checks": {"<kind>": "<command with {files}>"
 --dry-run: accepted, and it runs as usual: it changes nothing anyway (no file of <repo>, no ref, no commit; its
   temporary index lives in a temporary folder of its own, removed before it ends).
 
+<repo> is the top of a git work tree: a folder inside one is refused (exit 2), never judged as the whole repository.
+
 Exit: 0 nothing blocks; 1 a check it ran failed or a reference is BROKEN; 2 a usage or git error.
 
 Examples:
@@ -101,6 +103,8 @@ def main(argv):
     if not os.path.isdir(repo):
         die(f'{repo}: not a folder')
     top = git(repo, 'rev-parse', '--show-toplevel').decode().strip()
+    if os.path.realpath(repo) != os.path.realpath(top):
+        die(f'usage: {repo}: not the top of its git work tree (the top is {top}); give that folder, or a repository')
     config = {}
     if args.config:
         try:

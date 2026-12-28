@@ -75,7 +75,7 @@ class MovesTest(support.Case):
         self.fails(2, 'not a date yyyy-mm-dd', 'archive', '--days', '1', '--today', '25/01/2026')
         outside = os.path.join(self.base, 'loose', 'data')
         shutil.copytree(self.data, outside)
-        # The throwaway folders may sit inside a git work tree (the product's ./tmp/): git stops above loose/.
+        # The throwaway folders may sit inside a git work tree (the folder the runner is given): git stops above loose/.
         ceilings = os.environ['GIT_CEILING_DIRECTORIES']
         os.environ['GIT_CEILING_DIRECTORIES'] = os.path.dirname(outside)
         try:

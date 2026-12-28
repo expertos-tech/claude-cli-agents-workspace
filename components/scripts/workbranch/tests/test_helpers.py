@@ -1,4 +1,4 @@
-"""Tests of the fixtures of the work branch tests, helpers.py: the programs given (the stand-ins, or the product's own
+"""Tests of the fixtures of the work branch tests, helpers.py: the programs given (the stand-ins, or the real
 components with --real), the configuration of the index given to the index program, the reading of the execution
 records whatever their names, and the git of the tests kept inside their own repositories. Invented data only
 (billing-api)."""
@@ -19,8 +19,8 @@ class ProgramsTest(helpers.RepoCase):
     """The programs and the index configuration helpers gives."""
 
     def test_the_programs_of_the_mode(self):
-        """Every program is a file; the stand-ins by default, the product's components with --real, the flow then a
-        launcher bound outside the product's folders."""
+        """Every program is a file; the stand-ins by default, the real components with --real, the flow then a
+        launcher bound outside the components' folders."""
         programs = (
             helpers.GIT_FLOW,
             helpers.GUARD_BASH,
@@ -31,7 +31,7 @@ class ProgramsTest(helpers.RepoCase):
         for program in programs:
             self.assertTrue(os.path.isfile(program), program)
         if helpers.REAL:
-            self.assertEqual(programs[1:], tuple(os.path.join(helpers.PRODUCT, *p) for p in REAL_PATHS))
+            self.assertEqual(programs[1:], tuple(os.path.join(helpers.COMPONENTS, *p) for p in REAL_PATHS))
             self.assertFalse(helpers.GIT_FLOW.startswith(helpers.STANDINS + os.sep))
         else:
             self.assertEqual(programs, tuple(os.path.join(helpers.STANDINS, n) for n in STANDIN_NAMES))

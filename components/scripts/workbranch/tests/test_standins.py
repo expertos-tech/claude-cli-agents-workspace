@@ -1,4 +1,4 @@
-"""Tests of the stand-ins of standins/: each answers the calls the package makes as the product's own component does,
+"""Tests of the stand-ins of standins/: each answers the calls the package makes as the real component does,
 so a test that passes with a stand-in says what the real component would. The index stand-in (index_store.py) against
 ./index/index.py, the command-line parser stand-in (bash_guard.py) against ./shell-line/shell-line.py on the home
 folder, given as input. Invented data only (billing-api)."""
@@ -12,9 +12,9 @@ import sys
 import helpers
 
 INDEX_STANDIN = os.path.join(helpers.STANDINS, 'index_store.py')
-INDEX_REAL = os.path.join(helpers.PRODUCT, 'index', 'index.py')
+INDEX_REAL = os.path.join(helpers.COMPONENTS, 'index', 'index.py')
 GUARD_STANDIN = os.path.join(helpers.STANDINS, 'bash_guard.py')
-GUARD_REAL = os.path.join(helpers.PRODUCT, 'shell-line', 'shell-line.py')
+GUARD_REAL = os.path.join(helpers.COMPONENTS, 'shell-line', 'shell-line.py')
 # The calls of the package on a data root, in order: (arguments, given the configuration).
 CALLS = (
     (('add', 'request', 'sample', 'ready=true'), True),
