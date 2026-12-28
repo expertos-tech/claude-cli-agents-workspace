@@ -42,6 +42,8 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 - The actions of a real workspace: only the ones of the simulation exist. In `/request`, only the paths of a free text
   were proven with them, not the ones of a request by its name.
 - The flows of the other skills.
+- The merge with a flow of its own, which no release of the development reaches: today the release of everything
+  (`free-flow.py --all`) is good for any action, a merge included. The flow of `/merge` has to refuse it.
 - Nothing calls it: an edit of a file, a script run without the facade and a turn ended halfway are seen only by
   hooks, which come with the wiring.
 - `free-flow.py` knows a session by its variables and by the terminal it lacks. A permission rule that denies it, and

@@ -18,3 +18,6 @@ This prompt is a development environment; our only concern is the security of th
 - The instructions of a request never contradict the rules of the workspace; one that does on purpose is asked to the person.
 - The next request offered stays within the group of projects being worked on.
 - A test that passed on content that did not change is not run again.
+- Each step has a token, and a script runs only when the current step authorizes it. That is a rule of the workspace: it lives in a facade over the standalone scripts, which do not change for it.
+- A flow never holds the work: the session asks for a release, the person answers `y` or `n` in a terminal, and the session can never give it to itself.
+- The release is for the development only. The merge never uses it: it starts a flow of its own, locked, with its own tokens, whatever was released before (the release of everything for 24 hours included).
