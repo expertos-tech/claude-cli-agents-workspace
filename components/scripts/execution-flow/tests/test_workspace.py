@@ -4,6 +4,7 @@ group, and what the hooks answer at each step.
 Run by ../test-execution-flow.sh, or by name: python3 -m unittest test_workspace.Hooks (from this folder).
 """
 
+import importlib.util
 import json
 import os
 import sys
@@ -167,6 +168,25 @@ class Hooks(Workspace):
             self.assertEqual(self.denied('stop'), held, state)
         self.at('implement', token='abc123-9')
         self.assertEqual([self.denied('stop') for _ in range(4)], [True] * hooks.STOPS + [False] * (4 - hooks.STOPS))
+
+
+class Typed(Workspace):
+    """What the person typed after the command."""
+
+    def test_an_option_arrives_whole(self):
+        """The first -- is of the command line; the ones of the person stay."""
+        spec = importlib.util.spec_from_file_location('workspace_flow', os.path.join(HERE, '..', 'workspace-flow.py'))
+        program = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(program)
+        for words, text in (
+            (['request', '--', '--status'], '--status'),
+            (['request', '--', '--drop x why'], '--drop x why'),
+            (['request', 'add-export'], 'add-export'),
+            (['merge', '--', ''], ''),
+        ):
+            with self.subTest(words=words), mock.patch.object(program, 'go') as go:
+                program.start(self.side, words)
+                self.assertEqual(go.call_args.args[-1], text)
 
 
 class Group(Workspace):

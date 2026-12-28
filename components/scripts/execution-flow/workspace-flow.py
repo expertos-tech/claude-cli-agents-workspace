@@ -54,10 +54,7 @@ def actions_of(skill):
 
 def start(side, words):
     """The first step of a skill."""
-    skill, text = (
-        words[0],
-        ' '.join(words[1:]).removeprefix('-- ').removeprefix('--') if words[1:2] == ['--'] else ' '.join(words[1:]),
-    )
+    skill, text = words[0], ' '.join(words[2:] if words[1:2] == ['--'] else words[1:])
     if skill not in side.config['flows']:
         raise SideError(f'{skill} has no flow: {", ".join(side.config["flows"])}')
     session = os.environ.get('CLAUDE_CODE_SESSION_ID', '')
