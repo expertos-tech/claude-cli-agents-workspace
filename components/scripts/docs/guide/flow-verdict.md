@@ -113,5 +113,5 @@ the entry and the package together.
 ## Its tests
 
 ```sh
-bash ./flow-verdict/test-flow-verdict.sh  # writes only in ./tmp/ of the folder it is in
+bash ./flow-verdict/test-flow-verdict.sh --tmp <folder>  # writes only in <folder>, an existing folder outside this one
 ```

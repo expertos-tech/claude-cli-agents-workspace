@@ -937,8 +937,8 @@ a command, given the fields the entry gives it as an `argparse.Namespace`
 ## Its tests
 
 ```sh
-bash ./workbranch/tests/test-workbranch.sh [--real] [--only <name>]
-bash ./workbranch/tests/test-real-components.sh [--only <name>]   # the same as --real
+bash ./workbranch/tests/test-workbranch.sh --tmp <folder> [--real] [--only <name>]
+bash ./workbranch/tests/test-real-components.sh --tmp <folder> [--only <name>]   # the same as --real
 ```
 
 The scenarios run with the stand-ins of `./workbranch/tests/standins/`; with `--real`, with the real components of
@@ -946,9 +946,9 @@ this folder in their place: the flow through a launcher `bind` writes for `./wor
 `./shell-line/shell-line.py`, `./run-record/run-record.py`, and `./index/index.py` with `./index/index-driver.sh`. Both
 give the index the configuration `./workbranch/tests/fixtures/index-config.json`.
 
-Everything it writes stays in `./tmp/` of this folder (the one above `./workbranch/`): the copy of the package, the
-launcher, the repositories, and the temporary folders of the tests through `TMPDIR`; it removes its folder there when
-it ends. git stops at the folder holding that folder (`GIT_CEILING_DIRECTORIES`), so a test's git never reaches the
-repository that holds this folder; stopped by a signal, the runner ends its tests before it removes its folder
+Everything it writes stays in a folder of its own made in the folder given by `--tmp` (an existing folder outside this
+one, required, with no fallback): the copy of the package, the launcher, the repositories, and the temporary folders
+of the tests through `TMPDIR`; it removes that folder when it ends. git stops at the folder given
+(`GIT_CEILING_DIRECTORIES`), so a test's git never reaches the repository that holds it; stopped by a signal, the runner ends its tests before it removes its folder
 ([./docs/testing.md](../testing.md)). The whole run takes about seven minutes; `--only <name>` runs the tests whose
 name holds `<name>`.

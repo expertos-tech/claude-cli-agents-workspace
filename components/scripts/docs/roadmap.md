@@ -7,7 +7,7 @@ dependents (sections cited, call sites, importers, readers) and what broke.
 
 **Done:** the script, its entry (`./change-control/change-control.py`) the command line alone over a package of 19
 small libraries, each usable alone ([./change-control/README.md](../change-control/README.md) "Libraries"); its tests,
-92 checks on one repository built once and brought back by git, writing only in `./tmp/`;
+92 checks on one repository built once and brought back by git, writing only in the folder its runner is given;
 `--dry-run`; the test command of a package, its own runner; its 11 requirements checked against the code, in its
 README, with the conflicts to read of a new or changed rule or script (requirement 5).
 
@@ -37,9 +37,9 @@ a caller gives), the index's arguments, drop with a reason, the language setting
 command acting on each path); a push refused with the scanner unavailable; no forced push but the deletion of a work
 branch under a lease on a known sha (a start over, a close); every place, status and program from the input, the index's
 configuration (`index_config`) and the home folder given to the command-line parser among them; its tests with stand-ins
-of the external programs that answer as the real components do, written only in `./tmp/`; the same scenarios run once
-with the four real components (`./flow/` through its bound launcher, `./shell-line/`, `./run-record/`, `./index/`), all
-passing (`./workbranch/tests/test-real-components.sh`).
+of the external programs that answer as the real components do, written only in the folder its runner is given; the
+same scenarios run once with the four real components (`./flow/` through its bound launcher, `./shell-line/`,
+`./run-record/`, `./index/`), all passing (`./workbranch/tests/test-real-components.sh`).
 
 **Missing:** nothing.
 
@@ -55,7 +55,7 @@ and `bind`, a launcher bound to a table that `workbranch` is given in place of t
 page and its tests, 135 checks on a throwaway repository, the same calls given to the stand-in among them; the
 scenarios of `./workbranch/` pass with it through a bound launcher.
 
-**Missing:** tests that write only in `./tmp/` (`./flow/README.md` "Not met yet").
+**Missing:** nothing.
 
 ## 4. The command-line reader
 
@@ -84,7 +84,7 @@ root it is given, with no clock, appended under a lock, its marker kept out of g
 tests, 13 scenarios with 57 checks on throwaway repositories, the same calls given to the stand-in among them; the
 scenarios of `./workbranch/` pass with it.
 
-**Missing:** tests that write only in `./tmp/` (`./run-record/README.md` "Not met yet").
+**Missing:** nothing.
 
 ## 6. The index of requests and plans
 
@@ -116,7 +116,7 @@ pending; the version taken from the changelog; publishing only a commit whose pl
 the tag templates, the changelog and the notes ref of the proofs given in a flow file; behind the entry, a package of
 28 small libraries, each usable alone ([./publication/README.md](../publication/README.md) "Libraries"); its README,
 its guide page and its tests, 157 cases in 11 group files, 1885 checks at the last whole run, on one repository and
-its remote built once and brought back by git, inside `./tmp/`.
+its remote built once and brought back by git, inside the folder its runner is given.
 
 **Missing:** nothing.
 
@@ -128,7 +128,7 @@ facade missing, it writes nothing.
 **Done:** the component (`./session-env/`): its entry, once per environment file, never a shell profile; its README,
 its guide page and its tests, 19 scenarios with 110 checks in throwaway folders.
 
-**Missing:** tests that write only in `./tmp/` (`./session-env/README.md` "Not met yet").
+**Missing:** nothing.
 
 ## 9. `flow-verdict`: the flow's verdict on a git command
 
@@ -139,7 +139,8 @@ each usable alone ([./flow-verdict/README.md](../flow-verdict/README.md) "Librar
 (several commands, `cd`, `git -C` and `-c`, aliases, `sh -c`, wrappers, here-documents), lists each move of a
 permanent branch or a judged tag and says allowed or refused with the reason; the permanent branches from the flow's
 table, the file the flow program is given; the tags judged and the moves allowed per repository kind from rules of its
-own; its README, its guide page and its tests, 104 checks on a throwaway repository, written only in `./tmp/`.
+own; its README, its guide page and its tests, 104 checks on a throwaway repository, written only in the folder its
+runner is given.
 
 **Missing:** nothing.
 

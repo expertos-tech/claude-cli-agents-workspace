@@ -31,8 +31,5 @@ How to run it: [./docs/guide/session-env.md](../docs/guide/session-env.md).
 
 ## Not met yet
 
-What the rules of [./docs/architecture.md](../docs/architecture.md) and
-[./docs/components.md](../docs/components.md) ask and this component does not do yet:
-
-- Its tests create their throwaway folders with `mktemp -d`, in the system's temporary folder: they stay inside
-  `./tmp/` only when the caller sets `TMPDIR` to a folder there.
+Nothing: it meets the rules of [./docs/architecture.md](../docs/architecture.md) and
+[./docs/components.md](../docs/components.md).

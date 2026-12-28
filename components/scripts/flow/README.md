@@ -32,6 +32,5 @@ What the rules of [./docs/architecture.md](../docs/architecture.md) and
 - A launcher written by `bind` holds the absolute paths of the entry and of the table: moved, either one is no longer
   found, and the launcher is bound again.
 - `--by` and `--kind` are taken because the contract gives them; the table holds no rule on them.
-- Its tests create their throwaway repositories with `mktemp -d` in `${TMPDIR:-/tmp}`: they stay inside `./tmp/` only
-  when the caller sets `TMPDIR` to a folder there. Its last scenario reads the stand-in of `./workbranch/` beside it,
-  so it fails when the component is copied without it.
+- Its last scenario reads the stand-in of `./workbranch/` beside it, so it fails when the component is copied
+  without it.

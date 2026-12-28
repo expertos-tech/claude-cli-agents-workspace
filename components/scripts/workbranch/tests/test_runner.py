@@ -1,7 +1,7 @@
-"""Tests of the runner, test-workbranch.sh, run on a copy of the component inside a throwaway repository, as when the
-product's ./tmp/ lies in its own git work tree: a stray git command of a test in a plain folder of the run fails, and a
-runner stopped by a signal ends its tests before it removes its folder. Either way the repository holding the run keeps
-its log, refs, status and configuration. Invented data only (billing-api).
+"""Tests of the runner, test-workbranch.sh, run on a copy of the component inside a throwaway repository, its --tmp a
+folder of that repository's work tree, as when the folder given lies in a git work tree: a stray git command of a test
+in a plain folder of the run fails, and a runner stopped by a signal ends its tests before it removes its folder. Either
+way the repository holding the run keeps its log, refs, status and configuration. Invented data only (billing-api).
 
 The runner runs the probe below (--only test_probe_), which RunnerTest drives through WORKBRANCH_PROBE (the folder of
 its reports) and WORKBRANCH_PROBE_MODE; with no WORKBRANCH_PROBE the probe skips."""
@@ -53,15 +53,17 @@ class ProbeTest(unittest.TestCase):
 
 
 class RunnerTest(helpers.RepoCase):
-    """The runner on a copy of the component committed in a throwaway repository, its tmp/ ignored."""
+    """The runner on a copy of the component committed in a throwaway repository (components/workbranch), its --tmp the
+    repository's tmp/, ignored."""
 
     def setUp(self):
         """The enclosing repository with the component, the folder of the probe's reports, and the snapshot."""
         super().setUp()
         self.repo = helpers.enclosing(self.base)
-        source = os.path.join(helpers.PRODUCT, 'workbranch')
-        shutil.copytree(source, os.path.join(self.repo, 'workbranch'), ignore=shutil.ignore_patterns('__pycache__'))
-        helpers.git(self.repo, 'add', 'workbranch')
+        source = os.path.join(helpers.COMPONENTS, 'workbranch')
+        copy = os.path.join(self.repo, 'components', 'workbranch')
+        shutil.copytree(source, copy, ignore=shutil.ignore_patterns('__pycache__'))
+        helpers.git(self.repo, 'add', 'components')
         helpers.git(self.repo, 'commit', '-q', '-m', 'chore: the component')
         self.reports = os.path.join(self.base, 'reports')
         os.makedirs(self.reports)
@@ -72,10 +74,12 @@ class RunnerTest(helpers.RepoCase):
         env = {k: v for k, v in os.environ.items() if k not in OUTER}
         env.update(WORKBRANCH_PROBE=self.reports, WORKBRANCH_PROBE_MODE=mode)
         out = os.path.join(self.base, 'runner.out')
-        script = os.path.join(self.repo, 'workbranch', 'tests', 'test-workbranch.sh')
+        script = os.path.join(self.repo, 'components', 'workbranch', 'tests', 'test-workbranch.sh')
+        given = os.path.join(self.repo, 'tmp')
+        os.makedirs(given, exist_ok=True)
         with open(out, 'w', encoding='utf-8') as handle:
-            process = subprocess.Popen(['bash', script, '--only', 'test_probe_'], env=env, stdin=subprocess.DEVNULL,
-                                       stdout=handle, stderr=subprocess.STDOUT)  # fmt: skip
+            process = subprocess.Popen(['bash', script, '--tmp', given, '--only', 'test_probe_'], env=env,
+                                       stdin=subprocess.DEVNULL, stdout=handle, stderr=subprocess.STDOUT)  # fmt: skip
         self.addCleanup(lambda: process.poll() is None and process.kill())
         return process, out
 

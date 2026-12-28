@@ -32,13 +32,29 @@ ENV = {
     'LC_ALL': 'C',
 }
 os.environ.update(ENV)
-# Every throwaway folder in TMPDIR when the caller sets it, else in the product's own ./tmp/, never elsewhere.
-tempfile.tempdir = os.environ.get('TMPDIR') or os.path.join(os.path.dirname(COMPONENT), 'tmp')
-os.makedirs(tempfile.tempdir, exist_ok=True)
+
+
+def scratch(holder):
+    """The folder the tests write their throwaway folders in: TMPDIR, required, with no fallback, an existing folder
+    outside holder (the folder of these tests' code). Anything else stops the run with exit 2, naming TMPDIR."""
+    given = os.environ.get('TMPDIR', '')
+    if not given or not os.path.isdir(given):
+        print(f'usage: TMPDIR={given}: set it to an existing folder outside {holder} (no fallback)', file=sys.stderr)
+        sys.exit(2)
+    real = os.path.realpath(given)
+    if (real + os.sep).startswith(os.path.realpath(holder) + os.sep):
+        print(f'usage: TMPDIR={given}: inside {holder}', file=sys.stderr)
+        sys.exit(2)
+    tempfile.tempdir = real
+    return real
+
+
+# Every throwaway folder in TMPDIR, which the caller gives (test-index.sh --tmp), never elsewhere.
+scratch(os.path.dirname(COMPONENT))
 # git never walks up out of that folder: a git command in a folder of the tests that is no repository fails ("not a git
-# repository") instead of reaching the repository holding it (the product's own, for ./tmp/). Absolute and real, as
-# git compares it with the real current folder; added to the ceilings the caller set, never in their place.
-CEILING = os.path.realpath(tempfile.tempdir)
+# repository") instead of reaching the repository holding it. Absolute and real, as git compares it with the real
+# current folder; added to the ceilings the caller set, never in their place.
+CEILING = tempfile.tempdir
 os.environ['GIT_CEILING_DIRECTORIES'] = ':'.join(
     [CEILING] + [p for p in os.environ.get('GIT_CEILING_DIRECTORIES', '').split(':') if p and p != CEILING]
 )

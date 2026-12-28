@@ -112,7 +112,7 @@ Its entry, `./publication/publication.py`, the command line a caller runs by its
 | --- | --- |
 | `./publication/publication.py` | The entry: its usage (`--help`), the dispatch of each command, the inputs of a run checked, the exit codes |
 | `./publication/__init__.py` and the modules beside it | The libraries, each usable alone ("Libraries") |
-| `./publication/test-publication.sh` | Its tests: the runner, which builds one repository (`billing-api`) and its bare remote once, inside `./tmp/`, and sources the cases |
+| `./publication/test-publication.sh` | Its tests: the runner, which builds one repository (`billing-api`) and its bare remote once, inside the folder it is given (`--tmp`), and sources the cases |
 | `./publication/tests/helpers.sh` | The helpers of the cases: the checks and their counts, the run of the entry, the world of each case brought back by git |
 | `./publication/tests/<group>.sh` | The cases, one file per group, sourced by the runner in order |
 

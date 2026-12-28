@@ -30,4 +30,6 @@ it and follows its rules; it has no rules, branches, versions or releases of its
 ## Documentation
 
 - [./docs/README.md](docs/README.md): the index of the documents (architecture, components, testing, roadmap, guide).
-- `./tmp/`: the scratch of the test runners, ignored by git.
+- The test runners write only in the folder they are given (`--tmp <folder>`, an existing folder outside this one,
+  required, with no fallback; the Python tests of `./aiwp-cmds/`, run by themselves, in `TMPDIR`, required the same
+  way): [./docs/testing.md](docs/testing.md).

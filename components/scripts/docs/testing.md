@@ -3,13 +3,24 @@
 What a change in this folder needs is decided as for any change of the repository that holds it, by that
 repository's own rules. `./change-control/` is one of the scripts of this folder and decides nothing here.
 
+## A runner writes only in the folder it is given
+
+Every runner takes the folder it writes in as an input, `--tmp <folder>`, with no fallback: an existing folder outside
+this one (`bash ./<component>/test-<name>.sh --tmp <folder>`, or `./<component>/tests/test-<name>.sh`). With none, a
+folder that does not exist, or one inside this folder, it stops with exit 2 and writes nothing. It makes a folder of its
+own there, sets `TMPDIR` to a folder inside it for everything the tests run, and removes it when it ends. The fixture
+modules that create repositories (`./index/tests/fixtures/support.py`, `./workbranch/tests/helpers.py`,
+`./repo-marks/tests/support.py`) and the Python tests of `./aiwp-cmds/`, run by themselves
+(`./aiwp-cmds/tests/scratch.py`), take `TMPDIR` the same way: required, an existing folder outside the folder of their
+code, else exit 2 naming it. Nothing is ever written inside this folder.
+
 ## A test keeps its git inside its own repositories
 
-A runner's temporary folder lies inside the git work tree of the repository that holds this folder, so a git command
-a test runs in a folder that is no repository would find that repository and commit there. Every test prevents it:
+The folder a runner is given may lie inside a git work tree, so a git command a test runs in a folder that is no
+repository would find that repository and commit there. Every test prevents it:
 
-- Its runner sets `GIT_CEILING_DIRECTORIES` to the folder holding the run's temporary folder, an absolute and real
-  path (`cd <folder> && pwd -P`), and a fixture module that creates repositories (`./index/tests/fixtures/support.py`,
+- Its runner sets `GIT_CEILING_DIRECTORIES` to the folder it is given (`--tmp`), which holds the run's temporary
+  folder, an absolute and real path (`cd <folder> && pwd -P`), and a fixture module that creates repositories (`./index/tests/fixtures/support.py`,
   `./workbranch/tests/helpers.py`) adds the folder holding its throwaway folders: git then fails with "not a git
   repository" outside the test's own repositories.
 - Its git identity comes from the environment (`GIT_AUTHOR_NAME`...) or from `-c user.name=...` on the command, and

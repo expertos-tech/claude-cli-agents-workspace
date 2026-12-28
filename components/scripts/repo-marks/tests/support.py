@@ -26,9 +26,27 @@ os.environ.update(
     GIT_CONFIG_NOSYSTEM='1',
     GIT_TERMINAL_PROMPT='0',
 )
-# git never walks up out of the folder holding the tests' folders: a git command in a folder that is no repository
-# fails instead of reaching the repository holding it. Absolute and real, added to the ceilings the runner set.
-CEILING = os.path.realpath(tempfile.gettempdir())
+
+
+def scratch(holder):
+    """The folder the tests write their throwaway folders in: TMPDIR, required, with no fallback, an existing folder
+    outside holder (the folder of these tests' code). Anything else stops the run with exit 2, naming TMPDIR."""
+    given = os.environ.get('TMPDIR', '')
+    if not given or not os.path.isdir(given):
+        print(f'usage: TMPDIR={given}: set it to an existing folder outside {holder} (no fallback)', file=sys.stderr)
+        sys.exit(2)
+    real = os.path.realpath(given)
+    if (real + os.sep).startswith(os.path.realpath(holder) + os.sep):
+        print(f'usage: TMPDIR={given}: inside {holder}', file=sys.stderr)
+        sys.exit(2)
+    tempfile.tempdir = real
+    return real
+
+
+# Every throwaway folder in TMPDIR, which the runner gives (test-repo-marks.sh --tmp), never elsewhere. git never walks
+# up out of it: a git command in a folder that is no repository fails instead of reaching the repository holding it.
+# Absolute and real, added to the ceilings the runner set.
+CEILING = scratch(os.path.dirname(HERE))
 os.environ['GIT_CEILING_DIRECTORIES'] = ':'.join(
     [CEILING] + [p for p in os.environ.get('GIT_CEILING_DIRECTORIES', '').split(':') if p and p != CEILING]
 )

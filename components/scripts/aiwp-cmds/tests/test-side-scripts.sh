@@ -4,9 +4,11 @@
 # git repository is made here: a folder with a .git/HEAD stands for one, git is a stand-in that reads it, the change
 # against the remote and the start commit of a request are canned answers, and deploy of main past its checkout is not
 # covered.
-# Usage: test-side-scripts.sh [--only <test>] [--help]
+# Usage: test-side-scripts.sh --tmp <folder> [--only <test>] [--help]
+# --tmp <folder>: an existing folder outside the components' folder (the folder above ./aiwp-cmds/), required, with no
+# fallback: each test's folder is made there and removed when it ends.
 # Exit: 0 every test passed; 1 one failed; 2 a usage error.
-# Example: test-side-scripts.sh --only test_up_names_the_group
+# Example: test-side-scripts.sh --tmp ~/scratch --only test_up_names_the_group
 set -uo pipefail
 
 command_folder="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -42,7 +44,7 @@ repo() {
 
 # fixture: a layout with a repository below projects/, a work of two paths and its programs, and their options.
 fixture() {
-  T="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/side-scripts.XXXXXX")" && pwd -P)"
+  T="$(cd "$(mktemp -d "$TMP_ROOT/side-scripts.XXXXXX")" && pwd -P)"
   R="$T/ws"
   mkdir -p "$T/bin" "$T/flags" "$T/elsewhere" "$R/projects/acme/billing-web" "$R/custom" \
     "$R/.work/clones/$W/billing-api" \
@@ -916,12 +918,20 @@ test_migration_records() {
   done
 }
 
-only=""
-case "${1:-}" in
-  --help | -h) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p;}' "${BASH_SOURCE[0]}"; exit 0 ;;
-  --only) only="${2:-}"; [ -n "$only" ] || { echo "error: --only needs a test" >&2; exit 2; } ;;
-  '') ;;
-  *) echo "error: unknown argument: $1 (--help)" >&2; exit 2 ;;
+only="" tmp=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --help | -h) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p;}' "${BASH_SOURCE[0]}"; exit 0 ;;
+    --only) only="${2:-}"; [ -n "$only" ] || { echo "error: --only needs a test" >&2; exit 2; }; shift 2 ;;
+    --tmp) tmp="${2:-}"; [ -n "$tmp" ] || { echo "error: --tmp needs a folder" >&2; exit 2; }; shift 2 ;;
+    *) echo "error: unknown argument: $1 (--help)" >&2; exit 2 ;;
+  esac
+done
+[ -n "$tmp" ] || { echo "usage: test-side-scripts.sh --tmp <folder> [--only <test>]" >&2; exit 2; }
+[ -d "$tmp" ] || { echo "test-side-scripts.sh: --tmp $tmp: not a folder" >&2; exit 2; }
+TMP_ROOT="$(cd "$tmp" && pwd -P)"
+case "$TMP_ROOT/" in
+  "$(cd "$command_folder/.." && pwd -P)"/*) echo "test-side-scripts.sh: --tmp $tmp: inside the components' folder" >&2; exit 2 ;;
 esac
 ran=0
 for current in $(declare -F | sed -n 's/^declare -f \(test_.*\)$/\1/p'); do

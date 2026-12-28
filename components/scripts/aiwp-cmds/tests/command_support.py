@@ -14,6 +14,7 @@ import unittest
 
 import caller
 import release
+import scratch  # noqa: F401  (TMPDIR, required: scratch.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COMMAND = os.path.dirname(HERE)

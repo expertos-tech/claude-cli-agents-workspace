@@ -1,16 +1,48 @@
 #!/usr/bin/env bash
 # Scenarios of flow-verdict.py in a throwaway repository (acme, billing-api): each judges one command line and checks
-# what the report says and its exit code. Usage: bash test-flow-verdict.sh
-# Everything it writes stays in ./tmp/ of the product (the folder above ./flow-verdict/), through TMPDIR too; it removes
-# its folder there when it ends.
+# what the report says and its exit code.
+# Usage: bash test-flow-verdict.sh --tmp <folder>
+# --tmp <folder>: an existing folder outside the components' folder (the folder above ./flow-verdict/), required,
+# with no fallback. Everything the run writes stays in a folder of its own made there, its temporary folders
+# through TMPDIR too; it removes that folder when it ends.
+# Exit: 0 every case passed; 1 a case failed; 2 a usage error.
 # The single quotes keep literal $ on purpose: lines to judge, programs written to a file.
 # shellcheck disable=SC2016
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOL="$HERE/flow-verdict.py"
-TMP_ROOT="$(cd "$HERE/.." && pwd)/tmp"
-mkdir -p "$TMP_ROOT" || exit 2
+usage() {
+  echo "usage: test-flow-verdict.sh --tmp <folder>" >&2
+  exit 2
+}
+tmp=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --tmp)
+      [ $# -ge 2 ] || usage
+      tmp="$2"
+      shift 2
+      ;;
+    --help | -h)
+      sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    *) usage ;;
+  esac
+done
+[ -n "$tmp" ] || usage
+[ -d "$tmp" ] || {
+  echo "test-flow-verdict.sh: --tmp $tmp: not a folder" >&2
+  exit 2
+}
+TMP_ROOT="$(cd "$tmp" && pwd -P)"
+case "$TMP_ROOT/" in
+  "$(cd "$HERE/.." && pwd -P)"/*)
+    echo "test-flow-verdict.sh: --tmp $tmp: inside the components' folder" >&2
+    exit 2
+    ;;
+esac
 WORK="$(mktemp -d "$TMP_ROOT/test-flow-verdict.XXXXXX")" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export TMPDIR="$WORK/tmp"
@@ -18,7 +50,7 @@ mkdir -p "$TMPDIR"
 # git never walks up out of the folder holding the run's folder: a git command in a folder of the run that is no
 # repository fails ("not a git repository") instead of reaching the repository holding it; no global or system
 # configuration is read or written. Absolute and real, as git takes it.
-GIT_CEILING_DIRECTORIES="$(cd "$TMP_ROOT" && pwd -P)"
+GIT_CEILING_DIRECTORIES="$TMP_ROOT"
 export GIT_CEILING_DIRECTORIES GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 # A signal stops the run between two of its commands, and first ends the tests it started in the background (each
 # with what it runs): no test still writes when the EXIT trap removes the run's folder.

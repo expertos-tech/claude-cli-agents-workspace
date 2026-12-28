@@ -1,31 +1,60 @@
 #!/usr/bin/env bash
 # Scenarios of the work branch component (workbranch/): the unit tests of each module and of its entry,
 # workbranch/tests/test_*.py, on throwaway repositories with a bare origin (helpers.py), the programs the package is
-# given played by the stand-ins of workbranch/tests/standins/, or, with --real, by the product's own components: the
+# given played by the stand-ins of workbranch/tests/standins/, or, with --real, by the real components of this folder: the
 # flow through a launcher bound to workbranch/tests/fixtures/flow-table.json, shell-line, run-record and the index with
 # its driver library. The package is copied first and imported from that copy, so a module that finds a place from its
-# own folder fails here. Everything it writes stays in ./tmp/ of the product (the folder above ./workbranch/): the
-# copy, the launcher, the repositories, and the temporary folders of the tests, through TMPDIR. It removes its folder
-# there when it ends.
-# Usage: bash workbranch/tests/test-workbranch.sh [--real] [--only <name>]
+# own folder fails here.
+# Usage: bash workbranch/tests/test-workbranch.sh --tmp <folder> [--real] [--only <name>]
+# --tmp <folder>: an existing folder outside the components' folder (the folder above ./workbranch/), required, with no
+# fallback. Everything the run writes stays in a folder of its own made there: the copy, the launcher, the
+# repositories, and the temporary folders of the tests, through TMPDIR. It removes that folder when it ends.
+# Exit: 0 every test passed; 1 a test failed; 2 a usage error.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PACKAGE="$(cd "$HERE/.." && pwd)"
-PRODUCT="$(cd "$PACKAGE/.." && pwd)"
-usage() { echo "usage: test-workbranch.sh [--real] [--only <name>]" >&2; exit 2; }
-only="" real=""
+COMPONENTS="$(cd "$PACKAGE/.." && pwd)"
+usage() {
+  echo "usage: test-workbranch.sh --tmp <folder> [--real] [--only <name>]" >&2
+  exit 2
+}
+tmp="" real="" only=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --real) real=1; shift ;;
-    --only) [ $# -ge 2 ] || usage; only="$2"; shift 2 ;;
-    --help | -h) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --tmp)
+      [ $# -ge 2 ] || usage
+      tmp="$2"
+      shift 2
+      ;;
+    --real)
+      real=1
+      shift
+      ;;
+    --only)
+      [ $# -ge 2 ] || usage
+      only="$2"
+      shift 2
+      ;;
+    --help | -h)
+      sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
     *) usage ;;
   esac
 done
-
-TMP_ROOT="$PRODUCT/tmp"
-mkdir -p "$TMP_ROOT" || exit 2
+[ -n "$tmp" ] || usage
+[ -d "$tmp" ] || {
+  echo "test-workbranch.sh: --tmp $tmp: not a folder" >&2
+  exit 2
+}
+TMP_ROOT="$(cd "$tmp" && pwd -P)"
+case "$TMP_ROOT/" in
+  "$(cd "$COMPONENTS" && pwd -P)"/*)
+    echo "test-workbranch.sh: --tmp $tmp: inside the components' folder" >&2
+    exit 2
+    ;;
+esac
 WORK="$(mktemp -d "$TMP_ROOT/test-workbranch.XXXXXX")" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export TMPDIR="$WORK/tmp"
@@ -33,7 +62,7 @@ mkdir -p "$TMPDIR"
 # git never walks up out of the folder holding the run's folder: a git command in a folder of the run that is no
 # repository fails ("not a git repository") instead of reaching the repository holding it (helpers.py also stops it at
 # TMPDIR). Absolute and real, as git takes it.
-GIT_CEILING_DIRECTORIES="$(cd "$TMP_ROOT" && pwd -P)"
+GIT_CEILING_DIRECTORIES="$TMP_ROOT"
 export GIT_CEILING_DIRECTORIES
 # A signal ends the tests first: they run in a process group of their own (set -m), ended whole, with every git
 # they run, before the runner exits and its EXIT trap removes the run's folder.
@@ -54,9 +83,9 @@ cp -R "$PACKAGE" "$WORK/workbranch"
 export WORKBRANCH_LIB="$WORK"
 export LC_ALL=C
 if [ -n "$real" ]; then
-  python3 -I -B "$PRODUCT/flow/flow.py" --table "$HERE/fixtures/flow-table.json" bind "$WORK/git_flow.py" >/dev/null
+  python3 -I -B "$COMPONENTS/flow/flow.py" --table "$HERE/fixtures/flow-table.json" bind "$WORK/git_flow.py" >/dev/null
   export WORKBRANCH_PROGRAMS=real WORKBRANCH_GIT_FLOW="$WORK/git_flow.py"
-  echo "the programs: the product's components (flow, shell-line, run-record, index)" >&2
+  echo "the programs: the real components (flow, shell-line, run-record, index)" >&2
 fi
 
 cd "$HERE"

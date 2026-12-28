@@ -38,9 +38,9 @@ Exit: 0 yes; 1 refused (stderr "refused: <reason>"); 2 a usage or environment er
 missing or invalid table, a wrong argument, a repository that is not one.
 
 Examples:
-  flow.py --table ./tmp/flow.json type feat/billing-api        # prints feat
-  flow.py --table ./tmp/flow.json start --repo ./tmp/acme --remote origin --kind project feat/billing-api
-  flow.py --table ./tmp/flow.json bind ./tmp/git_flow.py       # then give ./tmp/git_flow.py as the git flow
+  flow.py --table ~/scratch/flow.json type feat/billing-api        # prints feat
+  flow.py --table ~/scratch/flow.json start --repo ~/scratch/acme --remote origin --kind project feat/billing-api
+  flow.py --table ~/scratch/flow.json bind ~/scratch/git_flow.py       # then give ~/scratch/git_flow.py as the git flow
 """
 
 import json

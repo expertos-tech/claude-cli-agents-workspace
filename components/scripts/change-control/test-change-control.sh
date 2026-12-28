@@ -1,20 +1,51 @@
 #!/usr/bin/env bash
 # Scenarios of change-control.py on one throwaway repository (acme, billing-api): built once and marked by repo-marks
 # (../repo-marks/pair.sh), each case starts from it brought back by git, makes one change and checks what the report
-# says and its exit code. Usage: bash test-change-control.sh
-# Everything it writes stays in ./tmp/ of the product (the folder above ./change-control/): its repository, the store
-# of its mark, and the temporary folders of git and of the tool, through TMPDIR. It removes its folder there when it
-# ends.
+# says and its exit code.
+# Usage: bash test-change-control.sh --tmp <folder>
+# --tmp <folder>: an existing folder outside the components' folder (the folder above ./change-control/), required,
+# with no fallback. Everything the run writes stays in a folder of its own made there: its repository, the store of
+# its mark, and the temporary folders of git and of the tool, through TMPDIR. It removes that folder when it ends.
+# Exit: 0 every case passed; 1 a case failed; 2 a usage error.
 # shellcheck disable=SC2016  # the fixtures write literal backticks and $1 into files
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOL="$HERE/change-control.py"
+usage() {
+  echo "usage: test-change-control.sh --tmp <folder>" >&2
+  exit 2
+}
+tmp=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --tmp)
+      [ $# -ge 2 ] || usage
+      tmp="$2"
+      shift 2
+      ;;
+    --help | -h)
+      sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    *) usage ;;
+  esac
+done
+[ -n "$tmp" ] || usage
+[ -d "$tmp" ] || {
+  echo "test-change-control.sh: --tmp $tmp: not a folder" >&2
+  exit 2
+}
+TMP_ROOT="$(cd "$tmp" && pwd -P)"
+case "$TMP_ROOT/" in
+  "$(cd "$HERE/.." && pwd -P)"/*)
+    echo "test-change-control.sh: --tmp $tmp: inside the components' folder" >&2
+    exit 2
+    ;;
+esac
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../repo-marks/pair.sh
 . "$HERE/../repo-marks/pair.sh"
-TMP_ROOT="$(cd "$HERE/.." && pwd)/tmp"
-mkdir -p "$TMP_ROOT" || exit 2
 WORK="$(mktemp -d "$TMP_ROOT/test-change-control.XXXXXX")" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export TMPDIR="$WORK/tmp"
@@ -22,7 +53,7 @@ mkdir -p "$TMPDIR"
 # git never walks up out of the folder holding the run's folder: a git command in a folder of the run that is no
 # repository fails ("not a git repository") instead of reaching the repository holding it; no global or system
 # configuration is read or written. Absolute and real, as git takes it.
-GIT_CEILING_DIRECTORIES="$(cd "$TMP_ROOT" && pwd -P)"
+GIT_CEILING_DIRECTORIES="$TMP_ROOT"
 export GIT_CEILING_DIRECTORIES GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 # A signal stops the run between two of its commands, and first ends the tests it started in the background (each
 # with what it runs): no test still writes when the EXIT trap removes the run's folder.
@@ -314,7 +345,7 @@ if [ "$first" = "$OUT" ]; then ok; else bad "two runs differ"; fi
 CASE=writes-only-in-tmp
 case "$WORK" in
   "$TMP_ROOT"/*) ok ;;
-  *) bad "work folder outside ./tmp/: $WORK" ;;
+  *) bad "work folder outside --tmp: $WORK" ;;
 esac
 fresh u
 printf '#!/usr/bin/env bash\necho hi\n' >"$R/bin/notify.sh"
@@ -322,6 +353,14 @@ before="$(find "$TMPDIR" -mindepth 1 | wc -l)"
 run
 after="$(find "$TMPDIR" -mindepth 1 | wc -l)"
 if [ "$before" -eq "$after" ]; then ok; else bad "the tool left files in TMPDIR"; fi
+
+CASE=refuses-a-folder-below-the-top
+fresh u2
+OUT="$(python3 -I "$TOOL" "$R/bin" 2>&1)"
+RC=$?
+rc_is 2
+has "$R/bin: not the top of its git work tree"
+hasnt "CHANGES"
 
 CASE=dry-run-same-report
 fresh v

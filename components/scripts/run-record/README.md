@@ -29,6 +29,5 @@ What the rules of [./docs/architecture.md](../docs/architecture.md) and
 - `run` exits with the command's own exit code, as its contract asks: a `1` or a `2` there is the command's, not a
   refusal or a usage error of the script. Only a usage error found before the command runs is surely its own `2`.
 - Its lock (`fcntl`) exists on Linux and macOS only.
-- Its tests create their throwaway repositories with `mktemp -d`, in the system's temporary folder: they stay inside
-  `./tmp/` only when the caller sets `TMPDIR` to a folder there. Their last scenario reads the stand-in of
-  `./workbranch/` by its path; copied without it, that scenario is skipped.
+- Its tests' last scenario reads the stand-in of `./workbranch/` by its path; copied without it, that scenario is
+  skipped.

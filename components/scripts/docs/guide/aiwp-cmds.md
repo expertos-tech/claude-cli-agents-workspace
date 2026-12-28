@@ -144,27 +144,32 @@ bash ./aiwp-cmds/aiwp-cmds.sh --profile <profile> close 2026-12-07-add-export
 ## Tests
 
 ```sh
-python3 -I ./aiwp-cmds/tests/test_command_line.py        # the command line, each command as workbranch gets it
-python3 -I ./aiwp-cmds/tests/test_command_bridges.py     # the bridges of lib/, the index in the terms of workbranch
-python3 -I ./aiwp-cmds/tests/test_command_promotions.py  # promote and prove, the pull request, the orders of a session
-python3 -I ./aiwp-cmds/tests/test_command_fixes.py       # bugfix: a fix, its way down, its records; a fix with no path
-python3 -I ./aiwp-cmds/tests/test_command_direct.py      # the promotion straight from developer to main
-python3 -I ./aiwp-cmds/tests/test_command_profiles.py    # each profile, from another folder
-python3 -I ./aiwp-cmds/tests/test_command_dates.py       # the clock of the versions and release paths, by each profile
-python3 -I ./aiwp-cmds/tests/test_parity_texts.py        # the parity runner on canned data: texts, translation, suites
-python3 -I ./aiwp-cmds/tests/test_parity_compare.py      # the parity runner: two recordings compared
-python3 -I ./aiwp-cmds/tests/test_parity_matrix.py       # the parity runner: the matrix delivered, against the plan
-python3 -I ./aiwp-cmds/tests/test_parity_lab.py          # the parity runner: the lab, the owner, the fixtures' profiles
-python3 -I ./aiwp-cmds/tests/test_parity_runs.py         # the parity runner: a scenario run whole against stand-ins
-python3 -I ./aiwp-cmds/tests/test_builders.py            # the worlds of the parity runner, with no git
-python3 -I ./aiwp-cmds/tests/test_world.py               # the worlds with git: one lab, outside any session
-python3 -I ./aiwp-cmds/tests/test_fresh.py               # what a recording read, and when it is stale, with no git
-bash ./aiwp-cmds/tests/test-side-scripts.sh              # the scripts of one side, with stubs, from another folder
+TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_line.py        # the command line, each command as workbranch gets it
+TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_bridges.py     # the bridges of lib/, the index in the terms of workbranch
+TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_promotions.py  # promote and prove, the pull request, the orders of a session
+TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_fixes.py       # bugfix: a fix, its way down, its records; a fix with no path
+TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_direct.py      # the promotion straight from developer to main
+TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_profiles.py    # each profile, from another folder
+TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_dates.py       # the clock of the versions and release paths, by each profile
+TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_parity_texts.py        # the parity runner on canned data: texts, translation, suites
+TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_parity_compare.py      # the parity runner: two recordings compared
+TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_parity_matrix.py       # the parity runner: the matrix delivered, against the plan
+TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_parity_lab.py          # the parity runner: the lab, the owner, the fixtures' profiles
+TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_parity_runs.py         # the parity runner: a scenario run whole against stand-ins
+TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_builders.py            # the worlds of the parity runner, with no git
+TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_world.py               # the worlds with git: one lab, outside any session
+TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_fresh.py               # what a recording read, and when it is stale, with no git
+bash ./aiwp-cmds/tests/test-side-scripts.sh --tmp <folder>  # the scripts of one side, with stubs, from another folder
 ```
 
-The modules of each set share `command_support.py` or `parity_support.py`, which hold no test, and a set runs whole
-with `python3 -I -m unittest discover -s ./aiwp-cmds/tests -p 'test_command_*.py'` (or `'test_parity_*.py'`); the
-class `Publications` lies in `test_command_promotions.py` and `test_command_fixes.py`.
+`<folder>` is an existing folder outside this one and under no `.work/clones/` folder, required, with no fallback:
+each module imports `./aiwp-cmds/tests/scratch.py` first, itself or through its support module, which stops with
+exit 2 naming `TMPDIR` when it is unset, not a folder, inside this folder or under a `.work/clones/` folder (the
+parity harness takes every commit, merge, push and rebase there for one of a work's)
+([./docs/testing.md](../testing.md)). The modules of each set share `command_support.py` or `parity_support.py`,
+which hold no test, and a set runs whole with
+`TMPDIR=<folder> python3 -I -m unittest discover -s ./aiwp-cmds/tests -p 'test_command_*.py'` (or
+`'test_parity_*.py'`); the class `Publications` lies in `test_command_promotions.py` and `test_command_fixes.py`.
 
 The parity with the commands of today, in a terminal outside any session (it creates repositories and commits on their
 permanent branches, all inside the lab folder given):

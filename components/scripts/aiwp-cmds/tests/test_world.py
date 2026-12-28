@@ -22,6 +22,7 @@ SCRIPT = os.path.join(HERE, 'parity.py')
 sys.dont_write_bytecode = True
 sys.path.insert(0, HERE)
 
+import scratch  # noqa: E402, F401  (TMPDIR, required: scratch.py)
 from parity import compare, lab, matrix, report, runs, suite, trees, world  # noqa: E402
 
 SUITE = """#!/usr/bin/env bash

@@ -92,8 +92,8 @@ folder: the entry and the package together.
 ## Its tests
 
 ```sh
-bash ./change-control/test-change-control.sh  # from the top of this folder
+bash ./change-control/test-change-control.sh --tmp <folder>  # <folder>: an existing folder outside this one
 ```
 
-Everything they write stays in `./tmp/` of the folder above `./change-control/`: a folder of their own, the
-temporary folder (`TMPDIR`) of git and of the script, removed when they end.
+Everything they write stays in a folder of their own made in the folder given by `--tmp`, required, outside this one:
+the repository, the store of its mark, the temporary folder (`TMPDIR`) of git and of the script, removed when they end.

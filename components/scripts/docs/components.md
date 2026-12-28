@@ -15,7 +15,7 @@ This folder is made of small components, each with one responsibility. The rules
 | --- | --- | --- |
 | Entry | The command line: an executable file a caller runs by its path with arguments, the only part a caller touches | `./<component>/<name>.py` or `.sh` |
 | Library | The modules the component's entry imports, one responsibility each, every place and program a parameter; each usable alone by a person who builds a flow of their own, never imported by another component | `./<component>/` or `./<component>/<package>/` (a Python package) |
-| Test | The scenarios of the component, on throwaway repositories with invented data (`acme`, `example.com`, `billing-api`), never a real repository | `./<component>/test-<name>.sh`, or `./<component>/tests/` with its runner `test-<name>.sh` |
+| Test | The scenarios of the component, on throwaway repositories with invented data (`acme`, `example.com`, `billing-api`), never a real repository, written only in the folder its runner is given (`--tmp <folder>`, required, outside this folder) | `./<component>/test-<name>.sh`, or `./<component>/tests/` with its runner `test-<name>.sh` |
 
 - A small component is one file: its entry holds its logic, with its test beside it (`./session-env/`).
 - A larger one splits its logic into a library of small modules behind its entry (`./workbranch/`, `./publication/`;
