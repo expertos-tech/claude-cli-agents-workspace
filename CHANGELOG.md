@@ -29,6 +29,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 #### Changed
 
+- The standalone scripts are now `components/scripts/` of this repository, versioned with it and not used
+  until the owner authorizes it.
 - The standalone components gained what both sides need, are tested on one repository pair brought back by git, and
   are split into small libraries, each usable alone with its guide.
 
