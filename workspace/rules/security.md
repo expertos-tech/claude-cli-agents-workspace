@@ -36,7 +36,7 @@ The requests and plans of `custom/` move only by the closed list of commits of t
 
 This is the one definition of a warning: every rule, skill and agent of the workspace points here and never restates or widens it. A warning, or a question that asks the human to confirm, is only one of three cases:
 
-1. **Cannot resolve**: something the session cannot resolve on its own. A company term in what goes to a public repository is this case: only the human knows whether a name may be public; asked once.
+1. **Cannot resolve**: something the session cannot resolve on its own. The name of a company, a customer or a project in what goes to a public repository or into a report is this case. No script checks it: before a commit or a push to a public repository, or before a report leaves the machine, the session reads what leaves for such a name; only the human knows whether one may be public, so a name found is asked once.
 2. **Hard rule**: something that would break a hard rule ("Hard rules"): said before, never done.
 3. **Breaks a flow**: a request that, as asked, breaks a defined flow of the workspace (one with its rule, skill or script: the git flow, the index, the gate, a wave).
 

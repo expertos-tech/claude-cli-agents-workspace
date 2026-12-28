@@ -16,8 +16,8 @@ Arguments: `$ARGUMENTS`. `--plans` or `--requests` (not both): only those; none:
    bash scripts/aiwp-cmds.sh archive [--plans | --requests] [--days N]
    ```
 
-   It takes the requests in `main` and the plans `promoted` (whatever the state of their request) whose status is older than N days, lists each one (`archived: <kind>:<name> <path>`), moves the files and the entries to `custom/archive/requests/` and `custom/archive/plans/`, writes the archive's `README.md` when it is missing (nothing there is read unless the person asks), and commits it all in one commit by path (`chore(archive): archive <n> requests and <m> plans`) in a temporary clone of `custom/` on `developer` of its remote, pushed from it to `developer` of `custom/` at once (another session's push meanwhile: merged with the index merge driver, pushed again); the checkout of `custom/` gets no commit, and only fast-forwards when it has nothing uncommitted (else an `attention:` line names what holds it).
-3. Show the list first, then the commit and the push, as printed. `nothing to archive: nothing committed`: say that nothing was old enough, and that nothing was committed.
+   It takes the requests in `main` and the plans `promoted` (whatever the state of their request) whose status is older than N days, lists each one (`archived: <kind>:<name> <path>`), moves the files and the entries to `custom/archive/requests/` and `custom/archive/plans/`, writes the archive's `README.md` when it is missing (nothing there is read unless the person asks), and commits it all in one commit by path (`chore(archive): archive <n> requests and <m> plans`) in a temporary clone of `custom/` on `developer` of its remote, pushed from it to `developer` of `custom/` at once (another session's push meanwhile: made again on top of it, once); the checkout of `custom/` gets no commit, and only fast-forwards when it has nothing uncommitted (else an `attention:` line names what holds it).
+3. Show the list first, then the commit and the push, as printed. `nothing to archive`: say that nothing was old enough, and that nothing was committed.
 4. A change not committed in the checkout of `custom/` blocks nothing. Refused, nothing committed or pushed (a refused push, the remote of `custom/` not reachable): show the reason it prints; `/archive` again once it is settled. An `attention:` line of the checkout: show it.
 5. Never list or read `custom/archive/` here: what was archived is seen with `/new-request --status --archive <days>`, when the person asks.
 
@@ -29,4 +29,4 @@ Reply in the person's language (the Claude Code setting `language`, else the lan
 
 The flow probe, at the end of each operation below:
 
-- `archive <kind>:<name>`, one `--op` per item it archived: `--root custom --ref developer` (the move is on `developer` of `custom/`'s remote, and the checkout may not have followed), the sha of the archive commit (its `committed in custom/:` line).
+- `archive <kind>:<name>`, one `--op` per item it archived: `--root custom --ref developer` (the move is on `developer` of `custom/`'s remote, and the checkout may not have followed), the sha of the archive commit (its `chore(archive): ...: <sha> pushed` line).
