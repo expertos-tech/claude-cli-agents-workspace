@@ -587,8 +587,8 @@
     {
       "kind": "request",
       "name": "aiwp-cmds-unified",
-      "path": "maintainers/requests/doing/aiwp-cmds-unified.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/aiwp-cmds-unified.md",
+      "status": "dev",
       "summary": "one aiwp-cmds.sh built on the standalone scripts in components/scripts, with a profile for the product and one for the maintenance, proven by parity with the commands of today, changing nothing of either side",
       "keywords": [
         "aiwp-cmds",
@@ -602,7 +602,7 @@
         "no copy"
       ],
       "created": "2026-12-14",
-      "since": "2026-12-14",
+      "since": "2026-12-28",
       "history": [
         {
           "at": "2026-12-14T05:13:56Z",
@@ -736,6 +736,12 @@
           "from": "doing",
           "to": "done",
           "step": "step8"
+        },
+        {
+          "at": "2026-12-28T13:30:28Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "tools",
@@ -748,6 +754,12 @@
         "bugfix-flow"
       ],
       "plan": "scripts-given-repo-and-path-legacy",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "bc8c72a6d3c3e01ce82d224273836d1e3471f467"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
