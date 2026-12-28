@@ -10,8 +10,8 @@ import sys
 
 import helpers
 from helpers import git
-from test_entry import EntryCase, StepsTest, stays_line
-from test_entry_safe import OwnCase
+from entry_support import EntryCase, OwnCase, stays_line
+from test_entry_steps import StepsTest
 
 # An index program over the tests' own (helpers.INDEX_PY) that stands for the caller's, whose eligible and start (move
 # <name> doing) read the in-progress view: a request the index at the tip of a work branch of origin holds in doing is
