@@ -196,6 +196,13 @@ class MandatoryTests(Base):
         for name in manifest['agents']:
             self.assertTrue((PRODUCT / 'rules' / 'agents' / f'{name}.md').is_file(), name)
         for name in manifest['scripts'] + [f for f in manifest['files'] if f != 'AGENTS.md']:
+            if name.startswith('components/'):
+                # A folder of the components: scripts/components/<name> installed, components/scripts/<name> in the
+                # repository.
+                part = name[len('components/') :]
+                places = (SCRIPTS / 'components' / part, PRODUCT.parent / 'components' / 'scripts' / part)
+                self.assertTrue(any(place.is_dir() for place in places), name)
+                continue
             self.assertTrue((SCRIPTS / name).is_file(), name)
         self.assertTrue((PRODUCT / 'AGENTS.md').is_file())
         settings = (PRODUCT / 'rules' / 'agents' / 'settings.json').read_text()

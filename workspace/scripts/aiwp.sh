@@ -15,6 +15,12 @@ set -euo pipefail
 #    logs/prompts/), the generated .claude/ and the state of the hooks. They belong to the person: a file the
 #    repository tracks under one of them (projects/README.md) is never installed, so no aiwp command ever writes there.
 AIWP_WRITABLE_ROOT="custom projects tmp .work logs .claude .history"
+# The inclusion list of the core, the only place it is defined: what of the repository an installed workspace receives,
+# as <source prefix>=<destination>, the destination relative to the workspace root (. is the root). Nothing else of
+# the repository reaches a workspace. The tree of a release (py tree) reads each source prefix at its commit: a prefix
+# an older release does not have gives nothing, so a rollback to a release before it removes what it gave. Every path
+# it gives is core: read-only (555/444) and recorded in the manifest; scripts/components/ is no writable folder.
+AIWP_INCLUDED="workspace/=. components/scripts/=scripts/components"
 # 2. Outputs of the tools, created only when the tool's folder exists in the core version installed:
 #    .data            Grafana data of observability; the console binaries built by make (.data/bin)
 #    web/node_modules the front-end dependencies (npm ci)
@@ -83,7 +89,8 @@ what update and the migrations compare: an installation from developer updates a
                 never stops the opening, and prints nothing when no Docker engine answers.
   new <folder>  Create a workspace in a missing or empty folder (one with content: a highlighted message naming the
                 folder, what is in it and what to do; exit 1, nothing created) and add it to the registry:
-                copy the tracked files of workspace/ at the checked-out release (nothing else of the repository, and nothing under the
+                copy the tracked files of workspace/ at the checked-out release, and those of components/scripts/ into
+                scripts/components/ (nothing else of the repository, and nothing under the
                 writable folders custom/, projects/, tmp/, .work/, logs/, .claude/, .history/), write .aiwp/manifest.json,
                 create the writable folders, make the core read-only, set up custom/ and run
                 scripts/setup-claude.sh.
@@ -121,7 +128,9 @@ what update and the migrations compare: an installation from developer updates a
                 rename and unchanged files are not touched; its lines (up to date: X, update: X -> Y, updated:) name
                 the exact versions. A workspace whose files are already those of the data folder's commit stays as
                 it is, its manifest brought to that commit. A summary table ends the run. Before it swaps a
-                workspace where claude is running, it names the process and asks.
+                workspace where claude is running, it names the process and asks. A workspace where a direct
+                promotion of custom/ by the old command stopped halfway is not updated, named: finish it first with
+                the release installed (/promote main custom; scripts/aiwp-legacy.py pending-direct).
                 A workspace that comes from a core with no rules/assisted.md (before /pilot assisted) and has
                 history (a prompt log record in logs/prompts/, or anything in projects/ but README.md) gets the
                 default pilot mode auto in .claude/pilot-mode, when that file does not exist yet; a new workspace
@@ -335,7 +344,7 @@ semver_max() {
 # Subcommands: tree, manifest-read, manifest-write, exact-version, verify, ls-remote, changelog, reg-list, reg-set,
 # reg-del, reg-has for the registry of workspaces, and settings-language (see each function below).
 py() {
-  AIWP_USER_FOLDERS="$AIWP_WRITABLE_ROOT" python3 -I - "$@" <<'PY'
+  AIWP_USER_FOLDERS="$AIWP_WRITABLE_ROOT" AIWP_INCLUDED="$AIWP_INCLUDED" python3 -I - "$@" <<'PY'
 """Helper of aiwp.sh; each subcommand prints tab-separated lines for bash."""
 
 import hashlib
@@ -357,30 +366,60 @@ def fail(message):
     sys.exit(1)
 
 
-def tree(data, commit, dest=None, wanted_file=None):
-    """Prints mode, sha256 and path of every file under workspace/ at the commit; extracts the wanted ones to dest."""
+def included():
+    """Returns the inclusion list of aiwp.sh (AIWP_INCLUDED) as (source prefix, destination prefix) pairs: the source
+    a folder of the repository ending in /, the destination '' for the workspace root, else a folder ending in /."""
+    pairs = []
+    for item in os.environ.get('AIWP_INCLUDED', '').split():
+        source, sep, dest = item.partition('=')
+        dest = dest.strip('/')
+        if not sep or not source.endswith('/') or source.startswith('/') or '..' in source.split('/'):
+            fail(f'bad entry in the inclusion list (AIWP_INCLUDED): {item}')
+        if dest.startswith('..') or '/..' in dest:
+            fail(f'bad entry in the inclusion list (AIWP_INCLUDED): {item}')
+        pairs.append((source, '' if dest in ('', '.') else f'{dest}/'))
+    if not pairs:
+        fail('the inclusion list (AIWP_INCLUDED) is empty')
+    return pairs
+
+
+def listed(data, commit, source):
+    """Returns the ls-tree records (meta, path) of every entry under the source prefix at the commit; a prefix the
+    commit does not have gives none (an older release)."""
     listing = subprocess.run(
-        ['git', '-C', data, 'ls-tree', '-r', '-z', '--full-tree', commit, '--', 'workspace/'],
+        ['git', '-C', data, 'ls-tree', '-r', '-z', '--full-tree', commit, '--', source],
         capture_output=True,
         check=False,
     )
     if listing.returncode:
-        fail(f'cannot list workspace/ at {commit}: {listing.stderr.decode(errors="replace").strip()}')
+        fail(f'cannot list {source} at {commit}: {listing.stderr.decode(errors="replace").strip()}')
+    return [record.split(b'\t', 1) for record in listing.stdout.split(b'\0') if record]
+
+
+def tree(data, commit, dest=None, wanted_file=None):
+    """Prints mode, sha256 and path of every file of the inclusion list at the commit, each path rewritten to its
+    destination in the workspace; extracts the wanted ones (destination paths) to dest."""
     entries = []
-    for record in listing.stdout.split(b'\0'):
-        if not record:
-            continue
-        meta, raw = record.split(b'\t', 1)
-        mode, kind, obj = meta.split()
-        path = raw.decode('utf-8')
-        rel = path[len('workspace/') :]
-        if kind != b'blob' or mode not in (b'100644', b'100755'):
-            fail(f'unsupported entry in the core (a link or a submodule): {path}')
-        if any(ch in rel for ch in '\t\n\r') or rel.split('/')[0] == '.aiwp':
-            fail(f'unsupported path in the core: {path!r}')
-        if rel.split('/')[0] in USER_FOLDERS:
-            continue
-        entries.append((rel, obj.decode(), '555' if mode == b'100755' else '444'))
+    seen = set()
+    for source, target_prefix in included():
+        for meta, raw in listed(data, commit, source):
+            mode, kind, obj = meta.split()
+            path = raw.decode('utf-8')
+            rel = target_prefix + path[len(source) :]
+            if kind != b'blob' or mode not in (b'100644', b'100755'):
+                fail(f'unsupported entry in the core (a link or a submodule): {path}')
+            if any(ch in rel for ch in '\t\n\r') or rel.split('/')[0] == '.aiwp':
+                fail(f'unsupported path in the core: {path!r}')
+            if rel.split('/')[0] in USER_FOLDERS:
+                continue
+            if rel in seen:
+                fail(f'two entries of the inclusion list give the same path in the core: {rel}')
+            seen.add(rel)
+            entries.append((rel, obj.decode(), '555' if mode == b'100755' else '444'))
+    folders = {'/'.join(rel.split('/')[:i]) for rel in seen for i in range(1, rel.count('/') + 1)}
+    clash = sorted(folders & seen)
+    if clash:
+        fail(f'a path of the core is both a file and a folder: {clash[0]}')
     wanted = None
     if wanted_file:
         with open(wanted_file, encoding='utf-8') as handle:
@@ -1613,7 +1652,6 @@ It is a git repository of its own. Put here:
   reaches the next sessions as `custom-<name>` in `.claude/`.
 - `rules-config.json`: the core rules, skills and agents this workspace turns off, and the core rules it replaces
   with its own (`/rules`).
-- `core-terms.txt`: terms that must never reach a public repository (company and customer names).
 - `projects.md`: the list of your projects.
 - `pocs/` and `tools/`: your POCs and your own tools, one git repository per type with one folder per item
   (`pocs/<name>/`), which this repository ignores (a line `/pocs/` or `/tools/` in `.gitignore`). The first item
@@ -1631,11 +1669,6 @@ It is a git repository of its own. Put here:
 - `env/<tool>.env`: the filled `.env` files of the tools. Git ignores `env/`: they are never committed.
 - `.gitattributes`: the `index.json` of `requests/`, `plans/` and `archive/` merge by the merge driver of the index
   (`python3 -I -B scripts/index.py --help`), never as plain text.
-EOF
-  cat >"$dir/core-terms.txt" <<'EOF'
-# Terms that must never reach a public repository: one extended regular expression per line, matched in any case.
-# Blank lines and lines starting with # are ignored. Example (remove the leading # to use it):
-# acme-corp
 EOF
   cat >"$dir/.gitignore" <<EOF
 # Filled .env files: never committed.
@@ -2229,6 +2262,21 @@ cmd_update() {
   cmd_sync "${flags[@]+"${flags[@]}"}" -- "${paths[@]+"${paths[@]}"}"
 }
 
+# Before the swap of workspace $WS: an old direct promotion of custom/ stopped halfway (scripts/aiwp-legacy.py
+# pending-direct) refuses the update, named, with a fail line in the results file $1, and nothing changes; the
+# unified command of the release installed next cannot resume it. The check is the release being installed's (the
+# data folder, where this aiwp.sh runs): the core installed before it has no such program. A release with none skips
+# it.
+refuse_half_done_direct() {
+  local legacy="$DATA/workspace/scripts/aiwp-legacy.py" why
+  [ -f "$legacy" ] || return 0
+  why="$(python3 -I -B "$legacy" pending-direct --root "$WS" 2>&1)" && return 0
+  printf '%s\n' "$why"
+  echo "not updated: $WS"
+  printf '%s\tfail\tskipped: an old direct promotion of custom/ is half done (finish it with the release installed: /promote main custom)\n' "$WS" >>"$1"
+  exit 0
+}
+
 # The body of sync_one, run in its own subshell: workspace $1, batch $2, force $3, results file $4.
 sync_in_subshell() {
   local answer pids results="$4"
@@ -2260,6 +2308,7 @@ sync_in_subshell() {
     esac
   fi
   recover_if_needed
+  refuse_half_done_direct "$results"
   sync_core "$(dgit rev-parse HEAD)"
   clear_python_cache
   move_work_folder

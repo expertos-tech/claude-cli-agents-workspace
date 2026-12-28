@@ -1,10 +1,14 @@
 {
-  "about": "The mandatory core: what the workspace needs to work and stay safe. custom/rules-config.json can neither turn these off nor replace them (scripts/rules-config.py keeps them and warns). The hooks, the deny rules and the scripts are not configurable at all; they are listed so the whole mandatory core reads in one place.",
+  "about": "The mandatory core: what the workspace needs to work and stay safe. custom/rules-config.json can neither turn these off nor replace them (scripts/rules-config.py keeps them and warns). The hooks, the deny rules and the scripts are not configurable at all; they are listed so the whole mandatory core reads in one place. A scripts entry components/<name> is a folder of the components an installation receives in scripts/components/ (components/scripts/<name> of the repository), the ones the product's command calls.",
   "files": ["AGENTS.md"],
   "rules": ["rules.md", "git.md", "security.md"],
   "skills": ["merge", "commit", "request", "promote", "bugfix"],
   "agents": ["reviewer", "verifier"],
   "hooks": ["guard-bash", "guard-write", "guard-subagent-model", "Stop", "session-title", "prompt-log"],
   "permissions": ["deny"],
-  "scripts": ["aiwp-cmds.sh", "aiwp-gate.sh", "aiwp-flow.sh", "git-flow.json", "git-flow.py", "facade/git", "setup-claude.sh"]
+  "scripts": [
+    "aiwp-cmds.sh", "aiwp-profile.py", "aiwp-legacy.py", "aiwp-gate.sh", "aiwp-flow.sh", "git-flow.json", "git-flow.py",
+    "facade/git", "setup-claude.sh", "components/aiwp-cmds", "components/workbranch", "components/session-env",
+    "components/shell-line", "components/flow", "components/publication"
+  ]
 }
