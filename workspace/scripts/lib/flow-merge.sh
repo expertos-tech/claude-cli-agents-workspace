@@ -4,12 +4,28 @@
 # merge lock (the branch brings only its own commits, nothing of another permanent branch), the move of the
 # destination by a fast-forward, and the deletion of the merged work branch. Sourced by scripts/aiwp-gate.sh (the two
 # phases of the gate) and by the flow scripts that merge. <src> is a source repo (projects/<repo>, a physical path);
-# $root, the workspace root, is the caller's. A function that refuses prints "error: <why>" on stderr and returns 1,
-# with nothing changed.
+# $root, the workspace root, is the caller's, and so is the folder of the flow's programs (flow_scripts_dir), never
+# inferred from where this file is. A function that refuses prints "error: <why>" on stderr and returns 1, with nothing
+# changed.
+
+# Prints the folder of the flow's programs (git-flow.py, git-flow.json), given by the caller: FLOW_SCRIPTS when it sets
+# one (a caller whose root keeps them elsewhere), else <root>/scripts of its root; with neither, refuses and exits 2.
+flow_scripts_dir() {
+  if [ -n "${FLOW_SCRIPTS:-}" ]; then
+    printf '%s\n' "$FLOW_SCRIPTS"
+  elif [ -n "${root:-}" ]; then
+    printf '%s\n' "$root/scripts"
+  else
+    echo "error: the flow's libraries need the caller's root (or FLOW_SCRIPTS, the folder of git-flow.py)" >&2
+    exit 2
+  fi
+}
 
 # Runs scripts/git-flow.py, the one source of the flow's decisions.
 flow_cli() {
-  python3 -I "$(dirname "${BASH_SOURCE[0]}")/../git-flow.py" "$@"
+  local dir
+  dir="$(flow_scripts_dir)" || exit 2
+  python3 -I "$dir/git-flow.py" "$@"
 }
 
 # Prints why on stderr, as the scripts' errors read; the caller returns 1.
@@ -28,7 +44,7 @@ flow_shown() {
 }
 
 # Prints the destination of a clone's branch, the one its type gives (git-flow.py base; before the adoption, main of a
-# repo with no developer), and refuses unless it is the base the clone recorded (aiwp.base): a clone opened by an older
+# repo with no developer), and refuses unless it is the base the clone recorded (its record's): a clone opened by an older
 # flow (a fix/ branch of a hotfix, based on main) gets the way out. <kind>: the kind of the source repo (git-flow.py
 # kind; default project), whose branch types are the only ones it takes.
 flow_destination() {
