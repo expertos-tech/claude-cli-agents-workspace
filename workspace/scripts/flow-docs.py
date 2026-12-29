@@ -2,8 +2,8 @@
 promotes (a Markdown file added, changed or renamed between two commits of a repository) is in its place, no
 reference from it, or to it from another Markdown file, is broken, and it follows its standard. Read only: git reads
 the two commits, never the checkout; the standard itself (markdownlint, with the repository's own config when it has
-one) is scripts/validate.sh --only markdown on the files list prints, run by the caller
-(scripts/lib/flow-production.sh), which gives its output to standard; what the document says against the other
+one) is scripts/validate.sh --only markdown on the files list prints, run by the caller (the unified command's
+aiwp-documents.sh, from the profile), which gives its output to standard; what the document says against the other
 documents is the final review's question (rules/review.md).
 
 A finding blocks only when the range introduced it: in a document it adds or renames in (every line is the range's),

@@ -6,9 +6,8 @@
 # is merged; the same command again reads its state from the remote and, once merged, tags the destination on the
 # tree the checks judged (a merge commit, a fast-forward or a squash of that tree) and deletes the branch of the pull
 # request, its sha recorded in the log first (BR-26). Sourced by scripts/aiwp-gate.sh (the way down of a production fix
-# into qa), the maintenance (tests/lib/flow.sh) and the older scripts/aiwp-flow.sh, kept and no longer run, after
-# scripts/lib/flow-lock.sh (flow_log, flow_logged: FLOW_LOG open). <src> is the repository that pushes, with an origin
-# remote. A function that fails prints why on stderr.
+# into qa), after scripts/lib/flow-lock.sh (flow_log, flow_logged: FLOW_LOG open). <src> is the repository that
+# pushes, with an origin remote. A function that fails prints why on stderr.
 
 # flow_pr_branch <promote-main|bugfix-qa|bugfix-main> <tag or step>
 # Prints the branch of a pull request: <kind>/<name>, a / of the name written -.

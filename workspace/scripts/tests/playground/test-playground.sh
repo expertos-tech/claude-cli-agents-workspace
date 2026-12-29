@@ -5,7 +5,8 @@
 # AIWP_PLAYGROUND_FINGERPRINTS; with no gpg on this machine, a stand-in), docker compose config a fake docker
 # (AIWP_PLAYGROUND_DOCKER), and the docker of PATH
 # a stub that answers nothing, so close and the gate's _destroy-copies never reach the real Docker. Nothing is
-# downloaded; the processes started are fake servers on 127.0.0.1, stopped by the tests.
+# downloaded; the processes started are fake servers on 127.0.0.1, stopped by the tests. The components of the command
+# are those of AIWP_COMPONENTS, else the repository's components/scripts.
 # Run: bash scripts/tests/playground/test-playground.sh [--only <test_name>]
 # check takes the status of the test right before it on purpose: SC2319 does not apply.
 # shellcheck disable=SC2319
@@ -13,6 +14,9 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(cd "$HERE/../.." && pwd)"
+[ -n "${AIWP_COMPONENTS:-}" ] || AIWP_COMPONENTS="$(cd "$SCRIPTS/../../components/scripts" 2>/dev/null && pwd -P)" || AIWP_COMPONENTS=""
+[ -f "$AIWP_COMPONENTS/aiwp-cmds/aiwp-cmds.sh" ] || { echo "error: no components: set AIWP_COMPONENTS" >&2; exit 2; }
+export AIWP_COMPONENTS
 PY3="$(command -v python3)"
 BASE="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/playground-tests.XXXXXX")" && pwd -P)"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -72,8 +76,9 @@ fixture() {
   R="$BASE/ws.$CURRENT"
   rm -rf "$R"
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/.work/clones/$W"
-  cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/playground.py" "$SCRIPTS/agent-copy.py" "$SCRIPTS/docker-network.py" "$R/scripts/"
-  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/index-driver.sh" "$SCRIPTS/lib/aiwp-entry.sh" \
+  cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-profile.py" "$SCRIPTS/playground.py" "$SCRIPTS/agent-copy.py" \
+    "$SCRIPTS/docker-network.py" "$R/scripts/"
+  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/index-driver.sh" "$SCRIPTS/lib/aiwp-entry.sh" \
     "$R/scripts/lib/"
   local name
   for name in shop site; do
@@ -152,7 +157,7 @@ test_a_copy_runs_without_docker_and_close_destroys_it() {
   rc_is 0
   has "stopped: $W/shop (web, db)"
   has "deleted: .work/playgrounds/$W/shop"
-  has "closed: .work/clones/$W"
+  has "discarded: $W"
   absent "$R/.work/playgrounds/$W"
   nothing_runs_in "$folder"; check "nothing left running" $?
   ! curl -fsS "http://127.0.0.1:$web/" >/dev/null 2>&1; check "the app no longer answers" $?

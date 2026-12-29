@@ -106,7 +106,7 @@ footer --root <root> [--clone <clone>]... [--work <folder>]... [--since <time>] 
         (with the branches of the records in scope), SUBAGENTS and SCRIPTS, a blank line before and after it; a block
         with nothing holds one line, none. Then the totals and a closing rule line. TESTS: one line per test (a run
         with a level), the runs of the same test (the same name) grouped: its name in words (a table of the script:
-        Markdown lint, merge validations, caw-work scenarios...; the unit tests of test_<x>.py "<x> tests"; else the
+        Markdown lint, merge validations, root guard tests...; the unit tests of test_<x>.py "<x> tests"; else the
         file it runs, with no options), the last run's result, the attempts (the runs) and the time (their sum); a
         test still failing first. SUBAGENTS: type, model (its family: opus), effort, task (else the request step),
         the time from the launch to its last end (none: -), the rounds (1, one more for each --round) and the
@@ -220,9 +220,6 @@ TEST_WORDS = (
     ),
     ('check.sh', ('--all',), ('Full run', 'Execução completa', 'Ejecución completa')),
     ('check.sh', (), ('Repository checks', 'Verificações do repositório', 'Verificaciones del repositorio')),
-    ('flow-lab.sh', ('rehearse',), ('Flow rehearsal', 'Ensaio do fluxo', 'Ensayo del flujo')),
-    ('test-caw-work.sh', (), ('caw-work scenarios', 'Cenários do caw-work', 'Escenarios de caw-work')),
-    ('test-aiwp-cmds.sh', (), ('aiwp-cmds scenarios', 'Cenários do aiwp-cmds', 'Escenarios de aiwp-cmds')),
     (
         'test-caw-session-index.sh',
         (),

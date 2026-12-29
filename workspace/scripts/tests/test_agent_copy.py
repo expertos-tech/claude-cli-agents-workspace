@@ -1,8 +1,8 @@
 """Unit tests of scripts/agent-copy.py (the Docker copy of a task), in-process so the coverage gate measures them.
 
 Every command the module runs goes through subprocess.run, replaced here by FakeDocker: no real Docker is reached.
-The projects are fictitious (acme, billing-api); tests/aiwp-cmds/test-aiwp-cmds.sh covers the same behavior through
-aiwp-cmds.sh, with one real copy when Docker is on the machine.
+The projects are fictitious (acme, billing-api); aiwp-cmds.sh reaches this module through the unified command
+(components/scripts/aiwp-cmds/), whose own tests cover that path.
 """
 
 import contextlib

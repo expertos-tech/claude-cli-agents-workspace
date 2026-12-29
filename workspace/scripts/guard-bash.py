@@ -850,8 +850,8 @@ GATE_HINT = (
 TARGET_SUBS = {'push', 'fetch', 'pull', 'clone', 'init', 'remote', 'worktree', 'submodule', 'config', 'bundle'}
 TF_CHANGES = {'apply', 'destroy', 'import', 'taint', 'untaint', 'force-unlock', 'refresh', 'test'}
 TF_STATE_CHANGES = {'rm', 'mv', 'push', 'replace-provider'}
-# The workspace scripts whose subcommands ask or warn (aiwp_verdict); aiwp-flow.sh, replaced by the unified command,
-# stays a name they know.
+# The workspace scripts whose subcommands ask or warn (aiwp_verdict); aiwp-flow.sh stays a name they know: a copy left
+# in an older installation is still asked.
 AIWP_SCRIPTS = ('aiwp-cmds.sh', 'aiwp-gate.sh', 'aiwp-flow.sh')
 # The global options of the unified command scripts/aiwp-cmds.sh runs, before its subcommand: whether each takes a
 # value. --profile never comes from the product's caller (its profile is fixed; the command refuses it).

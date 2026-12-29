@@ -1103,7 +1103,7 @@ class FlowOwnedTests(unittest.TestCase):
 
 class CommandOwnedTests(unittest.TestCase):
     """aiwp-cmds-switch BR-1 (D-12): the command scripts/aiwp-cmds.sh, a thin entry running the unified command of
-    scripts/components/, gets the place of aiwp-flow.sh in the facade, told by the process tree, never wider."""
+    scripts/components/, is the command the facade trusts, told by the process tree, never wider."""
 
     def setUp(self):
         """A workspace with the core command, its components, a copy of the command and components elsewhere, and a

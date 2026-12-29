@@ -1,5 +1,5 @@
 """Tests of scripts/aiwp-legacy.py, in-process, on a throwaway workspace: the old command's TSV logs and adoption
-record written as scripts/lib/flow-adopt.sh and scripts/lib/flow-direct.sh write them, and the components of this
+record written as the old command's adoption and direct promotion wrote them, and the components of this
 repository (components/scripts, the folder an installation holds in scripts/components/), never copied. The names are
 invented (billing-api).
 """
@@ -72,7 +72,7 @@ class Migrate(Base):
     """migrate: the way down an old adoption left pending, recorded in the components' form."""
 
     def old_adoption(self, repo='billing-api', work=WORK, target='qa', lines=None):
-        """The old command's record and log of an adoption's way down (scripts/lib/flow-adopt.sh adopt_record_down)."""
+        """The old command's record and log of an adoption's way down, as its adopt_record_down wrote them."""
         os.makedirs(os.path.join(self.ws, 'projects', repo), exist_ok=True)
         self.write(f'.work/merges/.fixes/{work}', f'projects/{repo}\tfix-{target}/adoption\t{target}\n')
         body = lines or [f'2026-11-02T10:00:00Z\tpublished\tdone\ttag=- sha={SHA} destination={target}']

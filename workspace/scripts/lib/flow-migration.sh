@@ -7,8 +7,7 @@
 # the writer, the repository, the migration folder (relative to it), the work, the workspace root; nothing is read
 # from where this file lives. Sourced by the unified command's aiwp-migration.sh (scripts/components/aiwp-cmds/, through
 # the product's profile: the open of a fix-qa/ or fix-main/ branch, bugfix migration and the writes of the flow, each
-# pushed with custom/), scripts/aiwp-gate.sh (the merge of a way-down step) and the older scripts/lib/flow-bugfix.sh,
-# kept and no longer run.
+# pushed with custom/) and scripts/aiwp-gate.sh (the merge of a way-down step).
 #
 # Globals the caller may set: MIGRATION_TRAILER, a last paragraph of the commit message (empty: none); MIGRATION_SCAN,
 # an array, a command run before the commit with the paths (relative to the repository) as its arguments: 0 commits,
@@ -301,8 +300,8 @@ migration_create() {
 }
 
 # migration_bugfix <root> <work> <command> [args]
-# bash scripts/aiwp-cmds.sh bugfix migration (the unified command's aiwp-migration.sh; the older scripts/lib/flow-bugfix.sh
-# too): the writer's command on custom/migration/ of
+# bash scripts/aiwp-cmds.sh bugfix migration (the unified command's aiwp-migration.sh): the writer's command on
+# custom/migration/ of
 # the workspace <root>, each write committed alone in custom/ (migration_write). The fix clones of the work give the
 # writer each repository's clone (--clone <key>=<clone>); for suggest and record the lower branch is fetched into each
 # clone first (refs/remotes/origin/<lower>). The text the session wrote (record, outcome: the guide, the summary, the
@@ -358,8 +357,7 @@ migration_bugfix() {
 }
 
 # ----- The records in the flow: the publication, the way down, the gate's merge of a step, the closing check -----
-# Sourced by the unified command's aiwp-migration.sh, scripts/aiwp-gate.sh and the older scripts/lib/flow-bugfix.sh
-# (fix_migration_lib), each with the workspace root;
+# Sourced by the unified command's aiwp-migration.sh and scripts/aiwp-gate.sh, each with the workspace root;
 # the migration folder is custom/migration/ of that root (MIGRATION_REPO, MIGRATION_DIR, above, for another place). A facilitator, never a block: nothing below fails, stops or
 # changes the caller's exit; what goes wrong is an "attention: migration: ..." line, and the flow goes on by the code.
 # Set by migration_read: MIGRATION_RECORD (none: no record of the work; failed: it could not be read, said; else the
