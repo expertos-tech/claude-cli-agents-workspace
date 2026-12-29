@@ -420,3 +420,42 @@ work, in the step that touches it.
   pushed by the new hooks with the secret scan in Docker, status, run, a fetch refused, close; lint of every changed
   file.
 - Next step must know: none; this is the last step.
+
+## Stopped — step5 — 2026-12-29
+
+- Built: the code the switch replaced is out. The product: `scripts/aiwp-flow.sh`, `lib/flow-bugfix.sh`,
+  `lib/flow-down.sh`, `lib/flow-adopt.sh`, `lib/flow-direct.sh`, `lib/flow-cycle.sh`, `lib/flow-production.sh`,
+  `lib/flow-hooks.sh`, the old suite `tests/aiwp-cmds/test-aiwp-cmds.sh` and `index_merge_resolve` of
+  `lib/index-driver.sh` (`manifest.json`, `check-workspace.sh`, the fixtures, `run-record.py` and the texts follow);
+  `guard-bash.py` keeps `aiwp-flow.sh` among the scripts it asks on (a copy in an older installation). The maintenance:
+  `tests/caw-work-legacy.sh`, `tests/lib/flow.sh`, `tests/test-caw-work.sh`, `tests/test-caw-work-runner.sh` and the
+  rehearsal of `tests/flow-lab.sh` (open, mark, back, status, flow, order, close stay); `tests/check.sh --all` calls
+  `tests/test-caw-entry.sh`; `tests/proofs.json`, the reference request of the proof lab, the rules and the agents
+  say what holds. The parity of the unified command (49 files, `owner.py` among them), after its last use recorded a
+  pass of every scenario (192 maintenance, 69 product, runner rounds 13 to 15). The git-flow suite keeps its head and
+  the groups merge, content, guard and custom on today's command; the groups whose subject was the old command are out.
+  The clone's pre-push refuses, in a session, a record moved off a work branch (the adapted guard test found the gap).
+- Commits (branch `refactor/aiwp-cmds-switch`): `615551f2`, `6f01ab97`, `57b64a46`, `f404acf0`, `c2634333`,
+  `007fb11f`.
+- Decisions: the plan of the step (`tmp/step5-plan.md`, git-ignored, D1 to D13); Q1 decided as recommended (the
+  git-flow groups that test live scripts adapted, not deleted); the owner's order of 2026-12-29 ("what is old we
+  delete").
+- Pending for the owner, at the final merge: the parity lab (`tmp/parity-lab`, git-ignored) and the runner's parity
+  modes are dead and can be removed; the tests of the live suites not run since step3 stay unknown (BR-15 ran only
+  what changed), among them `test-custom-repos.sh test_type_stop_reads_the_record`, whose fixture copies
+  `aiwp-cmds.sh` without `lib/aiwp-entry.sh`.
+- Warnings: none.
+- Review: qa (claude-opus-5-5, high) and reviewer (claude-opus-5-5, medium) on `54bbd031..c2634333`: one BLOCKER
+  from both (the git-flow group custom.sh and two tests of `test-custom-repos.sh` deleted with their subject, the gate
+  of `aiwp-gate.sh` on the repositories of POCs and tools, still live), fixed in `007fb11f`; the return review (reviewer, claude-opus-5-5, medium) on `007fb11f`: APPROVED.
+- Tests: each by name, recorded (BR-15): lint of every changed file; `test_run_record.py -k
+  test_words_durations_and_languages`; `test_command_profiles` `test_the_clock_of_the_dates`; `tests/test-proofs.py`
+  (Accepts, Commands, Match, Check, RealMap); `tests/test-check.sh --only test_full_run_calls_the_suites`;
+  `test-check-workspace.sh` (`test_AC24_the_suite_list_matches_the_plan`, `test_gate_runs_only_the_suite_of_what_changed`);
+  one test each of `test-aiwp-project-state.sh`, `test-custom-repos.sh`, `test-playground.sh`,
+  `test-workspace-import.sh`, `test-index.sh`, `test-aiwp-gate.sh`; the flow lab open, status, close; in the owner's
+  runner: the 28 kept git-flow tests (round 16), `HooksTest` with the stand-ins and the real components and the guard
+  test after the fix (round 17), the five restored tests (round 18); the AC-5 search.
+- Next step must know: the runner (`.work/clones/<work>/runner.sh`) takes `ws:<folder>/test-<name>.sh:<test>[,...]`
+  for a suite of `workspace/scripts/tests/`; the maintenance's `tests/caw-work.sh` is the thin entry over
+  `workspace/scripts/lib/aiwp-entry.sh`; `tests/flow-lab.sh` has no rehearsal.
