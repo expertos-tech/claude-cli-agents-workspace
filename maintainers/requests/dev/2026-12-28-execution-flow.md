@@ -66,3 +66,38 @@ first two change nothing, and were put there on purpose; those of the third are 
 **Wired into the product (2026-12-29), with the switch of `developer` already in the branch:** `workspace/scripts/flow.sh`, the hooks, the permissions and the three short skills; the long text of each is `procedure.md`, beside it, which the maintenance follows until it has a side file.
 
 **Proven with every hook of the product on, in a throwaway workspace set up by the product itself:** a real session ran a request of the index from `/request` to the end of `/merge` in 8 minutes, with no call of the flow released. What it showed was corrected: a repository named with the folder of the projects in front, a test tried by hand, a review that read the change with `git`. A second one, from a typed text to the end of `/merge`, in 6 minutes, showed one more: a blocker of the agent that reads the tests went to the reviewer as evidence and was approved over. That reading is now a step of its own, which a blocker cannot leave but by a correction or the person.
+
+## Execution — 2026-12-29
+
+- **Built:** the component `components/scripts/execution-flow/`: the state machine of a flow with a token per step, the
+  flows of `/request`, `/merge` and `/new-request` as JSON, the facade that runs only what a step authorizes, the list
+  of tests of a change and its proof (lint, build, tests, never again what passed on the same content), the mutation at
+  the merge, the release by the person in a terminal, the hooks, the closing board with a summary and the next request
+  of the same group, the check of a new request against the rules; its tests, its simulation of a real session and its
+  guide (`components/scripts/docs/guide/execution-flow.md`).
+- **Wired into the product:** `workspace/scripts/flow.sh`, the hooks and permissions of `rules/agents/settings.json`
+  and `setup-claude.sh`, the manifest, the three short skills with their `procedure.md`, and the rules that named the
+  old order (AGENTS.md, git, review, models, index, request-writing, operation-end, quality of the qa); the
+  maintenance's layers `/caw-request`, `/caw-merge`, `/caw-new-request` and `/caw-promote` point at the procedures.
+- **Commits:** the branch `feat/execution-flow`, from `chore(requests): add 2026-12-28-execution-flow` to
+  `docs(changelog): unreleased entries`, with the merges of `refactor/aiwp-cmds-switch` and `developer` (each with no
+  conflict left).
+- **Decisions while running:** every decision above, taken with the owner in the conversation; the reading of the
+  tests by the qa became a step of its own of `/merge` after a real session approved over its blocker; a review reads
+  the change only by the command of its step; `flow.sh` by its whole path is refused with the short form.
+- **Criteria:** each part validated with the owner in the conversation, proven; each script proven by agents with no
+  context in a simulated real scenario: proven by the real sessions above (three in a throwaway workspace with every
+  hook of the product, two on copies of a real workspace). Not proven: a request of several steps in the flow, a
+  barred test run by the person, the refusal of a sleep in a real session, `/new-request` with every hook on, the
+  blocker of the qa stopped in a real session (proven by its unit test only).
+- **Tests of the merge** (`execute-before-commit.sh` with the base `origin/developer`), recorded at level 3: the
+  component's `test_machine`, `test_release` and `test_workspace` passed; `test_flow_command.py` 4 passed; the five
+  tests of `test-setup-claude.sh` that read the allow rules passed; `test_settings_static` of `test-guard-bash.sh`
+  passed (6 checks); `test-caw-layers.sh` 44 passed. `test_tests` of the component passed (36) but not recorded: inside
+  the workspace the git facade refuses the commit its test repository makes on `developer`, so it ran in a folder
+  outside it.
+- **Validations:** `bash scripts/check.sh --validations --base origin/developer --i18n-pending` passed on `821505a1`;
+  phase 1 of this merge runs on the commit after this block.
+- **Warnings:** none in the stages.
+- **Left:** the maintenance's own side file of the flows; the other skills (`/promote`, `/bugfix`); the groups of
+  projects of each workspace; scaffolds; mutation for more languages; the points not proven above.

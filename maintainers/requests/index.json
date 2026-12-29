@@ -484,8 +484,8 @@
     {
       "kind": "request",
       "name": "2026-12-28-execution-flow",
-      "path": "maintainers/requests/doing/2026-12-28-execution-flow.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/2026-12-28-execution-flow.md",
+      "status": "dev",
       "summary": "a Python program in components/scripts that keeps each request's flow state and says the next step, never runs again a test that passed on unchanged content, and checks a request against the workspace's rules before it is saved",
       "keywords": [
         "execution-flow",
@@ -500,7 +500,7 @@
         "compaction"
       ],
       "created": "2026-12-28",
-      "since": "2026-12-28",
+      "since": "2026-12-29",
       "history": [
         {
           "at": "2026-12-28T19:28:45Z",
@@ -525,6 +525,12 @@
           "event": "steps",
           "from": "step1,step2,step3,step4,step5,step6,step7,step8,step9,step10",
           "to": ""
+        },
+        {
+          "at": "2026-12-29T21:43:38Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "tools",
@@ -533,6 +539,12 @@
       "target": "both",
       "ready": true,
       "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "855ca2aa0e825af891d7c64b7ead520c3dcf16f7"
+        }
+      ],
       "steps": []
     },
     {
