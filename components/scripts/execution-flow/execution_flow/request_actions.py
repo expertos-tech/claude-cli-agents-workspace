@@ -4,7 +4,7 @@
 import os
 import re
 
-from . import contradictions, next_request
+from . import commit_message, contradictions, next_request
 from .commit_message import sample
 from .machine import as_list
 from .side import SideError, git, not_clean, said, slug_of
@@ -367,6 +367,6 @@ def commands(side):
         'write-clone': 'any file of the clones',
         'write-request': 'the file of the request',
         'run-test': f'{side.entry} test {{token}} "<test>"',
-        'commit': f'{side.entry} run {{token}} commit -- git -C <clone> commit {sample(side.config["commit"])}',
+        'commit': commit_message.commands(side.entry, side.config['commit']),
         'commit-request': f'{side.entry} run {{token}} commit-request -- bash -c "{publish}"',
     }

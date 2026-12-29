@@ -95,6 +95,32 @@ class Message(unittest.TestCase):
                 self.assertEqual(len(commit_message.wrong([*git, *bad], rule).splitlines()), how_many)
         self.assertTrue(commit_message.wrong(['bash', '-c', publish.replace('- y', 'y')], rule))
 
+    def test_only_a_commit_runs_as_one(self):
+        """The step of a commit is no way to run anything else."""
+        for line, good in (
+            (['git', '-C', 'x', 'add', 'a b.md'], True),
+            (['git', '-C', 'x', 'commit', '-m', 'fix: no -n here', '--', 'n.md'], True),
+            (['git', 'commit', '--no-edit'], True),
+            (['git', 'commit', '-am', 'x'], True),
+            (['bash', '-c', "git -C custom commit -m 'a (b) $c' -- a.md && git -C custom push"], True),
+            (['bash', '-c', 'git add a; git commit -m "x\ny" && git push'], True),
+            (['rm', '-r', 'x'], False),
+            (['git', '-c', 'core.hooksPath=/x', 'commit'], False),
+            (['git', '-C', 'x', 'commit', '--no-verify', '-m', 'x'], False),
+            (['git', 'commit', '-nm', 'x'], False),
+            (['git', 'push'], False),
+            (['git', 'reset', '--hard'], False),
+            (['bash', '-c', 'git commit -m "x" && rm -r x'], False),
+            (['bash', '-c', 'git commit -m "$(rm x)"'], False),
+            (['bash', '-c', "git commit -m 'x'\nrm x"], False),
+            (['bash', '-c', 'git push --force'], False),
+            (['bash', '-c', 'git -c core.hooksPath=/x push'], False),
+            (['bash', '-c', 'git commit -m x > a.py'], False),
+            (['bash', '-c', ''], False),
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(commit_message.not_a_commit(line) == '', good)
+
 
 class Workspace(unittest.TestCase):
     """A side over an empty folder."""
@@ -230,6 +256,28 @@ class Typed(Workspace):
             with self.subTest(words=words), mock.patch.object(command, 'go') as go:
                 command.start(self.side, words)
                 self.assertEqual(go.call_args.args[-1], text)
+
+
+class Run(Workspace):
+    """What run takes."""
+
+    def test_nothing_but_a_commit(self):
+        """Another action of a step, or another command as a commit, never reaches the facade."""
+        command, commit = program(), ['git', '-C', 'x', 'add', 'a']
+        for action, line, runs in (
+            ('commit', commit, True),
+            ('write-clone', commit, False),
+            ('run-test', ['pytest'], False),
+            ('commit', ['rm', 'x'], False),
+        ):
+            with self.subTest(action=action, line=line), mock.patch.object(command, 'go') as go:
+                if runs:
+                    command.run_script(self.side, ['abc123-0', action, '--', *line])
+                    self.assertEqual(list(go.call_args.args[-4:]), line[-4:])
+                else:
+                    with self.assertRaises(SideError):
+                        command.run_script(self.side, ['abc123-0', action, '--', *line])
+                    go.assert_not_called()
 
 
 class Correction(Workspace):

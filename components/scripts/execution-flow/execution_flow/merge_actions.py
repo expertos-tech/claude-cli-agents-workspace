@@ -7,8 +7,7 @@ import os
 import re
 import sys
 
-from . import next_request
-from .commit_message import sample
+from . import commit_message, next_request
 from .machine import as_list
 from .request_actions import clone_clean, result, runner_valid, save_runner, tests_barred, tests_recorded
 from .side import SideError, git, not_clean, quoted, said, slug_of
@@ -239,5 +238,5 @@ def commands(side):
         'write-clone': 'any file of the clones',
         'write-request': 'the file of the request',
         'run-test': f'{side.entry} test {{token}} "<test>"',
-        'commit': f'{side.entry} run {{token}} commit -- git -C <clone> commit {sample(side.config["commit"])}',
+        'commit': commit_message.commands(side.entry, side.config['commit']),
     }

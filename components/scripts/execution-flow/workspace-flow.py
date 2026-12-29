@@ -9,7 +9,7 @@ Commands of a session:
   done <token> <result> [--set <name>=<value>]...     the next step
   where [<token>]                                     the current step again, after the context was lost
   again <token>                                       once more a step of the program that failed
-  run <token> <action> [--target <t>] -- <command>    a script, when the step authorizes that action
+  run <token> commit|commit-request -- <command>      git add or git commit, when the step authorizes it
   test <token> "<test>" [<argument>]...               a test of the list
   ask <token>|all "<what is wrong>"                   asks the person to release a flow that is wrong
 Command of the hooks: hook prompt|session|stop|write|bash (execution_flow/hooks.py, hooks.json)
@@ -67,10 +67,14 @@ def run_script(side, words):
     """A script behind the facade."""
     cut = words.index('--')
     target = words[words.index('--target') + 1] if '--target' in words[:cut] else ''
-    if words[1].startswith('commit'):
-        why = commit_message.wrong(words[cut + 1 :], side.config['commit'])
-        if why:
-            raise SideError(f'the commit did not run, its message breaks the format of the workspace:\n{why}')
+    if words[1] not in ('commit', 'commit-request'):
+        raise SideError(f'run is only for a commit, not for {words[1]}')
+    why = commit_message.not_a_commit(words[cut + 1 :])
+    if why:
+        raise SideError(f'it did not run: {why}')
+    why = commit_message.wrong(words[cut + 1 :], side.config['commit'])
+    if why:
+        raise SideError(f'the commit did not run, its message breaks the format of the workspace:\n{why}')
     line = ['--data', side.data, '--token', words[0], '--action', words[1], '--target', target]
     go('flow-facade.py', *line, '--', *words[cut + 1 :])
 

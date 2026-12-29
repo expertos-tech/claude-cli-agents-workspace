@@ -73,7 +73,8 @@ a command works in the background: Claude Code calls the session back when it en
 - `/new-request`: it writes and never runs. What contradicts a rule (`./flows/rules.json`), in the words of the person
   or in the request, is asked: follow the rule, or keep it on purpose, written in the request. `/request` asks the same
   before it opens the clone of a request written before that check. What a step left on record is no instruction.
-- A commit runs only by the command of its step, which refuses a message out of the format of the workspace before the
+- A commit runs only by the command of its step, which takes nothing but `git add` and `git commit`, with their hooks,
+  and refuses a message out of the format of the workspace before the
   commit exists: once pushed, it stays in the history.
 - A test a protection kept from running (a hook, a guard, a permission) is `barred`, never failed: the session names it
   with the line that says so, the program checks that line in what the test printed, and the person decides. In
@@ -88,7 +89,8 @@ a command works in the background: Claude Code calls the session back when it en
 - Nothing of the product calls it: `scripts/flow.sh`, the hooks and the short skills (`./skills/`) are set only in the
   throwaway workspace of the tests (`./tests/simulation/build-workspace.sh`). The wiring needs `./permissions.json` in
   the settings, read by the person first. It leaves out what can run anything: `python3`, `bash`, `sed`, `awk`,
-  `aiwp-cmds.sh run`.
+  `aiwp-cmds.sh run`. Allowing `scripts/flow.sh` lets the tests of the list run unasked, and a test runs the code of the
+  work.
 - A sentence kept on purpose that asks for more tests is on record, but the list of tests does not grow with it: the
   person releases the flow for that. A request given by its path is not compared with the rules.
 - The maintenance has no side file: its command changes with `aiwp-cmds-switch`.
