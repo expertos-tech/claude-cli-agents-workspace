@@ -16,7 +16,7 @@ sys.path[:0] = [os.path.join(HERE, '..'), os.path.join(HERE, '..', '..', 'repo-m
 
 import marks  # noqa: E402
 from cases import cases  # noqa: E402
-from execution_flow import selection, test_runners, tests_config, tests_of  # noqa: E402
+from execution_flow import proof, selection, test_runners, tests_config, tests_of  # noqa: E402
 
 PROGRAM = os.path.join(HERE, '..', 'flow-tests.py')
 PROOF = os.path.join(HERE, '..', 'diff-proof.py')
@@ -218,6 +218,12 @@ class List(unittest.TestCase):
         self.assertTrue(os.path.isfile(failed['log']))
         self.price(10)
         self.assertEqual(self.prove('--only', FREIGHT)['already'], 1)
+
+    def test_why_a_test_failed(self):
+        """The lines that say it, else the last ones; a clone with nothing installed is said first."""
+        for lines, why in cases('why_a_test_failed'):
+            with self.subTest(lines=lines):
+                self.assertEqual(proof.why_failed(lines), why)
 
     def test_a_protection_is_no_failure(self):
         """The line of its refusal comes with it."""

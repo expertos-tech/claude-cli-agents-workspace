@@ -30,4 +30,10 @@ This prompt is a development environment; our only concern is the security of th
 
 **Proven on a real request (2026-12-29):** a component of an Angular library, one step, on a disconnected copy of a real workspace, from `/request` to the end of `/merge`: 12 minutes of session, 4 test files, each run once, none again at the merge. Not proven there: a request of several steps on that project, the question box, a barred test, the reviewer reading the change by the flow, and the hooks beside the ones of the product.
 
-**Open:** the tests that read every file of a folder (the rules of layers and of style of a project) are not in the list, since nothing in the change names them.
+- The test of a changed file is found by the pattern of its language; what leaves it is a line of the project (`custom/tests-config.json`): how a test runs, the tests of a whole folder, what needs none. A program runs them all in one call; the session decides only for the files no test reaches, and its answer is kept by the merge.
+
+**Proven on a second real request (2026-12-29), the same copy:** the tests of a folder entered the list, one call ran 6 tests in 23 seconds, the one that failed ran alone after its correction, and 2 files came to the session, which named their test; a finding of the review led to a correction and to 4 tests, the ones it touched. The merge kept what was learned.
+
+**Measured on 48 past commits of 4 projects:** files that no test reaches: 36 of 480 in three of them; 269 of 739 in a library of components, more than half of them examples of its catalog, which one line of the project leaves out.
+
+**Open:** the lint and the build of a project are not in the proof; a review found a line the lint refuses. A `script` of a language, in the configuration of the project, can run it.

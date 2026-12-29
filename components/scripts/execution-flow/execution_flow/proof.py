@@ -34,8 +34,9 @@ def lines_of(path):
 def why_failed(lines):
     """The lines that say why a test failed; the last ones when none of them does."""
     lists = section('tests')
+    hints = [one['say'] for one in lists['hints'] if any(any_of(one['when']).search(line) for line in lines)]
     telling = [line for line in lines if any_of(lists['linesOfFailure']).search(line)]
-    return ' | '.join((telling or lines[-lists['mostLines'] :])[: lists['mostLines']])
+    return ' | '.join([*hints, *(telling or lines[-lists['mostLines'] :])[: lists['mostLines']]])
 
 
 def judge(repo, data, test, done):

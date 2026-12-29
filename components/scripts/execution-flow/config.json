@@ -40,6 +40,12 @@
     "refusals": ["^git: refused: ", "^NOT A VALID FLOW: ", "\\bhook error\\b.*\\b(deny|denied|refused)\\b"],
     "notWrong": ["^json: (\\S*/)?([tj]sconfig[^/]*|\\.vscode/[^/]*|devcontainer)\\.json:", "^markdown link: .*link to missing /"],
     "linesOfFailure": ["(?i:\\b(error|expected|received|actual|assert\\w*)\\b)", "[✖✕×]", "\\w*(Error|Exception)\\b", "^(FAIL|not ok)\\b"],
+    "hints": [
+      {
+        "when": ["could not determine executable to run", "ERR_MODULE_NOT_FOUND", "Cannot find (module|package) '[^./]", "node_modules.*(not found|missing)", "Run a NuGet package restore"],
+        "say": "The dependencies of the project may not be installed in this clone: install them before touching the code"
+      }
+    ],
     "mostLines": 6,
     "mostByUse": 3
   },

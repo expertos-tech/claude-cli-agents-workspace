@@ -225,5 +225,12 @@
     ["src/Code.cs", ["tests/LinkTests.cs"]],
     ["src/Codec.cs", ["tests/OtherTests.cs"]],
     ["api/none.ts", []]
+  ],
+  "why_a_test_failed": [
+    [["ran 3", "expected 0, received 20", "done"], "expected 0, received 20"],
+    [["one", "two"], "one | two"],
+    [["npm error could not determine executable to run"],
+      "The dependencies of the project may not be installed in this clone: install them before touching the code | npm error could not determine executable to run"],
+    [["Error: Cannot find module './price'"], "Error: Cannot find module './price'"]
   ]
 }
