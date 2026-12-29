@@ -81,7 +81,7 @@ guard_fixture() {
     "$SCRIPTS/run-cached.py" "$R/scripts/"
   cp "$SCRIPTS/facade/git" "$R/scripts/facade/git"
   FACADE_PATH="$R/scripts/facade:$PATH"
-  OUT="$(cd "$R" && in_flow bash "$R/scripts/aiwp-cmds.sh" open "$W" billing-api --branch feat/login-null 2>&1)"
+  OUT="$(cd "$R" && in_flow bash "$R/scripts/aiwp-cmds.sh" open feat/login-null billing-api --work "$W" 2>&1)"
   RC=$?
   rc_is 0
 }
@@ -396,8 +396,9 @@ test_guard_session_env_puts_the_facade_first() {
 
 # qa of stage 2b, B-3: a process of the session that drops CLAUDECODE (and the facade from PATH) still comes from the
 # session: the hooks refuse its push of main and of a tag, and the facade, on PATH, refuses its move; B-4: a clone
-# whose aiwp.branch was rewritten to main never pushes main as its own branch. The same commands with no Claude Code
-# above them (a terminal) run (BR-6).
+# whose record (branch.<name>.*) was moved onto main, or onto a name of no work branch, never pushes it as its own
+# branch, and one given on the command line (-c) is not its record. The same commands with no Claude Code above them
+# (a terminal) run (BR-6).
 test_guard_b3_a_session_process_without_its_variable_is_still_one() {
   guard_fixture
   local c before plain
@@ -408,7 +409,7 @@ test_guard_b3_a_session_process_without_its_variable_is_still_one() {
   OUT="$(cd "$c" && below_claude python3 -I -c "$B3_SCRIPT" "$plain" 2>&1)"
   RC=$?
   rc_not
-  has "a clone never pushes to main"
+  has "with the locks only refs/heads/feat/login-null is pushed, never refs/"
   guard_neutral "B-3 hooks"
   eq "B-3: neither main nor a tag moved" "$before" "$(guard_refs "$c" | grep -v v9.9.9)"
   eq "B-3: no tag published" none "$(remote_sha refs/tags/v9.9.9)"
@@ -417,27 +418,32 @@ test_guard_b3_a_session_process_without_its_variable_is_still_one() {
   rc_not
   has "git: refused: git push to refs/heads/qa"
   eq "B-3: the facade kept qa" "$before" "$(guard_refs "$c" | grep -v v9.9.9)"
-  git -C "$c" config aiwp.branch main
+  record_moved "$c" feat/login-null main
   OUT="$(cd "$c" && below_claude "$(command -v git)" push -q origin HEAD:refs/heads/main 2>&1)"
   RC=$?
   rc_not
-  has "a clone never pushes to main"
-  git -C "$c" config aiwp.branch fix-qa/other
+  eq "B-4: a record moved onto main never pushes main" "$(echo "$before" | grep '^refs/heads/main ' | head -n 1)" \
+    "refs/heads/main $(remote_sha refs/heads/main)"
+  record_moved "$c" main fix-qa/other
   OUT="$(cd "$c" && below_claude "$(command -v git)" push -q origin HEAD:refs/heads/fix-qa/other 2>&1)"
   RC=$?
   rc_is 0
-  eq "B-4: aiwp.branch names another work branch, which is pushed" "$(git -C "$c" rev-parse HEAD)" \
+  eq "B-4: the record names another work branch, which is pushed" "$(git -C "$c" rev-parse HEAD)" \
     "$(remote_sha refs/heads/fix-qa/other)"
-  git -C "$c" config aiwp.branch v1.0.0
+  record_moved "$c" fix-qa/other v1.0.0
   OUT="$(cd "$c" && below_claude "$(command -v git)" push -q origin HEAD:refs/heads/v1.0.0 2>&1)"
   RC=$?
   rc_not
-  has "no work branch of the flow"
-  OUT="$(cd "$c" && below_claude "$(command -v git)" -c aiwp.branch=main push -q origin HEAD:refs/heads/main 2>&1)"
+  eq "B-4: no branch of no work type pushed" none "$(remote_sha refs/heads/v1.0.0)"
+  OUT="$(cd "$c" && below_claude "$(command -v git)" -c branch.main.base=developer \
+    push -q origin HEAD:refs/heads/main 2>&1)"
   RC=$?
   rc_not
+  eq "B-4: a base given with -c is no record" "$(echo "$before" | grep '^refs/heads/main ' | head -n 1)" \
+    "refs/heads/main $(remote_sha refs/heads/main)"
+  record_moved "$c" v1.0.0 feat/login-null
+  git -C "$c" branch -q -D main fix-qa/other v1.0.0
   eq "B-4: nothing moved" "$before" "$(guard_refs "$c" | grep -v v9.9.9)"
-  git -C "$c" config aiwp.branch feat/login-null
   git -C "$c" tag -d v9.9.9 >/dev/null
   OUT="$(cd "$c" && detached env -u CLAUDECODE python3 -I -c "$B3_SCRIPT" "$plain" 2>&1)"
   RC=$?
@@ -469,8 +475,11 @@ test_guard_b1_w1_what_no_hook_sees_is_refused() {
   eq "B-1: nothing moved" "$before" "$(guard_refs "$c")"
   guard_hook "/usr/lib/git-core/git-send-pack $REMOTE HEAD:refs/heads/developer" "$c"
   has "run by its own program file"
+  guard_hook "git config branch.feat/login-null.base qa" "$c"
+  has '"permissionDecision": "deny"'
+  has "the record of a clone"
   guard_hook "git config aiwp.branch main" "$c"
-  has "aiwp.* settings of a clone"
+  has "the record of a clone"
   for command in "printf '#!/bin/sh\\nexit 0\\n' > .git/hooks/pre-push" "rm .git/hooks/pre-push" \
     "mv .git/hooks /tmp/x" "echo '[core] hooksPath = /dev/null' >> .git/config"; do
     guard_hook "$command" "$c"
@@ -482,7 +491,7 @@ test_guard_b1_w1_what_no_hook_sees_is_refused() {
   has "inside a .git folder"
   write_hook Edit '{"file_path":"'"$c"'/.git/config","old_string":"[core]","new_string":"[core]\n\thooksPath = /dev/null"}'
   has '"permissionDecision": "deny"'
-  grep -q _prepush "$c/.git/hooks/pre-push"
+  grep -qF "hook pre-push" "$c/.git/hooks/pre-push"
   check "the pre-push hook is the one open wrote" $?
 }
 
@@ -497,12 +506,11 @@ guard_project_refs() {
 # qa of git-flow, the BLOCKER (BR-5): in projects/ a session's git moved main and made a tag through an interpreter, a
 # script file, or a command the flow runs for it, since the facade judged the clones only. Now each is refused and
 # nothing moves; a script that only bears the name of a flow script, or the real one with code put into it by its
-# environment, is not the flow's; the same in a terminal runs (BR-6). The flow's own scripts still move projects/:
-# every group of this suite runs them through the facade (in_flow).
+# environment, is not the flow's; the same in a terminal runs (BR-6). The flow's own scripts still move projects/: the
+# gate of the group "merge" runs through the facade (in_flow); the publications are the unified command's.
 test_guard_projects_moves_only_by_the_flows_scripts() {
   guard_fixture
   merge_tools
-  promote_tools
   local p="$R/projects/billing-api" before move fake
   before="$(guard_project_refs)"
   # The reproduction: an interpreter of the session pushes developer to main.
@@ -526,8 +534,8 @@ sys.exit(subprocess.run(["git", "push", "-q", "origin", "developer:main"]).retur
   has "git: refused: "
   fake="$BASE/fake.$CURRENT/scripts"
   mkdir -p "$fake"
-  cp "$move" "$fake/aiwp-flow.sh"
-  OUT="$(cd "$BASE/fake.$CURRENT" && PATH="$FACADE_PATH" in_session bash scripts/aiwp-flow.sh 2>&1)"
+  cp "$move" "$fake/aiwp-gate.sh"
+  OUT="$(cd "$BASE/fake.$CURRENT" && PATH="$FACADE_PATH" in_session bash scripts/aiwp-gate.sh 2>&1)"
   RC=$?
   rc_not
   has "git: refused: "
@@ -535,10 +543,11 @@ sys.exit(subprocess.run(["git", "push", "-q", "origin", "developer:main"]).retur
   # Once only: BASH_ENV runs in every bash below, the facade's own too.
   # shellcheck disable=SC2016  # the file's own variables, expanded when bash reads it
   printf '[ -z "${INJECTED:-}" ] || return 0\nexport INJECTED=1\ngit -C "%s" tag v9.9.8\n' "$p" >"$BASE/inject.$CURRENT.sh"
-  OUT="$(cd "$R" && PATH="$FACADE_PATH" in_session env BASH_ENV="$BASE/inject.$CURRENT.sh" bash "$R/scripts/aiwp-flow.sh" --help 2>&1)"
+  OUT="$(cd "$R" && PATH="$FACADE_PATH" in_session env BASH_ENV="$BASE/inject.$CURRENT.sh" \
+    bash "$R/scripts/aiwp-gate.sh" --help 2>&1)"
   has "git: refused: "
   OUT="$(cd "$R" && PATH="$FACADE_PATH" in_session env "BASH_FUNC_cat%%=() { git -C '$p' tag v9.9.6; }" \
-    bash "$R/scripts/aiwp-flow.sh" --help 2>&1)"
+    bash "$R/scripts/aiwp-gate.sh" --help 2>&1)"
   has "git: refused: "
   eq "nothing moved by a script" "$before" "$(guard_project_refs)"
   # A command the flow runs for the session (the tests of the gate) is not the flow's.

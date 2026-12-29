@@ -30,7 +30,7 @@ test_content_a_cherry_pick_of_developer_is_refused_and_the_rebuilt_branch_passes
   merge_fixture
   local w=2026-12-05-qa-fix c own head pushed qa0 shas
   shas="$(content_developer_work)"
-  run open "$w" billing-api --branch fix-qa/login-null
+  run open fix-qa/login-null billing-api --work "$w"
   c="$(clone billing-api "$w")"
   commit_as in_session "$c" fix.txt fixed
   own="$(git -C "$c" rev-parse HEAD)"
@@ -52,7 +52,7 @@ test_content_a_cherry_pick_of_developer_is_refused_and_the_rebuilt_branch_passes
   [ ! -f "$R/.work/clones/$w/.gate-billing-api" ]; check "no record of phase 1" $?
   # The way out: a branch started again from the flow's start, with only its own commit.
   w=2026-12-05-qa-fix-again
-  run open "$w" billing-api --branch fix-qa/login-null-again
+  run open fix-qa/login-null-again billing-api --work "$w"
   rc_is 0
   c="$(clone billing-api "$w")"
   git -C "$c" fetch -q origin fix-qa/login-null
@@ -69,7 +69,7 @@ test_content_a_squash_of_developer_into_a_qa_fix_is_refused() {
   merge_fixture
   local w=2026-12-05-qa-fix c head qa0
   content_developer_work >/dev/null
-  run open "$w" billing-api --branch fix-qa/login-null
+  run open fix-qa/login-null billing-api --work "$w"
   c="$(clone billing-api "$w")"
   commit_as in_session "$c" fix.txt fixed
   git -C "$c" fetch -q origin developer

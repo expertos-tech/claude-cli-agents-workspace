@@ -54,15 +54,19 @@ merge_push_elsewhere() { # branch, file
   git -C "$other" push -q origin "$1"
   git -C "$other" rev-parse HEAD
 }
-# The closing check of scripts/lib/flow-close.sh, run alone on the given arguments; output in OUT, status in RC.
-merge_close_check() { OUT="$(bash -c '. "$1"; shift; flow_close_check "$@"' _ "$R/scripts/lib/flow-close.sh" "$@" 2>&1)"; RC=$?; }
+# The closing check of scripts/lib/flow-close.sh, run alone on the given arguments with the workspace root it is given
+# (its caller's, never inferred); output in OUT, status in RC.
+merge_close_check() {
+  OUT="$(bash -c 'root="$1"; . "$2"; shift 2; flow_close_check "$@"' _ "$R" "$R/scripts/lib/flow-close.sh" "$@" 2>&1)"
+  RC=$?
+}
 
 # AC-1: an ordinary branch merged by /merge moves only developer on the remote; the work branch leaves it, its shas
 # recorded first; no tag, no promotion, no publication; the closing check passes.
 test_merge_an_ordinary_branch_moves_only_developer() {
   merge_fixture
   local c sha qa0 main0 tags0
-  run open "$W" billing-api --branch feat/login-null
+  run open feat/login-null billing-api --work "$W"
   rc_is 0
   c="$(clone)"
   commit_as in_session "$c" login.txt fixed
@@ -100,7 +104,7 @@ test_merge_a_fix_of_qa_or_main_never_enters_through_the_gate() {
   for type in qa main; do
     merge_fixture
     w="2026-12-05-$type-fix"
-    run open "$w" billing-api --branch "fix-$type/login-null"
+    run open "fix-$type/login-null" billing-api --work "$w"
     rc_is 0
     c="$(clone billing-api "$w")"
     commit_as in_session "$c" fix.txt fixed
@@ -127,7 +131,7 @@ test_merge_a_fix_of_qa_or_main_never_enters_through_the_gate() {
 test_merge_refuses_a_branch_carrying_another_permanent_branchs_commit() {
   merge_fixture
   local w=2026-12-05-qa-fix c head pushed qa0 dev0
-  run open "$w" billing-api --branch fix-qa/login-null
+  run open fix-qa/login-null billing-api --work "$w"
   c="$(clone billing-api "$w")"
   commit_as in_session "$c" fix.txt fixed
   git -C "$c" fetch -q origin developer
@@ -146,7 +150,7 @@ test_merge_refuses_a_branch_carrying_another_permanent_branchs_commit() {
   [ ! -f "$R/.work/clones/$w/.gate-billing-api" ]; check "no record of phase 1" $?
   # A fix merged on qa that has not gone down: an ordinary branch that takes it in carries a commit of qa.
   merge_push_elsewhere qa qa-fix.txt >/dev/null
-  run open "$W" billing-api --branch feat/login-null
+  run open feat/login-null billing-api --work "$W"
   c="$(clone)"
   commit_as in_session "$c" login.txt fixed
   git -C "$c" fetch -q origin qa
@@ -176,7 +180,7 @@ test_merge_the_closing_check_names_what_is_pending() {
   has "pending: the tag v9.9.9 is not on the remote"
   has "closing check: failed (4 pending)"
   # Through the gate: a remote that refuses to delete the work branch leaves it pending, and phase 2 says so.
-  run open "$W" billing-api --branch feat/login-null
+  run open feat/login-null billing-api --work "$W"
   commit_as in_session "$(clone)" login.txt fixed
   merge_gate gate "$W/billing-api" --test true
   rc_is 0
@@ -202,7 +206,7 @@ test_merge_the_closing_check_names_what_is_pending() {
 test_merge_the_closing_check_names_what_the_clone_and_the_log_leave() {
   merge_fixture
   local src="$R/projects/billing-api" c dev log="$BASE/merge.$CURRENT.log" exclude
-  run open "$W" billing-api --branch feat/login-null
+  run open feat/login-null billing-api --work "$W"
   rc_is 0
   c="$(clone)"
   dev="$(remote_sha developer)"
@@ -250,7 +254,7 @@ test_merge_the_work_branch_leaves_only_once_the_destination_holds_it() {
   merge_fixture
   local src="$R/projects/billing-api" c sha
   merge_delete() { OUT="$(cd "$R" && bash -c 'root="$1"; . "$2"; shift 2; flow_delete_work_branch "$@"' _ "$R" "$R/scripts/lib/flow-merge.sh" "$@" 2>&1)"; RC=$?; }
-  run open "$W" billing-api --branch feat/login-null
+  run open feat/login-null billing-api --work "$W"
   c="$(clone)"
   commit_as in_session "$c" login.txt fixed
   sha="$(git -C "$c" rev-parse HEAD)"
@@ -278,7 +282,7 @@ test_merge_the_work_branch_leaves_only_once_the_destination_holds_it() {
 test_merge_phase_two_resumes_after_the_merge_happened() {
   merge_fixture
   local src="$R/projects/billing-api" c sha
-  run open "$W" billing-api --branch feat/login-null
+  run open feat/login-null billing-api --work "$W"
   c="$(clone)"
   commit_as in_session "$c" login.txt fixed
   merge_gate gate "$W/billing-api" --test true
@@ -324,7 +328,7 @@ test_merge_phase_two_resumes_after_the_merge_happened() {
 test_merge_phase_two_stops_on_a_destination_that_moved_past_the_merge() {
   merge_fixture
   local src="$R/projects/billing-api" c sha after
-  run open "$W" billing-api --branch feat/login-null
+  run open feat/login-null billing-api --work "$W"
   c="$(clone)"
   commit_as in_session "$c" login.txt fixed
   merge_gate gate "$W/billing-api" --test true
