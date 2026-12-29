@@ -109,7 +109,8 @@ first two change nothing, and were put there on purpose; those of the third are 
   `models.md` had lost the exception a merge of several works done by hand needs: it is back. Smaller: the hook knows
   the programs behind `flow.sh` only as commands, never as files read; the list of calls a token judges is in the JSON;
   the boards of `git.md` and `process.md` have no `none`; the changelog says how several works enter. Run again:
-  `test_workspace` 35 and `test_machine` 13, passed, not recorded.
+  `test_workspace` 35 and `test_machine` 13, passed, not recorded. The return review approved the three corrections and
+  found no regression; its one small fix, two rules that still asked for a `none` line, is in.
 - **Warnings:** none in the stages.
 - **Left:** the maintenance's own side file of the flows; the other skills (`/promote`, `/bugfix`); the groups of
   projects of each workspace; scaffolds; mutation for more languages; the points not proven above.

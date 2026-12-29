@@ -451,5 +451,9 @@
     ["new-request", "check-request", "contradictions"],
     ["new-request", "compare-rules", "some"],
     ["request", "check-file", "contradictions"]
+  ],
+  "a_request_is_checked_before_its_clone": [
+    ["read-file", "check-file"],
+    ["read-request", "check-rules"]
   ]
 }

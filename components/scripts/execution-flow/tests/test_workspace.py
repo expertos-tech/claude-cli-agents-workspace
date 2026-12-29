@@ -232,6 +232,12 @@ class Flows(unittest.TestCase):
             with self.subTest(flow=name, state=state):
                 self.assertEqual(states[states[state]['results'][result]]['who'], 'person')
 
+    def test_a_request_is_checked_before_its_clone(self):
+        """Once read, whether it is of the index or a file: nothing opens before the check."""
+        states = flow.load(FLOW)['states']
+        for read, check in cases('a_request_is_checked_before_its_clone'):
+            self.assertEqual(states[read]['results'], {'read': check})
+
 
 class Rules(Workspace):
     """What the actions do with a request against a rule."""
