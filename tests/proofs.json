@@ -2,7 +2,7 @@
   "areas": [
     {
       "name": "git-flow",
-      "about": "The git flow of the maintenance and of the product: the promotions, the fixes and their ways down, the flow table and the flow guard with its facades. Its proofs are the unit tests of the flow guard and the suite of the root guard; the components that run the flow have theirs (the area components), and the flow lab (tests/flow-lab.sh open, mark, back, close, flow) is used by hand (.claude/rules/git.md \"Proofs\").",
+      "about": "The git flow of the maintenance and of the product: the promotions, the fixes and their ways down, the flow table and the flow guard with its facades. Its proofs are the unit tests of the flow guard and the suite of the root guard; the components that run the flow have theirs (the area components), and the flow lab (tests/flow-lab.sh open, mark, back, status, flow, order, close) is used by hand (.claude/rules/git.md \"Proofs\").",
       "paths": [
         "workspace/scripts/git-flow.py",
         "workspace/scripts/git-flow.json",
@@ -47,7 +47,7 @@
     },
     {
       "name": "components",
-      "about": "The components of components/scripts/ (workbranch, index, publication, flow, flow-verdict, change-control, shell-line, run-record, session-env, repo-marks, aiwp-cmds with its two profiles), which both sides run: the product installed as scripts/components/, the maintenance through tests/caw-work.sh; and .gitattributes, the merge drivers of the index and of the migration records that the command's open configures in a clone. Each component's runner is its proof, run when the owner asks or the output of execute-before-commit.sh names it; the parity of aiwp-cmds (tests/parity.py) is the owner's runner.",
+      "about": "The components of components/scripts/ (workbranch, index, publication, flow, flow-verdict, change-control, shell-line, run-record, session-env, repo-marks, aiwp-cmds with its two profiles), which both sides run: the product installed as scripts/components/, the maintenance through tests/caw-work.sh; and .gitattributes, the merge drivers of the index and of the migration records that the command's open configures in a clone. Each component's runner is its proof, run when the owner asks or the output of execute-before-commit.sh names it.",
       "paths": [
         "components/scripts/",
         ".gitattributes"
@@ -157,6 +157,7 @@
       "paths": [
         "tests/lib/caw_common.py",
         "tests/caw-guard.py",
+        "tests/lib/root-verdict.json",
         "tests/caw-guard.sh",
         "tests/caw-order.py",
         "tests/facade/",
@@ -398,7 +399,7 @@
     }
   ],
   "no_proof": {
-    "about": "Rules, skills, agents, documents and records (the migration records of a fix among them): no suite proves them. The validations of the merge (lint, the layers, the translations) and the review judge them. Also the old command, kept and run by nothing until the owner asks to delete it (tests/caw-work-legacy.sh and tests/lib/flow.sh, its flow), and its old suites, which assert it and are not run (tests/test-caw-work.sh, tests/test-caw-work-runner.sh); and the flow lab, tests/flow-lab.sh, used by hand (open, mark, back, close, flow), whose rehearsal asserts the old command.",
+    "about": "Rules, skills, agents, documents and records (the migration records of a fix among them): no suite proves them. The validations of the merge (lint, the layers, the translations) and the review judge them. Also the flow lab, tests/flow-lab.sh, used by hand (open, mark, back, status, flow, order, close).",
     "paths": [
       "CLAUDE.md",
       "README.md",
@@ -408,10 +409,6 @@
       "i18n/",
       "maintainers/",
       "migration/",
-      "tests/caw-work-legacy.sh",
-      "tests/lib/flow.sh",
-      "tests/test-caw-work.sh",
-      "tests/test-caw-work-runner.sh",
       "tests/flow-lab.sh",
       ".claude/*.md",
       ".claude/agents/*.md",

@@ -24,11 +24,11 @@ MAP = {
         {
             'name': 'flow',
             'about': 'The flow.',
-            'paths': ['tests/lib/flow.sh', 'workspace/scripts/flow-*.py', 'tests/facade/'],
+            'paths': ['tests/lib/sample.sh', 'workspace/scripts/flow-*.py', 'tests/facade/'],
             'proofs': [
                 {
-                    'name': 'rehearsal',
-                    'command': ['bash', 'tests/flow-lab.sh', 'rehearse'],
+                    'name': 'replay',
+                    'command': ['bash', 'tests/lab.sh', 'replay'],
                     'accepts': 'prefix',
                     'refuses': ['--from', '--allow-suites'],
                     'about': 'The chain once.',
@@ -121,22 +121,22 @@ class Accepts(unittest.TestCase):
     def test_prefix_accepts_more_words(self):
         """With accepts prefix, the command followed by more words counts; a shorter or other one does not."""
         proof = MAP['areas'][0]['proofs'][0]
-        self.assertTrue(proofs.proof_matches(proof, ['bash', 'tests/flow-lab.sh', 'rehearse']))
-        self.assertTrue(proofs.proof_matches(proof, ['bash', 'tests/flow-lab.sh', 'rehearse', 'w']))
-        self.assertTrue(proofs.proof_matches(proof, ['bash', 'tests/flow-lab.sh', 'rehearse', 'w', '--verbose']))
-        self.assertFalse(proofs.proof_matches(proof, ['bash', 'tests/flow-lab.sh']))
-        self.assertFalse(proofs.proof_matches(proof, ['bash', 'tests/flow-lab.sh', 'open', 'w']))
+        self.assertTrue(proofs.proof_matches(proof, ['bash', 'tests/lab.sh', 'replay']))
+        self.assertTrue(proofs.proof_matches(proof, ['bash', 'tests/lab.sh', 'replay', 'w']))
+        self.assertTrue(proofs.proof_matches(proof, ['bash', 'tests/lab.sh', 'replay', 'w', '--verbose']))
+        self.assertFalse(proofs.proof_matches(proof, ['bash', 'tests/lab.sh']))
+        self.assertFalse(proofs.proof_matches(proof, ['bash', 'tests/lab.sh', 'open', 'w']))
 
     def test_refused_words_are_no_run(self):
         """A word of refuses after the prefix, with =<value> or shortened, is no run of the proof; a longer option
         that only starts like it, or the refused word inside the prefix, is not refused."""
         proof = MAP['areas'][0]['proofs'][0]
-        rehearse = ['bash', 'tests/flow-lab.sh', 'rehearse', 'w']
+        replay = ['bash', 'tests/lab.sh', 'replay', 'w']
         for more in (['--from', 'production'], ['--allow-suites'], ['--from=production'], ['--fro', 'x'], ['--al']):
-            self.assertFalse(proofs.proof_matches(proof, rehearse + more), more)
-        self.assertTrue(proofs.proof_matches(proof, [*rehearse, '--expect-no-suites']))
-        self.assertTrue(proofs.proof_matches(proof, [*rehearse, '--fromage']))
-        self.assertTrue(proofs.proof_matches(proof, [*rehearse, '-', '--']))
+            self.assertFalse(proofs.proof_matches(proof, replay + more), more)
+        self.assertTrue(proofs.proof_matches(proof, [*replay, '--expect-no-suites']))
+        self.assertTrue(proofs.proof_matches(proof, [*replay, '--fromage']))
+        self.assertTrue(proofs.proof_matches(proof, [*replay, '-', '--']))
         only = {
             'name': 'u',
             'command': ['bash', 'u.sh', '--only'],
@@ -164,12 +164,12 @@ class Commands(unittest.TestCase):
         """Every tracked file mapped (the map itself in no_proof here): nothing printed, exit 0."""
         data = json.loads(json.dumps(MAP))
         data['no_proof']['paths'].append('tests/proofs.json')
-        make_tree(self.root, ['tests/lib/flow.sh', 'docs/a.md', 'README.md'], data)
+        make_tree(self.root, ['tests/lib/sample.sh', 'docs/a.md', 'README.md'], data)
         self.assertEqual(run(self.root, 'unmapped'), (0, '', ''))
 
     def test_unmapped_names_each_file(self):
         """A tracked file of nothing is printed, exit 1; an untracked one is not."""
-        make_tree(self.root, ['tests/lib/flow.sh', 'tools/new.sh'])
+        make_tree(self.root, ['tests/lib/sample.sh', 'tools/new.sh'])
         with open(os.path.join(self.root, 'loose.txt'), 'w', encoding='utf-8') as handle:
             handle.write('x\n')
         code, out, _ = run(self.root, 'unmapped')
@@ -193,9 +193,8 @@ class Commands(unittest.TestCase):
         self.assertEqual(code, 0)
         for piece in (
             'flow\n',
-            'paths: tests/lib/flow.sh',
-            'rehearsal: bash tests/flow-lab.sh rehearse ... (more words after it count), but not --from,'
-            ' --allow-suites',
+            'paths: tests/lib/sample.sh',
+            'replay: bash tests/lab.sh replay ... (more words after it count), but not --from, --allow-suites',
             'guard: bash tests/test-caw-guard.sh\n',
             'no proof\n',
             'paths: docs/, .claude/*.md',
@@ -244,11 +243,11 @@ CHECK_MAP = {
         {
             'name': 'flow',
             'about': 'The flow.',
-            'paths': ['tests/lib/flow.sh', 'tests/facade/'],
+            'paths': ['tests/lib/sample.sh', 'tests/facade/'],
             'proofs': [
                 {
-                    'name': 'rehearsal',
-                    'command': ['python3', 'tests/ok.py', 'rehearse'],
+                    'name': 'replay',
+                    'command': ['python3', 'tests/ok.py', 'replay'],
                     'accepts': 'prefix',
                     'about': 'The chain once.',
                 },
@@ -302,7 +301,7 @@ class Check(unittest.TestCase):
         self.write('tests/proofs.json', json.dumps(CHECK_MAP))
         self.write('tests/ok.py', 'import sys\nsys.exit(0)\n')
         self.write('tests/bad.py', 'import sys\nsys.exit(1)\n')
-        for name in ('tests/lib/flow.sh', 'tests/guard.sh', 'tests/broken.sh', 'docs/a.md'):
+        for name in ('tests/lib/sample.sh', 'tests/guard.sh', 'tests/broken.sh', 'docs/a.md'):
             self.write(name, 'start\n')
         with open(os.path.join(self.clone, '.git', 'info', 'exclude'), 'a', encoding='utf-8') as handle:
             handle.write('/.work-branch-hash\n')
@@ -376,34 +375,34 @@ class Check(unittest.TestCase):
 
     def test_recorded_pass_on_the_area_last_commit_counts_and_a_later_document_asks_nothing(self):
         """AC-3: passes recorded on the commit that changed the area count; a later commit of a document only asks
-        nothing new. The rehearsal counts with more words after it (accepts prefix)."""
-        area = self.commit('flow', 'tests/lib/flow.sh')
+        nothing new. The replay counts with more words after it (accepts prefix)."""
+        area = self.commit('flow', 'tests/lib/sample.sh')
         self.record(
-            (['python3', 'tests/ok.py', 'rehearse', 'w'], area, 'pass', False),
+            (['python3', 'tests/ok.py', 'replay', 'w'], area, 'pass', False),
             (['python3', 'tests/ok.py'], area, 'pass', False),
         )
         self.commit('a document', 'docs/a.md')
         code, out = self.check('--dry-run')
         self.assertEqual(code, 0, out)
-        self.assertIn(f'proof flow/rehearsal: recorded pass on {area[:12]} (2026-12-07 01)', out)
+        self.assertIn(f'proof flow/replay: recorded pass on {area[:12]} (2026-12-07 01)', out)
         self.assertIn(f'proof flow/unit: recorded pass on {area[:12]}', out)
         self.assertIn('area(s): flow\n', out)
         self.assertIn('proofs: passed', out)
 
     def test_a_later_commit_in_the_area_asks_again(self):
         """AC-3: a commit of the area after the recorded pass makes the proof missing, naming that commit."""
-        first = self.commit('flow', 'tests/lib/flow.sh')
+        first = self.commit('flow', 'tests/lib/sample.sh')
         self.record(
-            (['python3', 'tests/ok.py', 'rehearse'], first, 'pass', False),
+            (['python3', 'tests/ok.py', 'replay'], first, 'pass', False),
             (['python3', 'tests/ok.py'], first, 'pass', False),
         )
-        later = self.commit('flow again', 'tests/lib/flow.sh')
+        later = self.commit('flow again', 'tests/lib/sample.sh')
         code, out = self.check('--dry-run')
         self.assertEqual(code, 1, out)
         self.assertIn(
             f'missing (the last pass, on {first[:12]}, comes before {later[:12]}, which changed the area)', out
         )
-        self.assertIn('would run: python3 tests/ok.py rehearse\nwould run: python3 tests/ok.py\n', out)
+        self.assertIn('would run: python3 tests/ok.py replay\nwould run: python3 tests/ok.py\n', out)
 
     def test_a_difference_of_documents_runs_nothing(self):
         """AC-1: only paths with no proof changed: no area, nothing runs, exit 0."""
@@ -496,7 +495,7 @@ class Check(unittest.TestCase):
         self.assertEqual(
             [(s['command'], s['commit'], s['result'], s['dirty'], s['end_commit'], s['end_dirty']) for s in steps],
             [
-                (['python3', 'tests/ok.py', 'rehearse'], head, 'pass', False, head, False),
+                (['python3', 'tests/ok.py', 'replay'], head, 'pass', False, head, False),
                 (['python3', 'tests/ok.py'], head, 'pass', False, head, False),
             ],
         )
@@ -553,21 +552,21 @@ class Check(unittest.TestCase):
         """A clean merge changed nothing: it asks no proof again. A merge whose tree differs from git's own merge (a
         resolved conflict, an edit in the merge) changed those paths: only their area asks again, naming the merge,
         and a pass on the merge counts."""
-        area = self.commit('flow', 'tests/lib/flow.sh')
+        area = self.commit('flow', 'tests/lib/sample.sh')
         units = (['python3', 'tests/ok.py'], area, 'pass', False)
-        self.record((['python3', 'tests/ok.py', 'rehearse'], area, 'pass', False), units)
+        self.record((['python3', 'tests/ok.py', 'replay'], area, 'pass', False), units)
         git(self.clone, 'checkout', '-q', '-b', 'side', 'base')
         self.commit('side guard', 'tests/guard.sh', 'docs/a.md')
         git(self.clone, 'checkout', '-q', '-')
         git(self.clone, 'merge', '-q', '--no-ff', '-m', 'clean merge', 'side')
         clean = git(self.clone, 'rev-parse', 'HEAD')
         self.assertEqual(proofs.branch_commits(self.clone, git(self.clone, 'rev-parse', 'base'))[0], (clean, []))
-        self.record((['python3', 'tests/ok.py', 'rehearse'], area, 'pass', False), units[:1] + (clean, 'pass', False))
+        self.record((['python3', 'tests/ok.py', 'replay'], area, 'pass', False), units[:1] + (clean, 'pass', False))
         code, out = self.check('--dry-run')
         self.assertEqual(code, 0, out)
-        self.assertIn(f'proof flow/rehearsal: recorded pass on {area[:12]}', out)
+        self.assertIn(f'proof flow/replay: recorded pass on {area[:12]}', out)
         git(self.clone, 'checkout', '-q', '-b', 'side2', 'side')
-        self.commit('side flow', 'tests/lib/flow.sh')
+        self.commit('side flow', 'tests/lib/sample.sh')
         git(self.clone, 'checkout', '-q', '-')
         done = subprocess.run(
             ['git', '-C', self.clone, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'merge', '-q', 'side2'],
@@ -575,20 +574,20 @@ class Check(unittest.TestCase):
             env=GIT_ENV,
             check=False,
         )
-        self.assertEqual(done.returncode, 1, 'the merge of tests/lib/flow.sh conflicts')
-        merge = self.commit('resolved', 'tests/lib/flow.sh')
+        self.assertEqual(done.returncode, 1, 'the merge of tests/lib/sample.sh conflicts')
+        merge = self.commit('resolved', 'tests/lib/sample.sh')
         commits = proofs.branch_commits(self.clone, git(self.clone, 'rev-parse', 'base'))
-        self.assertEqual(commits[0], (merge, ['tests/lib/flow.sh']))
+        self.assertEqual(commits[0], (merge, ['tests/lib/sample.sh']))
         # What git merge-tree cannot judge (here three parents) changed what differs from the first parent.
         side = git(self.clone, 'rev-parse', 'side')
         self.assertEqual(proofs.merge_changes(self.clone, clean, [area, side, side]), ['docs/a.md', 'tests/guard.sh'])
         code, out = self.check('--dry-run')
         self.assertEqual(code, 1, out)
-        self.assertIn(f'proof flow/rehearsal: missing (the last pass, on {area[:12]}, comes before {merge[:12]}', out)
+        self.assertIn(f'proof flow/replay: missing (the last pass, on {area[:12]}, comes before {merge[:12]}', out)
         self.assertIn(f'proof flow/unit: missing (the last pass, on {clean[:12]}, comes before {merge[:12]}', out)
         self.assertIn(f'proof guard/unit: recorded pass on {clean[:12]}', out)
         self.record(
-            (['python3', 'tests/ok.py', 'rehearse', 'w'], merge, 'pass', False),
+            (['python3', 'tests/ok.py', 'replay', 'w'], merge, 'pass', False),
             (['python3', 'tests/ok.py'], merge, 'pass', False),
         )
         self.assertEqual(self.check('--dry-run')[0], 0)
@@ -596,16 +595,16 @@ class Check(unittest.TestCase):
     def test_only_the_area_touched_again_asks(self):
         """Two areas proven on one commit, a later commit in one of them: that one asks again, the other's pass still
         counts. An area no commit changed needs a pass on HEAD."""
-        first = self.commit('both', 'tests/lib/flow.sh', 'tests/guard.sh')
+        first = self.commit('both', 'tests/lib/sample.sh', 'tests/guard.sh')
         self.record(
-            (['python3', 'tests/ok.py', 'rehearse'], first, 'pass', False),
+            (['python3', 'tests/ok.py', 'replay'], first, 'pass', False),
             (['python3', 'tests/ok.py'], first, 'pass', False),
         )
         self.assertEqual(self.check('--dry-run')[0], 0)
         later = self.commit('guard again', 'tests/guard.sh')
         code, out = self.check('--dry-run')
         self.assertEqual(code, 1, out)
-        self.assertIn(f'proof flow/rehearsal: recorded pass on {first[:12]}', out)
+        self.assertIn(f'proof flow/replay: recorded pass on {first[:12]}', out)
         self.assertIn(f'proof flow/unit: recorded pass on {first[:12]}', out)
         self.assertIn(f'proof guard/unit: missing (the last pass, on {first[:12]}, comes before {later[:12]}', out)
         with mock.patch.object(proofs, 'branch_commits', return_value=[]):
@@ -766,10 +765,9 @@ class RealMap(unittest.TestCase):
 
     def test_real_map_rows(self):
         """The git-flow row (.claude/rules/git.md "Proofs"): the unit tests of the flow guard and the suite of the root
-        guard, the rehearsal of the old command out of the proofs (aiwp-cmds-switch D12); the maintenance's entry proven
-        by its suite, the components by their runners, the old command, its suites and the flow lab with no proof;
-        what the review and the session index read is in their areas; the other rules, skills and agents need no
-        proof."""
+        guard; the maintenance's entry proven by its suite, the components by their runners, the flow lab with no
+        proof; what the review and the session index read is in their areas; the other rules, skills and agents need
+        no proof."""
         data = proofs.load(os.path.dirname(HERE))
         flow = next(a for a in data['areas'] if a['name'] == 'git-flow')
         self.assertEqual(
@@ -801,9 +799,6 @@ class RealMap(unittest.TestCase):
             ('workspace/scripts/check-ledger.sh', ['git-flow', 'product-scripts']),
             ('workspace/scripts/lib/aiwp-entry.sh', ['work-clones', 'product-scripts']),
             ('tests/caw-work.sh', ['work-clones']),
-            ('tests/caw-work-legacy.sh', ['no-proof']),
-            ('tests/lib/flow.sh', ['no-proof']),
-            ('tests/test-caw-work.sh', ['no-proof']),
             ('tests/flow-lab.sh', ['no-proof']),
             ('components/scripts/aiwp-cmds/profiles/maintenance.json', ['components']),
             ('.gitattributes', ['components']),

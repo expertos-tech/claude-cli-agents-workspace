@@ -129,10 +129,9 @@ The sections below win where they differ; its `paths:` do not limit it here.
 - The git flow (`workspace/scripts/git-flow.py` and `git-flow.json`, `flow-*.py`, `lib/flow-*.sh`,
   `check-ledger.sh`, `guard_flow.py`, the facades): its proofs are the unit tests of the flow guard
   (`python3 -m unittest discover -s workspace/scripts/tests -p test_guard_flow.py`) and the suite of the root guard
-  (`bash tests/test-caw-guard.sh`); the components that run the flow have their own suites and parity (the area
-  `components` of `tests/proofs.json`); the flow lab (`bash tests/flow-lab.sh open|mark|back|close|flow <work>`) is
-  used by hand. Like every proof of an area, they run when the owner asks or the output of `execute-before-commit.sh`
+  (`bash tests/test-caw-guard.sh`); the components that run the flow have their own suites (the area `components` of
+  `tests/proofs.json`); the flow lab (`bash tests/flow-lab.sh open|mark|back|status|flow|order|close <work>`) is used
+  by hand. Like every proof of an area, they run when the owner asks or the output of `execute-before-commit.sh`
   names them, and a partial run counts: the tests of the guard by name.
 - Tests that build repositories (`workspace/rules/git.md` "Testing git") live in `tests/` and
-  `workspace/scripts/tests/`. The old command (`tests/caw-work-legacy.sh`), its suites (`tests/test-caw-work.sh`,
-  `tests/test-caw-work-runner.sh`) and the lab's `rehearse`, which asserts it, stay as they are, with no proof.
+  `workspace/scripts/tests/`.

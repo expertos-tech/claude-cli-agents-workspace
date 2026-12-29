@@ -28,8 +28,8 @@ carries as instructions (`CLAUDE.md` "Layout").
 
 - What you run: the tests the output of `bash workspace/scripts/execute-before-commit.sh` names for the change (the
   command your brief gives), and what the brief asks; the proofs of an area (`bash tests/check.sh --list`: a suite of
-  `workspace/scripts/tests/`, a `tests/test-*.sh`, the flow rehearsal) only when one of them names it, and the full
-  run (`bash tests/check.sh --all`) only when the brief asks. No Bruno here. The Docker copy is
+  `workspace/scripts/tests/`, a `tests/test-*.sh`, a runner of `components/scripts/`) only when one of them names it,
+  and the full run (`bash tests/check.sh --all`) only when the brief asks. No Bruno here. The Docker copy is
   `bash tests/caw-work.sh publish <work>`, only for a tool of `workspace/tools/`, and screens only on that copy or on
   rendered documentation pages (`.claude/skills/caw-pilot/SKILL.md` "CAW rules"); Sonar only if the brief asks.
 - Mutation testing: only for Python of `workspace/scripts/` or `tests/` in the difference, in a copy made by
