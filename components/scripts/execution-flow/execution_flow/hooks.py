@@ -23,12 +23,15 @@ from .store import Store
 
 STOPS = 2  # how many times one step holds the end of the turn, before letting it go
 TESTS = re.compile(
-    r'\b(python3? (-\S+ )*-m (unittest|pytest)|pytest|go test|dotnet test|cargo test|mvn\S* .*test|gradlew? .*test'
+    r'(?<![\w./-])(python3? (-\S+ )*-m (unittest|pytest)|pytest'
+    r'|go test|dotnet test|cargo test|mvn\S* .*test|gradlew? .*test'
     r'|(npm|pnpm|yarn)( run)? test|npx (jest|vitest|playwright)|(bash|sh|python3?) (-\S+ )*\S*\btest[-_][\w.-]+)'
 )
 COMMIT = re.compile(r'\bgit\b[^|;&]*\bcommit\b')
 BY_PROGRAM = re.compile(r'\b(open|start|step (start|done)|merged|close|drop|repair|index (add|set|move))\b')
 MERGE = re.compile(r'\bgate\b')
+# a command that only reads: a test it names does not run
+READER = re.compile(r'\s*(cat|ls|wc|head|tail|grep|sed -n|git|diff|stat|file|less|sort|echo)\b')
 QUOTED = re.compile(r"""(?P<before>\S*\s*)(?P<text>"(?:\\.|[^"\\])*"|'[^']*')""")
 
 
@@ -186,7 +189,7 @@ def bash(side, given):
         if set(allowed(run)) & {'commit', 'commit-request'}:
             return deny(f'The commit goes by the command of the step, which checks its message: {side.entry} where.')
         return refuse(side, run, 'a commit', [])
-    if TESTS.search(line):
+    if any(TESTS.search(part) for part in re.split(r'[;&|]+', line) if not READER.match(part)):
         return deny(f'Tests run only from the list, by {side.entry} test <token> "<test>", at the step of the tests.')
     return None
 
