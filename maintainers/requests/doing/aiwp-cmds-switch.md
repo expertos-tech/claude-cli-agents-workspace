@@ -459,3 +459,40 @@ work, in the step that touches it.
 - Next step must know: the runner (`.work/clones/<work>/runner.sh`) takes `ws:<folder>/test-<name>.sh:<test>[,...]`
   for a suite of `workspace/scripts/tests/`; the maintenance's `tests/caw-work.sh` is the thin entry over
   `workspace/scripts/lib/aiwp-entry.sh`; `tests/flow-lab.sh` has no rehearsal.
+
+## Stopped — step6 — 2026-12-29
+
+- Built: the maintenance's own scripts live in `scripts/` and their tests in `scripts/tests/` (the owner's order of
+  2026-12-29): the entry `scripts/caw-work.sh`, the root hooks, the root guard and its facade, the gate
+  `scripts/check.sh`, the map of proofs, the flow lab, `lib/`, the index migration, and the proof lab in
+  `scripts/tests/proof-lab/`; `tests/` keeps the review fixtures and `tests/test-install.sh`. Every reference outside
+  the records names the new paths (the settings, the rules, skills, agents, documents, the maintenance profile of the
+  command); the tests compute their roots one level deeper. Stubs at the old paths keep what started before the merge
+  working: `tests/caw-work.sh` forwards only the git hooks of older clones (anything else: exit 2, `moved:`),
+  `tests/caw-guard.sh`, `tests/facade/git` and the six Python root hooks run their `scripts/` counterpart (a missing
+  hook script makes `run-cached.py` exit 2, which blocks a prompt or a question); the guard, `caw_common` and the
+  facade know both places, never wider; the six `caw-plan-*.sh` and `proofs.py` read the gate and the map of a tree
+  from before the move. The request `remove-tests-stubs` (to-do) removes the stubs and every fallback.
+- Commits (branch `refactor/aiwp-cmds-switch`): `7ee8f4a4` (renames only), `9b374c9b`, `c8f8f65c`, `9a71ffbf` and
+  `32fa12fd` (the order hook's rename and its stub, by the owner: the root guard refuses a session line naming it),
+  `369aec8c`.
+- Decisions: the plan of the step (`tmp/step6-plan.md`, git-ignored, D1 to D12); the owner's order "proposta ok, pode
+  fazer".
+- Pending for the owner, at the final merge: every session open at the merge keeps working through the stubs; a
+  restart takes the new hooks. The parity lab and the runner's parity modes can be removed (step5).
+- Warnings: none.
+- Review: qa (claude-opus-5-5, high) and reviewer (claude-opus-5-5, high) on `b102cecb..9a71ffbf`: reviewer APPROVED
+  with one WARNING, qa one BLOCKER, the same finding (no stubs for the Python root hooks, so a session started before
+  the merge would have every prompt and question blocked), fixed in `369aec8c` and `32fa12fd`; the qa's WARNING (a
+  clone from before the move could not read its map at publication) fixed in `369aec8c`, its three stale texts too.
+- Tests: each by name, recorded (BR-15): lint of every changed file; `test-caw-entry.sh` (the two new stub tests,
+  `test_legacy_precommit_routes_to_hook`); `test-check.sh` (three); `test-caw-layers`, `test-caw-telemetry`,
+  `test-caw-migrate-index`, `test-caw-language`, `test-caw-session-index`, `test-caw-ask-question-format`,
+  `test-caw-session-name` (the registration and root tests); `test-caw-guard.sh` (`test_old_paths_forward`, new, and
+  eight more); `test-proofs.py` (Commands with the new `test_old_tree_reads_its_map`, Check, RealMap); `proofs.py
+  unmapped`; `defects.py list --check`; `test_command_profiles` (`test_who_an_agent_is`, adapted: the line it searched
+  left with the old code, `test_their_programs_are_there`); each Python stub against its target through
+  `run-cached.py` (same output and exit); in the owner's runner, round 19: `test-side-scripts.sh` `test_publish_routes`,
+  `test_version_programs`.
+- Next step must know: the commands are `bash scripts/caw-work.sh ...`, `bash scripts/check.sh ...`; the session at
+  the root keeps `tests/` paths until it restarts after the merge.
