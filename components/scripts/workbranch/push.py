@@ -24,15 +24,20 @@ def flow_type(git_flow, branch):
     return said if code == 0 and said else None
 
 
+def require_work_type(git_flow, branch):
+    """Refuses (common.Refused) a recorded branch the git flow gives no work type: a permanent branch, or a name of no
+    type, as a record moved onto main or onto a tag's name."""
+    if flow_type(git_flow, branch) in (None, 'permanent'):
+        raise common.Refused(f'the recorded branch {branch} is not a work branch of the flow: nothing leaves')
+
+
 def work_branch_of(path, git_flow):
     """The record of the work branch at path, refused (common.Refused) when the git flow gives its branch no work
-    type (a permanent branch, or a name of no type), or for a release path (RELEASE_PUSH)."""
+    type (require_work_type), or for a release path (RELEASE_PUSH)."""
     rec = record.read(path)
     if rec['branch'] is None:
         raise common.Refused(RELEASE_PUSH)
-    kind = flow_type(git_flow, rec['branch'])
-    if kind in (None, 'permanent'):
-        raise common.Refused(f'the recorded branch {rec["branch"]} is not a work branch of the flow: nothing leaves')
+    require_work_type(git_flow, rec['branch'])
     return rec
 
 

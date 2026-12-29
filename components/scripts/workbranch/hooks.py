@@ -126,7 +126,8 @@ def scratch(path, remote):
 
 def pre_push(path, remote, lines, git_flow, locks, origin=None):
     """The pre-push hook: lines are git's "<local ref> <local sha> <remote ref> <remote sha>", all read first. Each
-    ref is asked to the git flow's check-push (never a force; with locks, only the own branch), then what leaves is
+    ref is asked to the git flow's check-push (never a force; with locks, only the own branch, which the flow must
+    give a work type: a record moved onto main or a tag's name pushes nothing), then what leaves is
     judged (leave.check, with the record's checks and scanner). To a scratch destination of the path (scratch) any
     branch passes, a permanent one included; with locks a tag and a ref outside refs/heads/ stay refused, a force is
     always refused, and what leaves is judged with the commits of origin (the path's own remote, when given) counted
@@ -147,6 +148,8 @@ def pre_push(path, remote, lines, git_flow, locks, origin=None):
         rec = {**rec, 'branch': '-'}
     to_scratch = scratch(path, remote)
     flags = ['--locks'] if locks and not to_scratch else []
+    if flags:
+        push.require_work_type(git_flow, rec['branch'])
     for _, local_sha, remote_ref, remote_sha in lines:
         if locks and to_scratch and not remote_ref.startswith('refs/heads/'):
             what = 'a tag' if remote_ref.startswith('refs/tags/') else 'a ref outside refs/heads/'
