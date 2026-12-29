@@ -55,6 +55,23 @@
       ],
       "proofs": [
         {
+          "name": "aiwp-legacy",
+          "command": [
+            "python3",
+            "-I",
+            "-B",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "workspace/scripts/tests",
+            "-p",
+            "test_aiwp_legacy.py"
+          ],
+          "accepts": "prefix",
+          "about": "The product's migration of what the old command left half done (aiwp-legacy.py migrate) against the real components of this folder: a change of the components' fix and release modules it calls breaks it here, where the container of the product's checks, which holds no components, skips it."
+        },
+        {
           "name": "workbranch",
           "command": ["bash", "components/scripts/workbranch/tests/test-workbranch.sh"],
           "accepts": "prefix",
