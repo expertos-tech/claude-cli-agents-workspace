@@ -369,5 +369,13 @@
     ["fix-qa-0a1b2c3/total", true],
     ["fix/qa-total", false],
     ["feat/fix-qa", false]
+  ],
+  "a_change_is_read_by_the_flow": [
+    ["git -C /w/a diff origin/developer..61d6f63", true],
+    ["C=/w/a; git --no-optional-locks -C $C diff a..b; git -C $C log --oneline", true],
+    ["git -C /w/a show 61d6f63", true],
+    ["git -C /w/a log --oneline", false],
+    ["bash scripts/flow.sh diff abc123-0 a.py", false],
+    ["cat /w/a/difference.md", false]
   ]
 }

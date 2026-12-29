@@ -197,6 +197,9 @@ def bash(side, given):
         if set(allowed(run)) & {'commit', 'commit-request'}:
             return deny(f'The commit goes by the command of the step, which checks its message: {side.entry} where.')
         return refuse(side, run, 'a commit', [])
+    if 'read-diff' in allowed(run) and any_of(LISTS['readsTheChange'], after=r'\b').search(line):
+        # the session and its agents alike: by hand it would ask the person
+        return deny(f'The change is read by {side.entry} diff {run["token"]} [<path>]..., from the workspace root.')
     # a command that only reads: a test it names does not run
     reads = any_of(LISTS['readers'], before=r'\s*', after=r'\b')
     if any(any_of(LISTS['tests']).search(part) for part in re.split(r'[;&|]+', line) if not reads.match(part)):

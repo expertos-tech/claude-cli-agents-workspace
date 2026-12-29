@@ -155,6 +155,15 @@ class Hooks(Workspace):
         line = 'bash scripts/flow.sh run abc123-0 commit -- git -C x commit -m y'
         self.assertFalse(self.denied('bash', command=line))
 
+    def test_a_change_is_read_by_the_flow(self):
+        """At a review, by the command of the step, which asks nobody; at another step git reads as always."""
+        for line, denied in cases('a_change_is_read_by_the_flow'):
+            with self.subTest(line=line):
+                self.at('review')
+                self.assertEqual(self.denied('bash', command=line), denied)
+                self.at('implement')
+                self.assertFalse(self.denied('bash', command=line))
+
     def test_a_release_opens_the_development_and_never_the_merge(self):
         """The gate stays closed, and the release stays the person's."""
         self.at('test')

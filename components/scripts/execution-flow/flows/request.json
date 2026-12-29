@@ -250,7 +250,7 @@
     },
     "review": {
       "who": "ai",
-      "do": "Have the range reviewed by one reviewer agent (claude-opus-5-5, effort medium) with no context: give it the range, the rules and the criteria of the step, and what the person already decided, never your conclusion. Record it with record-agent. It reads the change with the command of read-diff.",
+      "do": "Have the range reviewed by one reviewer agent (claude-opus-5-5, effort medium) with no context: give it the range, the rules and the criteria of the step, and what the person already decided, never your conclusion. Record it with record-agent. Write the command of read-diff, as it is, in its brief: it reads the change only by it, never by git, which would ask the person.",
       "allows": { "read-diff": null, "record-agent": null },
       "results": { "approved": "warnings", "blocker": "fix" },
       "needs": { "blocker": ["findings"] }

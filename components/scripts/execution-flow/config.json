@@ -19,6 +19,7 @@
       "\\b(bash|sh|python3?) (-\\S+ )*\\S*\\btest[-_][\\w.-]+"
     ],
     "readers": ["cat", "ls", "wc", "head", "tail", "grep", "sed -n", "git", "diff", "stat", "file", "less", "sort", "echo"],
+    "readsTheChange": ["\\bgit( -\\S+| -C \\S+)* (diff|show)"],
     "byTheProgram": ["open", "start", "step (start|done)", "merged", "close", "drop", "repair", "index (add|set|move)"],
     "gate": ["gate"]
   },
