@@ -207,7 +207,8 @@ class Prove(Workspace):
         self.at('test', data={**self.run_of['data'], 'tests': ['a', 'b']})
         command = program()
         for kinds, answer in cases('each_end_answers_by_itself'):
-            found = {'passed': [], 'failed': [], 'barred': [], 'waiting': [], 'suites': [], **kinds}
+            names = ('passed', 'failed', 'barred', 'survived', 'waiting', 'suites', 'not-mutated')
+            found = {**{name: [] for name in names}, **kinds}
             with (
                 self.subTest(kinds=kinds),
                 mock.patch.object(tests_of, 'prove', return_value=found) as prove,

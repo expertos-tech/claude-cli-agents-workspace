@@ -21,7 +21,7 @@ from .request_actions import (
     tests_recorded,
 )
 from .side import SideError, git, not_clean, quoted, said, slug_of
-from .tests_of import PROGRAM, learned, list_all, with_config
+from .tests_of import PROGRAM, answers_wrong, keep_answers, learned, list_all, with_config
 
 ENTER = re.compile(r'gate --merge \S+ (?P<sha>[0-9a-f]{40})')
 LISTS = section('merge')
@@ -111,25 +111,32 @@ def bases(side, run):
 
 def list_tests(side, run):
     """The tests of all the work not proven yet."""
-    verdict, data = list_all(side, run['data']['clones'], bases(side, run))
+    verdict, data = list_all(side, run['data']['clones'], bases(side, run), run['skill'])
     return result(verdict, **data, failures=[])
 
 
-def test_option(side, clone):
+def save_answers(side, run):
+    """Keeps why each survivor answered with none does not matter; the others run again with their better test."""
+    data = run['data']
+    said_now = keep_answers(side, as_list(data['answers']), as_list(data['survivors']))
+    return result('saved', explained=[*as_list(data.get('explained', [])), *said_now])
+
+
+def test_option(side, run, clone):
     """How the gate knows the tests: documents have none; else that nothing is left to run on this content."""
     if all(map(any_of(LISTS['documents']).search, changed(side, clone))) or only_requests(side, clone):
         return ['--docs-only']
     control = side.path(side.config['changeControl'])
     line = [sys.executable, '-I', '-B', PROGRAM, 'left', '--repo', clone, '--data', side.data]
     line += with_config(side, clone)
-    return ['--test', quoted(*line, '--change-control', control, '--base', target(side, clone))]
+    return ['--test', quoted(*line, '--change-control', control, '--base', target(side, clone), '--by', run['skill'])]
 
 
 def check(side, run):
     """The first phase of the gate, on each clone."""
     shas, notes = {}, []
     for clone in run['data']['clones']:
-        done = side.ask('gate', side.name_of(clone), *test_option(side, clone))
+        done = side.ask('gate', side.name_of(clone), *test_option(side, run, clone))
         found = ENTER.search(said(done))
         if done.returncode or not found:
             return result('failed', message=tail(done))
@@ -149,7 +156,8 @@ def find_range(side, run):
         said_range = side.must('step', 'range', side.name_of(clone))
         if 'nothing to review' not in said_range:
             ranges.append(f'{clone}: {said_range.strip()}')
-    return result('range', range=ranges) if ranges else result('nothing')
+    more = {name: as_list(data.get(name, [])) for name in ('explained', 'broken')}
+    return result('range', range=ranges, **more) if ranges else result('nothing')
 
 
 def enter(side, run):
@@ -231,6 +239,12 @@ def changelog_written(side, run):
     return '\n'.join(filter(None, map(not_clean, run['data']['clones'])))
 
 
+def answers_valid(side, run):
+    """Every survivor has its answer; one with a better test runs again, on what is committed."""
+    data = run['data']
+    return answers_wrong(as_list(data['answers']), as_list(data['survivors'])) or clone_clean(side, run)
+
+
 def execution_written(side, run):
     """The file of the request says what was done."""
     path = side.path(run['data']['request'])
@@ -247,6 +261,7 @@ ACTS = {
     'list-tests': list_tests,
     'save-runner': save_runner,
     'save-proofs': save_proofs,
+    'save-answers': save_answers,
     'check': check,
     'find-range': find_range,
     'enter': enter,
@@ -261,6 +276,7 @@ PROOFS = {
     'tests-barred': tests_barred,
     'runner-valid': runner_valid,
     'proofs-valid': proofs_valid,
+    'answers-valid': answers_valid,
     'execution-written': execution_written,
 }
 

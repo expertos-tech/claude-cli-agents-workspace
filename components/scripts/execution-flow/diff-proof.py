@@ -2,10 +2,12 @@
 """diff-proof: proves a change, by itself: it finds the tests of what changed, runs the ones not proven yet and says
 what is left for someone to think about. Nothing else runs, and what passed on the same content never runs again.
 Before the tests come the dependencies that are not there, the lint of what changed and the build of its project: with
-no build, no test starts.
+no build, no test starts. By a merge (--by merge), after the tests that passed, small errors are put in the lines
+that changed: one that no test sees survived, and needs a better test, or why it does not matter. Nothing else runs,
+and what passed on the same content never runs again.
 
 Usage: diff-proof.py --repo <dir> --data <dir> --change-control <file> [--base <ref>] [--config <file>]
-                     [--tests-config <file>]... [--project <name>] [--through <command>] [--long] [--json]
+                     [--tests-config <file>]... [--project <name>] [--by <who>] [--through <command>] [--long] [--json]
        diff-proof.py --repo <dir> --data <dir> [--through <command>] [--json] --only <test>...
 
   the first form makes the list (flow-tests.py list, with the same options), then runs it; the second runs only these
@@ -15,14 +17,17 @@ Usage: diff-proof.py --repo <dir> --data <dir> --change-control <file> [--base <
 Answer, as JSON with --json:
   passed      [{test, seconds}]
   failed      [{test, message, log}]: message has the lines that say why; log has all it printed
+  survived    [{test, put, survivors: [{id, say}], log}]: the errors put in the code that no test failed with
   barred      [{test, line, log}]: a protection kept it from proving anything, and line says so
   suites      the tests that only run with the names of their cases: flow-tests.py run
   not-tested  the changed files no test reaches: the only ones to think about. They stop the tests, as no-runner does
               (test files nobody said how to run), and as checks (what change-control found wrong in a file)
   waiting     what did not start, for what it needs failed: the tests of a project that does not build
+  not-mutated the files that got no error, and why: no tool for them, too many lines, or the tool broke
   already     how many tests had passed on this content
 
-Exit: 0 all proven; 1 a test or a check failed, or was barred; 3 something is left to decide; 2 an error.
+Exit: 0 all proven; 1 a test or a check failed, was barred, or an error survived; 3 something is left to decide; 2 an
+error.
 
 Example:
   diff-proof.py --repo . --data .work/flow --change-control ../change-control/change-control.py --base origin/developer
@@ -52,6 +57,7 @@ def call(command, options, *arguments):
 def listed(options):
     """The list of now; ValueError when it cannot be made."""
     line = ['--json', '--change-control', options.change_control, '--project', options.project]
+    line += ['--by', options.by]
     for name in ('base', 'config'):
         line += [f'--{name}', getattr(options, name)] if getattr(options, name) else []
     for path in options.tests_config:
@@ -75,11 +81,16 @@ def to_run(options, plan, found):
             found['already'] += 1
         else:
             left.append(item['test'])
+    old = {one['test'] for one in plan['run'] if one.get('step') == 'install' and projects.stale(options.repo, one)}
     needed = {test for item in plan['run'] if item['test'] in left for test in item.get('after', [])}
     return [
         item
         for item in plan['run']
-        if (projects.stale(options.repo, item) if item.get('step') == 'install' else item['test'] in {*left, *needed})
+        if (
+            item['test'] in old or old & set(item.get('after', []))
+            if item.get('step') == 'install'
+            else item['test'] in {*left, *needed}
+        )
     ]
 
 
@@ -96,11 +107,13 @@ def prove(options):
         'passed': [],
         'failed': [],
         'barred': [],
+        'survived': [],
         'suites': [],
         'waiting': [],
         'not-tested': plan.get('not_tested', []),
         'no-runner': plan.get('no_runner', []),
         'checks': plan.get('checks', []),
+        'not-mutated': list(plan.get('not_mutated', [])),
         'already': sum(1 for item in plan['skip'] if item.get('proven')),
         'too-long': plan['verdict'] == 'too-long' and not options.long,
     }
@@ -121,6 +134,8 @@ def prove(options):
         found[kind].append({'test': test, **said})
         if kind != 'passed':
             broken.add(test)
+        elif 'broken' in said:
+            found['not-mutated'].append(f'{", ".join(item["paths"])}: the tool broke: {said["broken"]}')
         if not options.json:
             print(f'{kind.upper():<8}{test}', flush=True)
     return found
@@ -133,7 +148,10 @@ def show(found):
     for kind in ('failed', 'barred'):
         for item in found[kind]:
             print(f'{kind.upper()} {item["test"]}\n    {item.get("message") or item.get("line")}\n    {item["log"]}')
-    for kind in ('checks', 'waiting', 'suites', 'not-tested', 'no-runner'):
+    for item in found['survived']:
+        for one in item['survivors']:
+            print(f'SURVIVED {one["id"]} {one["say"]}')
+    for kind in ('not-mutated', 'checks', 'waiting', 'suites', 'not-tested', 'no-runner'):
         for name in found[kind]:
             print(f'{kind.upper()} {name}')
     if found['too-long']:
@@ -150,6 +168,7 @@ def main():
     parser.add_argument('--config', type=os.path.abspath)
     parser.add_argument('--tests-config', action='append', default=[], type=os.path.abspath)
     parser.add_argument('--project', default='')
+    parser.add_argument('--by', default='')
     parser.add_argument('--through', default='')
     parser.add_argument('--only', nargs='+', default=[])
     for name in ('--long', '--json'):
@@ -163,7 +182,7 @@ def main():
         print(f'error: {error}', file=sys.stderr)
         return 2
     print(json.dumps(found, ensure_ascii=False, indent=2)) if options.json else show(found)
-    if found['failed'] or found['barred'] or found['checks']:
+    if any(found[name] for name in ('failed', 'barred', 'survived', 'checks')):
         return 1
     return 3 if any(found[name] for name in ('suites', 'not-tested', 'no-runner', 'too-long')) else 0
 

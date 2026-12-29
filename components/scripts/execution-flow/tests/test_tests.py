@@ -16,11 +16,12 @@ sys.path[:0] = [os.path.join(HERE, '..'), os.path.join(HERE, '..', '..', 'repo-m
 
 import marks  # noqa: E402
 from cases import cases  # noqa: E402
-from execution_flow import projects, proof, selection, test_runners, tests_config, tests_of  # noqa: E402
+from execution_flow import ledger, mutation, projects, proof, selection, test_runners, tests_config, tests_of  # noqa: E402
 
 PROGRAM = os.path.join(HERE, '..', 'flow-tests.py')
 PROOF = os.path.join(HERE, '..', 'diff-proof.py')
 CONTROL = os.path.join(HERE, '..', '..', 'change-control', 'change-control.py')
+ERRORS = os.path.join(HERE, 'fake-mutation.py')
 FREIGHT = 'python3 freight/tests/test_price.py'
 TEST = 'import sys, unittest\nsys.path.insert(0, {folder!r})\nimport price\n\n\nclass Price(unittest.TestCase):\n'
 TEST += '    def test_price(self):\n        self.assertEqual(price.price(1), {value})\n\n\n'
@@ -231,6 +232,53 @@ class List(unittest.TestCase):
         """The program of what passed, or of another part of an answer."""
         return [(item['test'].split() + [''] * 3)[3] for item in found[kind]]
 
+    def errors(self, tool=ERRORS):
+        """The options of a merge of that project, with a tool that puts errors in its code."""
+        self.shop()
+        more = cases('errors_put_in_a_kind_of_project')
+        more['mutation']['run'] = more['mutation']['run'].replace('{tool}', f'python3 {tool}')
+        kind = {**cases('a_kind_of_project'), 'lint': [], **more}
+        return '--change-control', CONTROL, *self.config({'kinds': [kind], 'tools': {'shop': 'env -C {root}'}})
+
+    def test_an_error_no_test_sees_needs_an_answer(self):
+        """Only by a merge, only on the lines that changed; the gate asks for it too, and an answer holds."""
+        options = self.errors()
+        self.price(10)
+        self.assertEqual(self.prove(*options)['survived'], [])
+        merge = (*options, '--by', 'merge')
+        self.call('left', *merge, code=1)
+        found = self.prove(*merge, code=1)['survived'][0]
+        named = [one['say'] for one in found['survivors']]
+        self.assertEqual((found['put'], named), (2, ['freight/price.py:2: + 0 became - 0']))
+        self.assertFalse(os.path.exists(os.path.join(self.repo, 'freight', 'made', 'work')))
+        self.call('left', *merge, code=1)
+        self.call('passed', found['test'], code=1)
+        ledger.Ledger(self.data).answer({found['survivors'][0]['id']: {'what': named[0], 'why': 'the same price'}})
+        self.call('passed', found['test'])
+        self.call('left', *merge)
+        self.assertEqual(self.prove(*merge)['already'], 2)
+
+    def test_a_better_test_sees_the_error(self):
+        """The errors are put again when a test changes, and wait for a test that fails."""
+        merge = (*self.errors(), '--by', 'merge')
+        self.write('freight/price.py', 'def price(n):\n    return 10 * n\n\n\ndef double(n):\n    return 2 * n\n')
+        found = self.prove(*merge, code=1)['survived'][0]
+        self.assertEqual(found['survivors'][0]['say'], 'freight/price.py:6: * n became + n')
+        test = TEST.format(folder='freight', value=10)
+        seen = '        self.assertEqual(price.double({n}), {value})\n\n\nif'
+        self.write('freight/tests/test_price.py', test.replace('\n\nif', seen.format(n=3, value=7), 1))
+        self.assertEqual(self.prove(*merge, code=1)['waiting'], [found['test']])
+        self.write('freight/tests/test_price.py', test.replace('\n\nif', seen.format(n=3, value=6), 1))
+        self.assertIn(found['test'], [item['test'] for item in self.prove(*merge)['passed']])
+
+    def test_a_tool_that_breaks_holds_no_work(self):
+        """It says nothing of the tests: the files that got no error are said, as the ones over the limit are."""
+        merge = (*self.errors(tool='/nowhere/tool.py'), '--by', 'merge')
+        self.write('freight/price.py', 'def price(n):\n' + '    n = n + 0\n' * 4 + '    return 10 * n\n')
+        over, broke = self.prove(*merge)['not-mutated']
+        self.assertIn('freight/price.py: 1 changed lines, over the 3', over)
+        self.assertIn('the tool broke', broke)
+
     def test_the_build_comes_before_the_tests(self):
         """The dependencies, the lint, the build, then the tests; what passed stays out, but the build a test needs."""
         options = self.shop()
@@ -380,6 +428,30 @@ class KindsOfProject(unittest.TestCase):
                 self.assertEqual([item['test'] for item in known.lint(changed)[0]], lint)
                 self.assertEqual([item['test'] for item in known.build(changed)[0]], built)
                 self.assertEqual([item['test'] for item in known.test(test)[0]], run)
+
+    def test_the_errors_put_in_each_kind(self):
+        """The tool apart from the project, the lines that changed and the tests of the file."""
+        for name, (texts, tests, lines, commands, options, left) in cases('errors_put_in_a_project').items():
+            config = tests_config.join(
+                tests_config.of_project([], ''), {'tools': {'node': 'N {root}', 'dotnet': 'D {root}'}}
+            )
+            known = projects.Projects(config, '/w', sorted(texts), texts.get)
+            items, _missing, said = mutation.items_of(known, tests, lines, texts.get)
+            with self.subTest(name):
+                self.assertEqual(
+                    [item['test'][: len(one)] for item, one in zip(items, commands, strict=True)], commands
+                )
+                given = items[-1].get('options', {}) if items else {}
+                self.assertEqual({key: given[key] for key in options}, options)
+                self.assertEqual(said, left)
+
+    def test_every_survivor_has_its_answer(self):
+        """A better test, or why it does not matter."""
+        for lines, why in cases('answers_of_the_survivors'):
+            with self.subTest(lines=lines):
+                said = tests_of.answers_wrong(lines, ['1a a.ts:3: x became y', '2b a.ts:4: z became w'])
+                self.assertEqual(bool(said), bool(why), said)
+                self.assertIn(why, said)
 
 
 class Config(unittest.TestCase):

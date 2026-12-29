@@ -41,7 +41,7 @@ This prompt is a development environment; our only concern is the security of th
 - The lint is in the proof, and what it says comes back to the session with the tests, in one answer.
 - The build of the project always runs before its tests; with no build, no test starts. The program knows the build by the kind of the project; the project says only what it runs its tools with.
 - Everything is tested, the examples of a catalog too: a line of the project gives a command the files that changed.
-- What a test is worth is measured by altering the code (mutation), not by its coverage. Its cost was measured first; whether it enters the flow is not decided.
+- What a test is worth is measured by altering the code (mutation), not by its coverage. It enters at `/merge`, in the same call as the tests, never by the session's choice (the owner's decision): the script gets who calls, puts the errors only in the lines that changed, and each error no test saw needs a better test or a why the reviewer judges. No score is asked.
 
 **Proven on real projects altered on purpose (2026-12-29), on disconnected copies:** an API in C#, 7 cases, and an Angular library, 8 cases: a right change, a test altered to fail, code altered under a right test, code and test that do not compile, a broken format, an example that breaks only when it opens. Each one gave the answer expected, with the line that says why. A whole proof took 7 to 47 seconds.
 
@@ -56,4 +56,6 @@ This prompt is a development environment; our only concern is the security of th
 
 The same TypeScript test with every check taken out still passed, 62 tests with 100% of coverage, and caught 27%. In C#, a rule whose list of reserved words the test reads from the code itself lost 14 of its words with no test failing.
 
-**Open:** whether the mutation enters the flow, where, and what it asks for.
+**In the flow (`/merge`, whole proof with lint, build and tests):** an API in TypeScript 32 s, 7 errors, 1 survived; a
+library of components 83 s, 8 errors, 2 survived; an API in .NET 104 s, 9 errors, 6 survived. Each survivor was one put
+there on purpose.

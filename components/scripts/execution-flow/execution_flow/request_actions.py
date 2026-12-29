@@ -171,7 +171,7 @@ def bases(side, run):
 
 def list_tests(side, run):
     """The tests of what changed, less the ones a protection barred and the person went on without."""
-    verdict, data = list_all(side, run['data']['clones'], bases(side, run))
+    verdict, data = list_all(side, run['data']['clones'], bases(side, run), run['skill'])
     without = [name for name in data['tests'] if name in run['data'].get('unproven', [])]
     if without:
         data['tests'] = [name for name in data['tests'] if name not in without]

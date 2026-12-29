@@ -44,6 +44,7 @@ class Ledger:
 
     def __init__(self, data):
         self.path = os.path.join(data, 'tests', 'ledger.jsonl')
+        self.answers = os.path.join(data, 'tests', 'survivors.json')
 
     def add(self, run):
         """Keeps a run; two at the same time keep both."""
@@ -51,6 +52,24 @@ class Ledger:
         with open(self.path, 'a', encoding='utf-8') as file:
             fcntl.flock(file, fcntl.LOCK_EX)
             file.write(json.dumps(run, ensure_ascii=False) + '\n')
+
+    def answered(self):
+        """Why each survivor of a mutation that somebody answered does not matter, by its id."""
+        try:
+            with open(self.answers, encoding='utf-8') as file:
+                return json.load(file)
+        except FileNotFoundError:
+            return {}
+
+    def answer(self, whys):
+        """Keeps why these survivors do not matter."""
+        os.makedirs(os.path.dirname(self.answers), exist_ok=True)
+        with open(f'{self.answers}.lock', 'w', encoding='utf-8') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            whole = {**self.answered(), **whys}
+            with open(f'{self.answers}.new', 'w', encoding='utf-8') as file:
+                json.dump(whole, file, ensure_ascii=False, indent=2)
+            os.replace(f'{self.answers}.new', self.answers)
 
     def of(self, test):
         """The runs of a test, the last one first."""
@@ -62,11 +81,13 @@ class Ledger:
         return [run for run in reversed(runs) if run['test'] == test]
 
     def holding(self, test, paths, now):
-        """The last run for all these paths on the content of now (now(path) is its fingerprint), when it passed."""
+        """The last run for all these paths on the content of now (now(path) is its fingerprint), when it passed, or
+        when every error that survived it has an answer."""
         for run in self.of(test):
             content = run['content']
             if set(paths) <= set(content) and all(now(path) == seen for path, seen in content.items()):
-                return run if run['passed'] else None
+                survived = run.get('survived', [])
+                return run if run['passed'] or survived and set(survived) <= set(self.answered()) else None
         return None
 
     def outputs(self, test, now):

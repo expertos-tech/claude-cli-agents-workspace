@@ -8,9 +8,10 @@ build. The kind of a project is known by its manifest (package.json, *.sln, go.m
 
 A line of lint, build or test is {"when": "<pattern the manifest has>", "files": [...], "run": "<command>"}: every line
 of lint that fits runs; of build and test, the first one. One of test may have "uses", a pattern the test file has.
-A command runs in the folder of the manifest, with {files},
-{path} (one file), {manifest} and {name} (the file, with no folder and no extension). The tool is what the project runs
-its commands with, with {root} for that folder: "bash scripts/node.sh --dir {root}", or "env -C {root}" for the machine.
+"mutation" is the tool that puts errors in the code, and what it needs (mutation.py). A command runs in the folder of
+the manifest, with {files}, {path} (one file; of more, the option before it is said again), {manifest} and {name} (the
+file, with no folder and no extension). The tool is what the project runs its commands with, with {root} for that
+folder: "bash scripts/node.sh --dir {root}", or "env -C {root}" for the machine.
 
 Example:
     projects = Projects(config, "/w/acme", ["web/package.json", "web/src/a.ts"], read)
@@ -23,8 +24,10 @@ import re
 import shlex
 
 from .ledger import BUILD
+from .mutation import is_source
 
-PLACE = re.compile(r'\{(files|path|manifest|name|root)\}')
+PLACE = re.compile(r'\{(files|path|manifest|name|root|id|project|mutate|tests)\}')
+EACH = re.compile(r'(--[\w-]+) \{path\}')
 TOOL = 'tool:'
 
 
@@ -35,8 +38,10 @@ def _is(path, pattern):
 
 def stale(repo, item):
     """Whether the dependencies an install makes are not there, or are older than what they come from."""
-    made, source = (os.path.join(repo, item[name]) for name in ('makes', 'from'))
-    return not os.path.exists(made) or os.path.getmtime(made) < os.path.getmtime(source)
+    made = os.path.join(repo, item['makes'])
+    if not os.path.exists(made):
+        return True
+    return 'from' in item and os.path.getmtime(made) < os.path.getmtime(os.path.join(repo, item['from']))
 
 
 class Projects:
@@ -78,26 +83,32 @@ class Projects:
         found = [line for line in kind[step] if re.search(line.get('when', ''), self.read(manifest) or '')]
         return [line for line in found if 'uses' not in line or re.search(line['uses'], self.read(path) or '')]
 
-    def _command(self, kind, line, manifest, paths):
+    def command(self, kind, text, manifest, paths, more=None):
         """A command on these files; None when nobody said how the project runs its tool."""
-        root, tool = os.path.dirname(manifest) or '.', self.config['tools'].get(kind['tool'])
-        if tool is None:
-            return None
+        tool = self.config['tools'].get(kind['tool'])
+        return None if tool is None else self.fill(f'{tool} {text}', manifest, paths, more)
+
+    def fill(self, text, manifest, paths, more=None):
+        """A text with its places filled for these files; more: other places."""
+        root = os.path.dirname(manifest) or '.'
         inside = [os.path.relpath(path, root) for path in paths]
+        if len(inside) > 1:
+            text = EACH.sub(lambda found: ' '.join(f'{found[1]} {shlex.quote(path)}' for path in inside), text)
         values = {
             'root': shlex.quote(root),
             'files': shlex.join(inside),
-            'path': shlex.join(inside[:1]),
+            'path': shlex.join(inside),
             'manifest': shlex.quote(os.path.basename(manifest)),
             'name': shlex.quote(os.path.basename(paths[0]).partition('.')[0]) if paths else '',
+            **(more or {}),
         }
-        return PLACE.sub(lambda found: values[found[1]], f'{tool} {line["run"]}')
+        return PLACE.sub(lambda found: values[found[1]], text)
 
     def _items(self, step, lines):
         """The answer, of (kind, line, manifest, its files, more to say of it)."""
         items, missing = [], set()
         for kind, line, manifest, paths, more in lines:
-            command = self._command(kind, line, manifest, paths)
+            command = self.command(kind, line['run'], manifest, paths)
             if command is None:
                 missing.add(TOOL + kind['tool'])
             else:
@@ -141,3 +152,21 @@ class Projects:
             for line in self._lines(kind, 'test', manifest, path)
         ]
         return self._items('test', found[:1])
+
+    def of_test(self, test, source):
+        """How errors are put in a file for one test of it: ((the place of the kind, the one of its line of test, its
+        manifest, the project of the file when the tool asks it), the test); None when no tool does it."""
+        for kind, manifest, _mine in self._held([test], 'test'):
+            tool = kind.get('mutation')
+            if not tool or not is_source(source, tool):
+                continue
+            number = kind['test'].index(self._lines(kind, 'test', manifest, test)[0])
+            project = next(self._manifests(source, tool['project']), '') if 'project' in tool else ''
+            root = os.path.dirname(manifest)
+            if (
+                (project and project != manifest)
+                if 'project' in tool
+                else source.startswith(f'{root}/' if root else '')
+            ):
+                return (self.config['kinds'].index(kind), number, manifest, project), test
+        return None

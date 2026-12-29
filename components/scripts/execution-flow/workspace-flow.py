@@ -128,11 +128,16 @@ def run_prove(side, words):
         print(f'PASSED {item["test"]} ({item["seconds"]:.0f} s)')
     if found['waiting']:
         print(f'NOT STARTED {len(found["waiting"])}: what they need did not pass')
-    failed, barred = found['failed'], found['barred']
+    for line in found['not-mutated']:
+        print(f'NO ERRORS PUT IN {line}')
+    failed, barred, survived = found['failed'], found['barred'], found['survived']
     if failed:
         say = [f'failures={item["test"]}' for item in failed]
         say += [f'message={item["test"]}: {item["message"]}; log: {item["log"]}' for item in failed]
         answer = 'failed'
+    elif survived and not barred:
+        say = [f'survivors={one["id"]} {one["say"]}' for item in survived for one in item['survivors']]
+        answer = 'survived'
     elif found['suites']:
         print(
             '\n'.join(
@@ -143,6 +148,8 @@ def run_prove(side, words):
     else:
         say = [f'barred={item["test"]}' for item in barred] + [f'refusal={item["line"]}' for item in barred]
         answer = 'barred' if barred else 'passed'
+    if run['skill'] == 'merge':
+        say += [f'broken={line}' for line in found['not-mutated']]
     sys.stdout.flush()
     given = [word for one in say for word in ('--set', one)]
     go('execution-flow.py', 'done', '--data', side.data, words[0], answer, *given)

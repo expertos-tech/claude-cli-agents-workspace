@@ -3,11 +3,13 @@
 the tests that only share a name with what changed and the ones that already passed on this same content. It adds the
 test of a file that calls what changed, one level only, and those the languages and the project give
 (execution_flow/tests_config.py), and what comes before the tests: the dependencies, the lint of what changed and the
-build of its project (execution_flow/projects.py). A changed file none of them reaches is said: NOT TESTED.
+build of its project (execution_flow/projects.py). For a merge (--by, config.json), the last item puts small errors in
+the lines that changed, to see whether those tests fail (execution_flow/mutation.py). A changed file no test reaches is
+said: NOT TESTED.
 
 Usage:
   flow-tests.py list   --repo <dir> --data <dir> --change-control <file> [--base <ref>] [--config <file>]
-                       [--tests-config <file>]... [--project <name>] [--json]
+                       [--tests-config <file>]... [--project <name>] [--by <who>] [--json]
   flow-tests.py run    --repo <dir> --data <dir> [--through <command>] -- <test> [<argument>]...
   flow-tests.py left   (the options of list)
   flow-tests.py passed --repo <dir> --data <dir> <test>...
@@ -29,6 +31,7 @@ Inputs:
   --through <command>      what runs the test in place of the shell, as the execution record of a workspace; it gets
                            the test after its own words
   --tests-config <file>    what the project says of its tests, over tests-config.json; the last one given wins
+  --by <who>               who asks: request, merge
   --project <name>         the part of those files that is read, beside "*"
   --change-control <file>  its entry, called as it is; --base and --config are given to it
 
@@ -53,11 +56,12 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from execution_flow import projects, proof, selection, test_runners, tests_config  # noqa: E402
+from execution_flow import mutation, projects, proof, selection, test_runners, tests_config  # noqa: E402
 from execution_flow.config import any_of, section  # noqa: E402
 from execution_flow.ledger import BUILD, Ledger, content_of  # noqa: E402
 
 LISTS = section('tests')
+NONE = ([], set(), [])
 
 
 class Failed(Exception):
@@ -170,7 +174,7 @@ def commit_of(repo, path):
 
 def choose(options):
     """The list: {"verdict", "run": [...], "skip": [...], "seconds", "unknown", "no_runner", "not_tested", "gone",
-    "checks", "callers"}."""
+    "checks", "callers", "not_mutated"}."""
     report, ledger = ask(options), Ledger(options.data)
     config = tests_config.of_project(options.tests_config, options.project)
     changes = {change['path']: change['status'][0] for change in report['changes']}
@@ -178,7 +182,7 @@ def choose(options):
     changed = [path for path, status in changes.items() if status != 'D' and path not in material]
     now = functools.cache(lambda name: content_of(options.repo, name))
     files = git(options.repo, 'ls-files', '--cached', '--others', '--exclude-standard').splitlines()
-    run, skip, no_runner, tools = [], [], [], set()
+    run, skip, no_runner, tools, tests_of = [], [], [], set(), {}
     known = projects.Projects(config, options.repo, files, of_change_control(options)[2].read)
     runners = [test_runners.parse(f'{folder} => {command}') for folder, command in config['runners'].items()]
     called, bare = tests_of_callers(options, report, changes, files)
@@ -206,6 +210,8 @@ def choose(options):
                 continue
             test = of_kind[0]['test']
         paths = sorted({*kept, path} - {''})
+        for source in {*paths} & {*changed} if path else ():
+            tests_of.setdefault(source, set()).add(path)
         held = ledger.holding(test, paths, now)
         if held:
             with_what = f' ({held["arguments"]})' if held['arguments'] else ''
@@ -223,7 +229,18 @@ def choose(options):
             item['suite'] = [name for name in kept if any_of(LISTS['files']).search(os.path.basename(name))]
         run.append(item)
     before, missing = steps_before(known, ledger, [*changes], changes, run, now)
-    run, no_runner = [*before, *run], [*sorted(tools | missing), *no_runner]
+    errors, more, not_mutated = steps_after(known, options, tests_of, [*before, *run]) if by_mutation(options) else NONE
+    for item in errors:
+        held = item['step'] == 'mutation' and ledger.holding(item['test'], item['paths'], now)
+        if held:
+            skip.append({'test': item['test'], 'proven': True, 'why': f'its errors were seen at {held["at"]}'})
+    proven_ones = {item['test'] for item in skip}
+    left = [item for item in errors if item['test'] not in proven_ones]
+    needed = {test for item in left for test in item.get('after', [])}
+    errors = [item for item in left if item['step'] == 'mutation' or item['test'] in needed]
+    for item in errors:
+        item['seconds'] = ledger.seconds(item['test'])
+    run, no_runner = [*before, *run, *errors], [*sorted(tools | missing | more), *no_runner]
     seconds = sum(item['seconds'] or 0 for item in run)
     plan = {
         'verdict': '',
@@ -236,9 +253,38 @@ def choose(options):
         'gone': gone,
         'checks': wrong_in(report),
         'callers': bare,
+        'not_mutated': not_mutated,
     }
     plan['verdict'] = verdict_of(plan)
     return plan
+
+
+def by_mutation(options):
+    """Whether who asks wants the errors put in the code."""
+    return options.by in section('mutation')['by']
+
+
+def steps_after(known, options, tests_of, before):
+    """(the errors put in the lines that changed, after everything of before; the tools nobody said how to run; the
+    files left out, and why)."""
+
+    def raw(path):
+        """A file with its line ends as they are, and no mark of its encoding: the tools count its characters."""
+        with open(os.path.join(options.repo, path), encoding='utf-8-sig', errors='replace', newline='') as file:
+            return file.read()
+
+    start = mutation.start_of(options.repo, options.base)
+    tests = {path: sorted(mine) for path, mine in tests_of.items() if mine != {path}}
+    lines = {path: mutation.changed_lines(options.repo, start, path, raw(path)) for path in tests}
+    items, missing, left = mutation.items_of(known, tests, lines, raw)
+    installs = [item['test'] for item in before if item.get('step') == 'install']
+    for item in items:
+        mine = item['step'] == 'mutation'
+        item['after'] = [*([one['test'] for one in before] if mine else installs), *item.get('after', [])]
+        item['why'] = f'errors put in {", ".join(item["paths"])}' if mine else 'the tool that puts errors in the code'
+    # the install of the dependencies empties the folder this tool is in
+    items = [item for item in items if item['step'] == 'mutation' or installs or projects.stale(options.repo, item)]
+    return items, missing, left
 
 
 def steps_before(known, ledger, changed, changes, tests, now):
@@ -313,6 +359,8 @@ def show(plan):
         print(f'NOT THERE: {name}: the configuration of the project names it')
     for name in plan['checks']:
         print(f'FAILED: {name}')
+    for name in plan['not_mutated']:
+        print(f'NO ERRORS PUT IN: {name}')
     if plan['verdict'] == 'too-long':
         print(
             f'TOO LONG: about {plan["seconds"] / 60:.0f} minutes. Show both lists to the person and ask before running.'
@@ -357,6 +405,9 @@ def run(options):
         """The content of what the test is for."""
         return {path: content_of(options.repo, path) for path in listed[test]['paths']}
 
+    errors = listed[test] if listed[test].get('step') == 'mutation' else None
+    if errors:
+        mutation.prepare(options.repo, errors)
     before, start = content(), time.monotonic()
     line = [*shlex.split(options.through), *options.command]
     name = hashlib.sha256(f'{options.repo} {shlex.join(options.command)}'.encode()).hexdigest()[:16]
@@ -369,6 +420,10 @@ def run(options):
     if code == 0 and any(any_of(LISTS['ranNothing']).search(one) for one in proof.lines_of(output)):
         print('flow-tests: it ran no test: that proves nothing', file=sys.stderr)
         code = 1
+    more = {}
+    if errors:
+        mutation.clean(options.repo, errors)
+        more, code = seen_by(options, errors, output, code)
     seconds = round(time.monotonic() - start, 1)
     after = content()
     if code == 0 and after != before:
@@ -383,9 +438,29 @@ def run(options):
         'commit': git(options.repo, 'rev-parse', '--short', 'HEAD'),
         'content': after,
         'output': output,
+        **more,
     }
     Ledger(options.data).add(record)
     return code
+
+
+def seen_by(options, item, output, code):
+    """(what a run of errors leaves in its record, its exit code): 1 with one that no test saw and nobody answered. A
+    tool that breaks says nothing of the tests: it holds no work, and is said."""
+    try:
+        found, put = mutation.survivors(options.repo, item)
+    except mutation.BrokenTool as error:
+        if any(any_of(LISTS['refusals']).search(line) for line in proof.lines_of(output)):
+            return {}, code or 1
+        why = proof.why_failed(proof.lines_of(output)) or str(error)
+        print(f'flow-tests: the tool that puts errors in the code broke: {why}', file=sys.stderr)
+        return {'broken': why}, 0
+    answered = Ledger(options.data).answered()
+    left = [one for one in found if one['id'] not in answered]
+    print(f'flow-tests: {put} errors put in the code, {put - len(found)} seen by the tests', flush=True)
+    for one in left:
+        print(f'SURVIVED {one["id"]} {one["say"]}')
+    return {'put': put, 'survived': [one['id'] for one in found], 'survivors': left}, 1 if left else 0
 
 
 def passed(options):
@@ -441,6 +516,7 @@ def main():
             sub.add_argument('--config', type=os.path.abspath)
             sub.add_argument('--tests-config', action='append', default=[], type=os.path.abspath)
             sub.add_argument('--project', default='')
+            sub.add_argument('--by', default='')
             sub.add_argument('--json', action='store_true')
         else:
             if name == 'run':

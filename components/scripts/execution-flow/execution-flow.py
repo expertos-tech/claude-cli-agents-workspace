@@ -58,6 +58,8 @@ from execution_flow.config import section  # noqa: E402
 from execution_flow.machine import ActionError, Machine, Refused  # noqa: E402
 from execution_flow.store import Store  # noqa: E402
 
+LINE = '\n         '
+
 
 def given(data):
     """What a result gave, for a line of the past."""
@@ -153,7 +155,9 @@ def show(seen, whole):
     for name, value in seen['data'].items():
         if value in ([], '') or not (whole or name in seen['new']):
             continue
-        print(f'DATA   {name} = {", ".join(map(str, value)) if isinstance(value, list) else value}')
+        said = list(map(str, value)) if isinstance(value, list) else [str(value)]
+        long = len(said) > 1 and any(' ' in one for one in said)
+        print(f'DATA   {name} = {(LINE if long else ", ").join(["", *said] if long else said)}')
     for action, may in seen['allows'].items():
         print(f'MAY    {action}' + (f': {may["command"]}' if may['command'] else ''))
         if may['only'] is not None:

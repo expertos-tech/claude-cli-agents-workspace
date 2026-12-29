@@ -55,6 +55,13 @@
     "negationReach": 60,
     "sectionsOfRecord": ["Stopped", "Execution"]
   },
+  "mutation": {
+    "by": ["merge"],
+    "noCode": ["^\\s*$", "^\\s*(//|/\\*|\\*|#)"],
+    "put": ["Killed", "Survived", "NoCoverage", "Timeout"],
+    "survived": ["Survived", "NoCoverage"],
+    "mostCharacters": 80
+  },
   "merge": {
     "documents": ["\\.(md|mmd)$", "(^|/)docs/"],
     "requestFolders": ["requests", "plans", "archive"],

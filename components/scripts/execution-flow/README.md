@@ -47,6 +47,7 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/execution_flow/test_runners.py` | How one test file of a project runs, when only the project knows it |
 | `./execution-flow/execution_flow/ledger.py` | What each test last did, on which content |
 | `./execution-flow/execution_flow/side.py` | One workspace, as its side file describes it |
+| `./execution-flow/execution_flow/mutation.py`, `./execution-flow/mutation-ps.sh` | The errors put in the lines that changed, and which ones no test saw |
 | `./execution-flow/execution_flow/request_actions.py`, `merge_actions.py`, `new_request_actions.py` | What the program does alone, and what a result has to prove, in each flow |
 | `./execution-flow/execution_flow/tests_of.py` | The tests of the clones of a work |
 | `./execution-flow/execution_flow/commit_message.py` | The message of a commit against the format of the workspace, before it runs |
@@ -100,6 +101,12 @@ a command works in the background: Claude Code calls the session back when it en
   (npm, eslint, prettier, tsc, `ng test`, vitest, jest, the runner of Node), `*.sln` and `*.csproj`, `go.mod`,
   `pyproject.toml`. Only the project knows what it runs them with, its script or container: one line for each tool
   (`tools`, `"node": "bash scripts/node.sh --dir {root}"`), asked once, as a runner is.
+- A merge also asks whether the tests are worth something. After they pass, the same call puts small errors in the lines
+  of the code that changed, one at a time (Stryker, in a folder git ignores, never a dependency of the project), and
+  runs the tests of those files. `config.json` says who asks for it (`mutation`, `by`), never the session. An error no
+  test fails with survived, and nothing enters while one has no answer: a better test, proven when the errors are put
+  again, or why it does not matter, which the reviewer judges and is never asked again. There is no score to reach: some
+  errors change nothing anyone can see. The gate asks for it too. A tool that breaks holds no work, and is said.
 - A run that finds no test to run proves nothing: it is a failure, whatever its exit code.
 - The test of a file is found in this order: where its language says it is (`tests-config.json`), the ones
   change-control names, the ones that use it or, with none, those of the files that use it, one level only. The project
@@ -135,7 +142,8 @@ a command works in the background: Claude Code calls the session back when it en
   but nothing says whether a name given holds every case of what changed.
 - A test run with only some of its cases counts as its pass, with those names kept beside it: nothing says yet whether
   they were the right ones.
-- Nothing says whether a test would catch an error in what changed: the mutation was only measured, in the request.
+- The errors are put only in Node and .NET projects, whose tools are in `tests-config.json` (`mutation`); a changed file
+  of another language is said, with no error put in it. A change of a test alone puts none: no line of the code changed.
 - Nothing proves that the runner given for a project is right, only that it names one file: a wrong one shows in what the
   test prints.
 - A pass is held by the files that made the test run and by the test itself. A change in a deeper dependency, two calls

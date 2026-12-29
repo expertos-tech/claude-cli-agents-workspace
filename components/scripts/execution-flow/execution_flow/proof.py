@@ -1,4 +1,5 @@
-"""What a run of a test says, for who has to act on it: passed, barred by a protection, or failed and why.
+"""What a run of a test says, for who has to act on it: passed, barred by a protection, failed and why, or, of the
+errors put in the code, the ones that survived.
 
 Example:
     judge("/w/acme", "/w/.work/flow", "bash a.sh", done)  # ("failed", {"message": "expected 0, got 20", "log": ...})
@@ -40,12 +41,15 @@ def why_failed(lines):
 
 
 def judge(repo, data, test, done):
-    """(passed, barred or failed, what to know of it) of a run of flow-tests.py."""
+    """(passed, barred, survived or failed, what to know of it) of a run of flow-tests.py."""
+    last = next(iter(Ledger(data).of(test)), {})
     if done.returncode == 0:
-        return 'passed', {'seconds': Ledger(data).of(test)[0]['seconds']}
+        return 'passed', {name: last[name] for name in ('seconds', 'put', 'broken') if name in last}
     outputs = Ledger(data).outputs(test, lambda name: content_of(repo, name))
     if not outputs or not os.path.isfile(outputs[0]):
         return 'failed', {'message': (done.stderr or done.stdout).strip()[-400:], 'log': ''}
+    if last.get('survivors'):
+        return 'survived', {**{name: last[name] for name in ('put', 'survivors')}, 'log': outputs[0]}
     lines = lines_of(outputs[0])
     refusal = next((line for line in lines if any_of(section('tests')['refusals']).search(line)), '')
     if refusal:

@@ -37,7 +37,27 @@
           {"when": "\"@angular/build\"", "run": "npx ng test --no-watch --no-coverage --include {path}"},
           {"when": "\"vitest\"", "run": "npx vitest run --coverage.enabled=false {path}"},
           {"when": "\"jest\"", "run": "npx jest --coverage=false --runTestsByPath {path}"}
-        ]
+        ],
+        "mutation": {
+          "files": ["*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.vue"],
+          "not": ["\\.d\\.ts$"],
+          "changed": "lines",
+          "mostLines": 100,
+          "makes": "node_modules/.cache/mutation/node_modules/.package-lock.json",
+          "install": "npm install --prefix node_modules/.cache/mutation --no-audit --no-fund --ignore-scripts @stryker-mutator/core@10.3.0",
+          "run": "sh -c 'PATH=\"$PATH:$PWD/node_modules/.cache/mutation/bin\" exec node node_modules/.cache/mutation/node_modules/@stryker-mutator/core/bin/stryker.js run node_modules/.cache/mutation/{id}.json'",
+          "config": "node_modules/.cache/mutation/{id}.json",
+          "report": "node_modules/.cache/mutation/{id}.report.json",
+          "leaves": ".flow-mutation",
+          "options": {
+            "testRunner": "command",
+            "reporters": ["json"],
+            "concurrency": 4,
+            "cleanTempDir": "always",
+            "allowConsoleColors": false,
+            "logLevel": "warn"
+          }
+        }
       },
       {
         "tool": "dotnet",
@@ -52,9 +72,21 @@
         "files": ["*.cs"],
         "test": [
           {
-            "run": "dotnet test {manifest} --no-build --nologo -v quiet --logger 'console;verbosity=normal' -p:CollectCoverage=false --filter FullyQualifiedName~.{name}."
+            "run": "dotnet test {manifest} --no-build --nologo -v quiet --logger 'console;verbosity=normal' -p:CollectCoverage=false --filter FullyQualifiedName~.{name}.",
+            "names": "FullyQualifiedName~.{name}."
           }
-        ]
+        ],
+        "mutation": {
+          "files": ["*.cs"],
+          "changed": "characters",
+          "project": "*.csproj",
+          "mostLines": 400,
+          "makes": "obj/mutation/tool/dotnet-stryker",
+          "install": "dotnet tool install dotnet-stryker --version 5.2.0 --tool-path obj/mutation/tool",
+          "run": "obj/mutation/tool/dotnet-stryker --project {project} {mutate} --test-case-filter '{tests}' -r json --concurrency 4 -O obj/mutation/out --skip-version-check",
+          "report": "obj/mutation/out/reports/mutation-report.json",
+          "leaves": "obj/mutation/out/logs"
+        }
       },
       {
         "tool": "go",

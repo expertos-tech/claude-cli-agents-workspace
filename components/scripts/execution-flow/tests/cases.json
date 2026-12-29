@@ -204,6 +204,10 @@
       ["failed", "--set", "failures=a", "--set", "message=a: 0 != 1; log: x"]
     ],
     [{ "barred": [{ "test": "b", "line": "no" }] }, ["barred", "--set", "barred=b", "--set", "refusal=no"]],
+    [
+      { "survived": [{ "test": "b", "survivors": [{ "id": "1a", "say": "a.ts:3: > became >=" }] }] },
+      ["survived", "--set", "survivors=1a a.ts:3: > became >="]
+    ],
     [{ "suites": ["b"], "barred": [{ "test": "a", "line": "no" }] }, 1]
   ],
   "texts_of_the_files": {
@@ -253,6 +257,62 @@
     ],
     "build": [{ "run": "grep -r 'def price' --include=*.py ." }]
   },
+  "errors_put_in_a_kind_of_project": {
+    "test": [{ "run": "cd .. && PYTHONDONTWRITEBYTECODE=1 python3 freight/{path}" }],
+    "mutation": {
+      "files": ["*.py"],
+      "changed": "lines",
+      "mostLines": 3,
+      "makes": "made/tool",
+      "install": "touch made/tool",
+      "run": "{tool} made/{id}.json",
+      "config": "made/{id}.json",
+      "report": "made/{id}.report.json",
+      "leaves": "made/work",
+      "options": {}
+    }
+  },
+  "errors_put_in_a_project": {
+    "an api with two tests of a file": [
+      { "api/package.json": "{ \"vitest\": \"5\" }" },
+      { "api/src/price[1].ts": ["api/src/price.test.ts", "api/src/tax.test.ts"] },
+      { "api/src/price[1].ts": [4, 5, 9] },
+      ["N api npm install --prefix node_modules/.cache/mutation", "N api sh -c 'PATH="],
+      { "mutate": ["src/price?1?.ts:4-5", "src/price?1?.ts:9-9"], "commandRunner": { "command": "npx vitest run --coverage.enabled=false src/price.test.ts src/tax.test.ts" } },
+      []
+    ],
+    "a library of components": [
+      { "package.json": "{ \"@angular/build\": \"22\" }" },
+      { "src/a.ts": ["src/a.spec.ts", "src/b.spec.ts"] },
+      { "src/a.ts": [1] },
+      ["N . npm install", "N . sh -c"],
+      { "commandRunner": { "command": "npx ng test --no-watch --no-coverage --include src/a.spec.ts --include src/b.spec.ts" } },
+      []
+    ],
+    "a solution": [
+      { "src/Billing/Billing.csproj": "", "tests/Billing.Tests/Billing.Tests.csproj": "", "src/Billing/Price.cs": "a\r\nbb\r\nc\r\n" },
+      { "src/Billing/Price.cs": ["tests/Billing.Tests/PriceTests.cs", "tests/Billing.Tests/TaxTests.cs"] },
+      { "src/Billing/Price.cs": [2] },
+      ["D tests/Billing.Tests dotnet tool install dotnet-stryker", "D tests/Billing.Tests obj/mutation/tool/dotnet-stryker --project Billing.csproj -m '**/Price.cs{3..7}' --test-case-filter 'FullyQualifiedName~.PriceTests.|FullyQualifiedName~.TaxTests.'"],
+      {},
+      []
+    ],
+    "a language with no tool": [
+      { "go.mod": "" },
+      { "a.go": ["a_test.go"] },
+      { "a.go": [1] },
+      [],
+      {},
+      ["a.go: no tool puts errors in it"]
+    ]
+  },
+  "answers_of_the_survivors": [
+    [["1a => test", "2b => none: the same result"], ""],
+    [["1a => test"], "nothing said of 2b"],
+    [["1a => test", "2b => none:"], "say why"],
+    [["1a => test", "2b => it is fine"], "\"<id> => test\""],
+    [["1a => test", "2b => test", "3c => test"], "no survivor of this step: 3c"]
+  ],
   "commands_of_a_project": {
     "an api in a folder": [
       { "api/package.json": "{ \"build\": \"nest build\", \"lint\": \"tsc --noEmit && eslint .\", \"prettier\": \"3\", \"eslint\": \"9\", \"vitest\": \"5\" }" },

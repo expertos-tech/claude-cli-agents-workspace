@@ -7,6 +7,7 @@ import sys
 
 from . import test_runners, tests_config
 from .config import section
+from .ledger import Ledger
 from .projects import TOOL
 from .side import SideError, said
 
@@ -52,13 +53,22 @@ def with_config(side, clone):
     return [*(word for path in files for word in ('--tests-config', path)), '--project', project_of(clone)]
 
 
-def list_all(side, clones, bases):
-    """The list of every clone, from its base: (verdict, {tests, suites, not_run, no_runner, not_tested, gone,
-    message, time})."""
-    data = {name: [] for name in ('tests', 'suites', 'not_run', 'no_runner', 'not_tested', 'gone', 'message')}
+def list_all(side, clones, bases, by):
+    """The list of every clone, from its base, for who asks, the skill: (verdict, {tests, suites, not_run, no_runner,
+    not_tested, not_mutated, gone, message, time})."""
+    of_plan_too = ('no_runner', 'not_tested', 'not_mutated', 'gone')
+    data = {name: [] for name in ('tests', 'suites', 'not_run', 'message', *of_plan_too)}
     seconds, unknown = 0, 0
     for clone in clones:
-        options = ('--change-control', side.path(side.config['changeControl']), '--base', bases[clone], '--json')
+        options = (
+            '--change-control',
+            side.path(side.config['changeControl']),
+            '--base',
+            bases[clone],
+            '--by',
+            by,
+            '--json',
+        )
         done = call(side, 'list', clone, *options, *with_config(side, clone))
         if done.returncode:
             raise SideError(said(done))
@@ -72,7 +82,7 @@ def list_all(side, clones, bases):
             if 'suite' in item
         ]
         data['not_run'] += [f'{label(clones, clone, item["test"])}: {item["why"]}' for item in plan['skip']]
-        for name, of_plan in (('message', 'checks'), *((one, one) for one in ('no_runner', 'not_tested', 'gone'))):
+        for name, of_plan in (('message', 'checks'), *((one, one) for one in of_plan_too)):
             data[name] += [label(clones, clone, line) for line in plan[of_plan]]
     data['time'] = f'about {seconds:.0f} s' + (f', and {unknown} never timed' if unknown else '')
     for name, verdict in (('no_runner', 'no-runner'), ('message', 'failed'), ('not_tested', 'not-tested')):
@@ -83,9 +93,9 @@ def list_all(side, clones, bases):
 
 
 def prove(side, clones, names, through):
-    """Runs the tests named; through(clone): what runs each. {passed, failed, barred, waiting, suites}, as
-    diff-proof.py."""
-    found = {'passed': [], 'failed': [], 'barred': [], 'waiting': [], 'suites': []}
+    """Runs the tests named; through(clone): what runs each. {passed, failed, barred, survived,
+    waiting, suites, not-mutated}, as diff-proof.py."""
+    found = {name: [] for name in ('passed', 'failed', 'barred', 'survived', 'waiting', 'suites', 'not-mutated')}
     for clone in clones:
         mine = [test for at, test in (unlabel(clones, name) for name in names) if at == clone]
         if not mine:
@@ -97,9 +107,9 @@ def prove(side, clones, names, through):
         if done.returncode not in (0, 1, 3):
             raise SideError(said(done))
         answer = json.loads(done.stdout)
-        for kind in ('passed', 'failed', 'barred'):
+        for kind in ('passed', 'failed', 'barred', 'survived'):
             found[kind] += [{**item, 'test': label(clones, clone, item['test'])} for item in answer[kind]]
-        for kind in ('waiting', 'suites'):
+        for kind in ('waiting', 'suites', 'not-mutated'):
             found[kind] += [label(clones, clone, test) for test in answer[kind]]
     return found
 
@@ -124,6 +134,32 @@ def not_barred(side, clones, names, lines):
         if all(done.returncode for done in tries):
             whys.append(said(tries[0]))
     return '\n'.join(whys)
+
+
+def answers_wrong(lines, survivors):
+    """Why these lines do not answer each of these survivors, "<id> <place>", and no other; '' when they do."""
+    given = [line.partition(' => ') for line in lines]
+    for name, _arrow, what in given:
+        if what.strip() != 'test' and not what.startswith('none:'):
+            return f'"{name}": "<id> => test", once a test was made better, or "<id> => none: <why>"'
+        if what.startswith('none') and not what.partition(':')[2].strip():
+            return f'"{name}": say why it does not matter'
+    names, mine = {one.split()[0] for one in survivors}, {name.strip() for name, _arrow, _what in given}
+    if mine - names:
+        return f'no survivor of this step: {", ".join(sorted(mine - names))}'
+    return f'nothing said of {", ".join(sorted(names - mine))}' if names - mine else ''
+
+
+def keep_answers(side, lines, survivors):
+    """Keeps why the survivors of a line with none do not matter: they are never asked again. Each one, as said."""
+    places = {one.split()[0]: one.partition(' ')[2] for one in survivors}
+    whys = {
+        name.strip(): what.partition(':')[2].strip()
+        for name, _arrow, what in (line.partition(' => ') for line in lines)
+        if what.startswith('none')
+    }
+    Ledger(side.data).answer({name: {'what': places[name], 'why': why} for name, why in whys.items()})
+    return [f'{places[name]}: {why}' for name, why in whys.items()]
 
 
 def runner_wrong(clones, lines, files):
