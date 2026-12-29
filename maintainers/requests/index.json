@@ -5099,6 +5099,30 @@
     },
     {
       "kind": "request",
+      "name": "old-paths-refuse",
+      "path": "maintainers/requests/doing/old-paths-refuse.md",
+      "status": "doing",
+      "summary": "The old paths of the maintenance's scripts refuse",
+      "created": "2026-12-29",
+      "since": "2026-12-29",
+      "history": [
+        {
+          "at": "2026-12-29T20:37:49Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-29T20:37:49Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        }
+      ],
+      "ready": true
+    },
+    {
+      "kind": "request",
       "name": "onboard",
       "path": "maintainers/requests/to-do/onboard.md",
       "status": "to-do",
