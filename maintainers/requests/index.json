@@ -5100,8 +5100,8 @@
     {
       "kind": "request",
       "name": "old-paths-refuse",
-      "path": "maintainers/requests/doing/old-paths-refuse.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/old-paths-refuse.md",
+      "status": "dev",
       "summary": "The old paths of the maintenance's scripts refuse",
       "created": "2026-12-29",
       "since": "2026-12-29",
@@ -5117,9 +5117,21 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-29T21:44:16Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
-      "ready": true
+      "ready": true,
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "d56ab5ea3800f0b7f52477c0dfc61da0906697c0"
+        }
+      ]
     },
     {
       "kind": "request",
