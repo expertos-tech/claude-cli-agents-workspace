@@ -153,111 +153,13 @@ TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_direct.py      # the p
 TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_major.py       # a promotion to qa opened with --major, published
 TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_profiles.py    # each profile, from another folder
 TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_dates.py       # the clock of the versions and release paths, by each profile
-TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_parity_texts.py        # the parity runner on canned data: texts, translation, suites
-TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_parity_compare.py      # the parity runner: two recordings compared
-TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_parity_matrix.py       # the parity runner: the matrix delivered, against the plan
-TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_parity_lab.py          # the parity runner: the lab, the owner, the fixtures' profiles
-TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_parity_runs.py         # the parity runner: a scenario run whole against stand-ins
-TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_builders.py            # the worlds of the parity runner, with no git
-TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_world.py               # the worlds with git: one lab, outside any session
-TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_fresh.py               # what a recording read, and when it is stale, with no git
 bash ./aiwp-cmds/tests/test-side-scripts.sh --tmp <folder>  # the scripts of one side, with stubs, from another folder
 ```
 
 `<folder>` is an existing folder outside this one and under no `.work/clones/` folder, required, with no fallback:
-each module imports `./aiwp-cmds/tests/scratch.py` first, itself or through its support module, which stops with
-exit 2 naming `TMPDIR` when it is unset, not a folder, inside this folder or under a `.work/clones/` folder (the
-parity harness takes every commit, merge, push and rebase there for one of a work's)
-([./docs/testing.md](../testing.md)). The modules of each set share `command_support.py` or `parity_support.py`,
-which hold no test, and a set runs whole with
-`TMPDIR=<folder> python3 -I -m unittest discover -s ./aiwp-cmds/tests -p 'test_command_*.py'` (or
-`'test_parity_*.py'`); the class `Publications` lies in `test_command_promotions.py` and `test_command_fixes.py`.
-
-The parity with the commands of today, in a terminal outside any session (it creates repositories and commits on their
-permanent branches, all inside the lab folder given):
-
-```sh
-python3 -I ./aiwp-cmds/tests/parity.py --lab <empty temporary folder> --base <commit> [--side P|M] [--only S-nnn,...]
-```
-
-It goes on after a failure, runs again only what is missing or stale, and ends with a summary per scenario and per
-row of the inventory in `<lab>/results/`; its `--help` says the rest.
-
-- Both runs take the programs and the suites as `--base` holds them, so a suite runs with the command it was written
-  for; the new scenarios of `./aiwp-cmds/tests/scenarios/` are added as the work tree holds them. The matrix names its
-  base, where its tests read the suites.
-- A scenario has no terminal: its input is empty, it is a session of its own, and an editor or a pager returns at once,
-  for both commands alike. What it leaves running is ended with it.
-- The repositories a builder of a suite makes (the functions `sides.worlds` of the matrix names, `fixture` and its
-  like) are built once per slot of `--jobs`, variant, suite and key (the builder's closure, the variables it reads, the
-  environment, its folder, the tree and the day), marked with [repo-marks](repo-marks.md), and brought back by git at
-  every later case; what the builder set in the shell is replayed. A case runs in the area of its slot, with `BASE`
-  there, left in place by the suite's EXIT trap, and one test name, `test_parityworld`, which every result writes back
-  as the scenario's own. A builder that ran a recorded call, or changed a trap, an option or the umask, is never kept,
-  and the summary names it; a world that cannot be put in place ends its case, not run. `--worlds` prints the worlds of
-  a lab, `--drop-worlds` removes them.
-- A recording is stale when its static key changed (the base, the harness modules that record, repo-marks, the
-  side's facts, or the code of the assembled suite the scenario's run reaches) or when a file of the command or of its
-  components that its new run read changed, or a folder it listed got or lost an entry; access times on the slot's own
-  copy (`<lab>/slots/<n>/`, kept equal to the lab's file by file) tell what it read, and where they do not move every
-  file counts. A recording that is not stale is judged again, failed or not, and not run; one that met its time limit
-  or had no world is always stale. The summary says how many were asked, kept (passed before and now), judged again
-  and run.
-- `--judge` compares again what the lab holds, with the matrix as it is now, and runs nothing; a copy of the lab in
-  another folder is judged the same. With `--kept` it compares the recordings of a lab whatever programs made them,
-  after a change of the matrix or of the comparison: its first line says that they prove nothing of the programs as
-  they are now.
-- Every scenario of the plan is in the matrix or left out with its reason: 387 are in it, 33 are left out, by group
-  step7 (6) and calls no command (27). `--list` prints each one. Every row of the plan, of every step, is proven by a
-  scenario of the run list or names the test that proves it (`elsewhere`).
-- A promotion of today to `qa` or `main`, one call, runs here in the three calls of `promote`: `--open` (with the
-  `--major`, or the `--rc` and `--lock`, the call gave), a `prove` of each commit it named (with the `--test` or
-  `--untested` the call gave), then the publication (with the `--lock`). The proof of a release path of today
-  (`run <work> -- bash tests/check.sh --validations ...` in a `<date>-promote-qa|main` work) is its `prove <work>
-  HEAD`, and the cycle close of a production (`down <date>-promote-main`) is the same publication again,
-  `promote main <work> HEAD`, which closes what is left. A promotion of today of the repositories of `custom/` (`promote main custom ...`, and any call that
-  names one) is one call in both commands, the direct promotion, and runs as it is.
-- A fix of today runs here in the calls of `bugfix`: the maintenance's `bugfix <work> --version` is `bugfix plan
-  <work>`, its `bugfix <work> <tags>` is `bugfix publish <work>` (the tags read from the record), the proof of the fix
-  (`run <work> -- bash tests/check.sh --merge --base origin/qa|origin/main ...`) is `prove <work> HEAD`, its way down
-  (`down <work>`) is `bugfix down <work>` (`O-4`), the proof of a way-down path (`run <work>-to-<lower> -- bash
-  tests/check.sh --validations ...`) is `prove <work>-to-<lower> HEAD`, and its `regularize <upper> <lower>` and
-  `migration <work> ...` are `bugfix regularize` and `bugfix migration`; the product's forms of `bugfix` are the same.
-- In the suite of the maintenance, the helpers that promote to `qa` and make a production ready give the order
-  before `--open`, for both commands (`O-1`: the order comes before the version commit is made).
-- The stand-in of `gh` a suite of today gives in `AIWP_GH` is the profile's `publication.pull_request` in the new
-  run.
-- Where the text of a command is the component's, what must still be there is compared: the names its line cites; the
-  file of a request that moved, where the command of today prints it (`request: <file>`); of `status`, the facts of each path (the branch, the base, ahead, not pushed, uncommitted, in its base, the owner, the
-  request), each in the words of either command (the table is in `./aiwp-cmds/tests/parity/facts.py`); of `run`, what
-  the program it ran printed, in its order.
-- Whether `run` executed its command is a fact of each side, whatever the exit codes. Where only this command executes
-  it, `D-7` admits it only for the lines `no_longer_refused` of the matrix holds, word by word, each refused by the
-  closed list of the command of today and for no other reason: a line of the wrong place or of a remote is never one.
-- A refusal is compared by its reason (`./aiwp-cmds/tests/parity/reasons.py`): of a `close`, each thing each path would
-  lose; of any other, its kind, in the words of either command. A reason the command of today gives and this one does
-  not is a failure; one more is not.
-- A Python traceback of this command, and a failure of it with no refusal or error line, always fail: no admission may
-  name them.
-- A check of a suite that fails only in the new run fails nothing by itself, since a suite asserts the texts of the
-  command of today: it is written in the file of its scenario, and the summary counts them. The differences are what
-  fails. Read those the differences do not explain: a line this command no longer prints is seen only there.
-- Of the secret scan, what counts is that one ran in each call: one the command of today runs and this one does not is a
-  failure, and so are fewer of them; as many or more, or of other commits, are admitted (`D-8`). The summary names,
-  without failing, the scenarios where this command scanned the same commits more than once in a call.
-- The scan of company terms of today has no counterpart (BR-9): where the command of today warns about a term, refuses
-  for it, or keeps one the owner accepted, this one pushes and publishes with no line about it, and the option that
-  keeps a term is a usage error of its publications.
-- What differs and is meant to is in `./aiwp-cmds/tests/parity/matrix.json`, each with its decision and its reason: an
-  admission names the kind of difference, the place, the call, and both values as narrowly as they can be said, and one
-  of a refusal that is gone says which one (`said`, what the command of today must have said): a lock or the refusal of
-  a secret lost in the same call is not admitted. Its decision is one of the plan by its name, or one of the owner by
-  its day (`owner 2026-12-22`); `changes` are the lines of a test of today that cannot run as they are with both
-  commands (a line that reaches the network now that `run` keeps no list of commands), a test of `groups/` changed in a
-  copy defined after its suite. In a scenario that publishes through the facade of its throwaway workspace, a change
-  calls `parity_flow_owner`: that facade gives the new command the place it gives the command of the base compared with
-  (`aiwp-flow.sh`; at the root of the maintenance, its `caw-work.sh`), no wider
-  (`./aiwp-cmds/tests/parity/owner.py`), in the new run only; a root of the maintenance a helper builds again
-  (`flow_fixture`) gets it too. Outside the parity, the root guard of the maintenance (`tests/caw-guard.py`) gives that
-  place to `bash tests/caw-work.sh` and the components folder itself. The head of
-  `./aiwp-cmds/tests/parity/matrix.py` describes each field.
+each module imports `./aiwp-cmds/tests/scratch.py` first, itself or through `command_support.py`, which stops with
+exit 2 naming `TMPDIR` when it is unset, not a folder, inside this folder or under a `.work/clones/` folder (the hooks
+of a work clone take a commit made there, and push it) ([./docs/testing.md](../testing.md)). The modules share
+`command_support.py`, which holds no test, and they run whole with
+`TMPDIR=<folder> python3 -I -m unittest discover -s ./aiwp-cmds/tests -p 'test_command_*.py'`; the class
+`Publications` lies in `test_command_promotions.py` and `test_command_fixes.py`.

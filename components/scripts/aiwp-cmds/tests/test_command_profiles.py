@@ -130,17 +130,12 @@ class Profiles(unittest.TestCase):
 
     def test_the_clock_of_the_dates(self):
         """I-624, I-696, I-874: the versions and the release paths are dated by UTC in the product and by local time in
-        the maintenance, as the command of each side dates them (date -u, date): the one value caller.publication.date
-        the context of a call reads."""
-        old = {'product': 'scripts/aiwp-flow.sh', 'maintenance': 'tests/lib/flow.sh'}
+        the maintenance: the one value caller.publication.date the context of a call reads, from each side's profile."""
         for side, path in PROFILES.items():
             profile = caller.Profile(path)
-            with open(profile.path(old[side]), encoding='utf-8') as handle:
-                read = {'utc' if flag else 'local' for flag in re.findall(r'date( -u)? \+%Y-%m-%d\)', handle.read())}
             ctx = release_context.CallContext(profile, '', False, True)
             self.addCleanup(ctx.close)
             self.assertEqual((side, ctx.clock), (side, {'product': 'utc', 'maintenance': 'local'}[side]))
-            self.assertEqual((side, read), (side, {ctx.clock}))
 
     def test_a_repository_not_adopted(self):
         """I-133: a start from before the adoption is taken by the product and refused by the maintenance."""
