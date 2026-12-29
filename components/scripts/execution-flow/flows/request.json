@@ -153,7 +153,7 @@
     },
     "find-runner": {
       "who": "ai",
-      "do": "Nothing says how one test file of this project runs (no_runner). Read its README, its package file and its scripts, and give the command that runs ONE test file, as runner: \"<folder> => <command>\". folder: the one that holds those tests, or . for all of it. The command runs from the top of the repository and has {path} (the file from the top), {inside} (from that folder) or {name} (no folder, no extension). Never the one of the whole suite. It is asked once for each project.",
+      "do": "Nothing says how one test file of this project runs (no_runner). Read its README, its package file and its scripts, and give the command that runs ONE test file, as runner: \"<folder> => <command>\". folder: the one that holds those tests, or . for all of it. The command runs from the top of the repository and has {path} (the file from the top), {inside} (from that folder) or {name} (no folder, no extension). Never the one of the whole suite. It is asked once for each project. A name as tool:node or tool:dotnet asks how the project runs that tool, as runner: \"tool:node => <what comes before npm, npx or node>\", from the top of the repository, with {root} for the folder of the package: its own script or container, as its README says (bash scripts/node.sh --dir {root}); env -C {root} when it runs on the machine itself.",
       "results": { "found": "save-runner", "need-person": "ask-person" },
       "needs": { "found": ["runner"] },
       "proof": { "found": "runner-valid" }
@@ -189,7 +189,7 @@
     },
     "test": {
       "who": "ai",
-      "do": "One call of prove runs all these tests, keeps each result and goes on by itself to the next step: give it a timeout of 600000, or run it in the background when time says more than 500 s. Call it again if it was cut: what passed does not run again. It leaves only the tests of suites, which never run whole: run each by run-test with the names of the cases of what changed, then prove again.",
+      "do": "One call of prove installs what is missing, runs the lint, the build and all these tests, keeps each result and goes on by itself to the next step: give it a timeout of 600000, or run it in the background when time says more than 500 s. Call it again if it was cut: what passed does not run again. It leaves only the tests of suites, which never run whole: run each by run-test with the names of the cases of what changed, then prove again.",
       "allows": { "prove": null, "run-test": "tests" },
       "results": { "passed": "commit", "failed": "fix", "barred": "ask-barred" },
       "needs": { "failed": ["failures", "message"], "barred": ["barred", "refusal"] },

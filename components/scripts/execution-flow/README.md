@@ -43,6 +43,7 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/execution_flow/selection.py` | Which tests have something to do with a change, from the reasons change-control gives |
 | `./execution-flow/execution_flow/tests_config.py` | The tests the languages and the project give to a changed file |
 | `./execution-flow/execution_flow/proof.py` | What the run of a test says: passed, barred, or failed and why |
+| `./execution-flow/execution_flow/projects.py` | The dependencies, the lint and the build of a project, by its kind |
 | `./execution-flow/execution_flow/test_runners.py` | How one test file of a project runs, when only the project knows it |
 | `./execution-flow/execution_flow/ledger.py` | What each test last did, on which content |
 | `./execution-flow/execution_flow/side.py` | One workspace, as its side file describes it |
@@ -53,7 +54,7 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/execution_flow/next_request.py` | The next request, inside the group of projects |
 | `./execution-flow/execution_flow/hooks.py`, `hooks.json` | The hooks of a session, and their settings |
 | `./execution-flow/diff-proof.py` | Proves a change by itself: finds its tests, runs them, says what is left to decide |
-| `./execution-flow/tests-config.json` | Where the test of a file of each language is, and which files need none |
+| `./execution-flow/tests-config.json` | Where the test of a file of each language is, which files need none, and the lint, the build and the tests of each kind of project |
 | `./execution-flow/config.json` | Every list and limit of the program: the commands that count as a test, the ones that only read, what a commit may run, the minutes before asking. No list is written in the code |
 | `./execution-flow/permissions.json` | What the settings of a workspace allow for the flows: a closed list, each command by its name |
 | `./execution-flow/sides/` | The side file of each workspace |
@@ -90,10 +91,20 @@ a command works in the background: Claude Code calls the session back when it en
 - One call proves a change: `prove <token>`, over `diff-proof.py`, which also runs alone. It finds the tests, runs each
   one not proven on this content yet, keeps the result and answers the step by itself: the session reads only what
   failed, and why.
+- Before the tests come the dependencies that are not there or are old (`npm ci`, from the lock), the lint of the files
+  that changed and the build of their project. The lint comes back with the tests, in one answer; with no build, no
+  test starts. The build of a test that will run always runs, since the test needs what it makes in that clone; one
+  that writes a file of the repository runs again on what it wrote.
+- The kind of a project is known by its manifest, and `tests-config.json` has its commands (`kinds`): `package.json`
+  (npm, eslint, prettier, tsc, `ng test`, vitest, jest, the runner of Node), `*.sln` and `*.csproj`, `go.mod`,
+  `pyproject.toml`. Only the project knows what it runs them with, its script or container: one line for each tool
+  (`tools`, `"node": "bash scripts/node.sh --dir {root}"`), asked once, as a runner is.
+- A run that finds no test to run proves nothing: it is a failure, whatever its exit code.
 - The test of a file is found in this order: where its language says it is (`tests-config.json`), the ones
   change-control names, the ones that use it or, with none, those of the files that use it, one level only. The project
   adds what leaves the pattern in `custom/tests-config.json`: how one test file of a folder runs (`runners`), the tests
-  of a rule of a whole folder (`paths`, a line that ends in `/`), a language of its own, and what needs no test
+  of a rule of a whole folder (`paths`, a line that ends in `/`; a command that is given the files, `{files}`, proves
+  each of them, as a browser check of the examples that changed), a language of its own, and what needs no test
   (`none`).
 - A changed file none of that reaches is `not_tested`, and stops the proof: the one thing about tests the session
   decides. It writes the test, names one that is there (never a command), or says why the file needs none. The answer
@@ -123,6 +134,7 @@ a command works in the background: Claude Code calls the session back when it en
   but nothing says whether a name given holds every case of what changed.
 - A test run with only some of its cases counts as its pass, with those names kept beside it: nothing says yet whether
   they were the right ones.
+- Nothing says whether a test would catch an error in what changed: the mutation was only measured, in the request.
 - Nothing proves that the runner given for a project is right, only that it names one file: a wrong one shows in what the
   test prints.
 - A pass is held by the files that made the test run and by the test itself. A change in a deeper dependency, two calls

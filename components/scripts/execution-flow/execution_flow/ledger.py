@@ -12,19 +12,17 @@ import fcntl
 import hashlib
 import json
 import os
-
-from .config import section
+import subprocess
 
 
 def content_of(repo, path):
-    """The fingerprint of a file, or of every file of a folder; None when it is not there."""
+    """The fingerprint of a file, or of every file of a folder that git does not ignore; None when it is not there."""
     full = os.path.join(repo, path)
     if os.path.isdir(full):
         seen = hashlib.sha256()
-        for folder, folders, names in os.walk(full):
-            folders[:] = sorted(name for name in folders if name not in section('tests')['foldersOutOfContent'])
-            for name in sorted(names):
-                inside = os.path.relpath(os.path.join(folder, name), repo)
+        line = ['git', '-C', repo, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', path]
+        for inside in sorted(set(subprocess.run(line, capture_output=True, text=True, check=True).stdout.split('\0'))):
+            if inside and not os.path.isdir(os.path.join(repo, inside)):
                 seen.update(f'{inside} {content_of(repo, inside)}\n'.encode())
         return seen.hexdigest()
     try:

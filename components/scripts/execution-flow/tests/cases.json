@@ -126,10 +126,12 @@
   ],
   "a_line_holds_every_test_with_none": [
     [["/w/a"], [". => x {path}"], ["b.ts"], ""],
-    [["/w/a"], ["web => x {path}"], ["b.ts"], "no folder of these holds b.ts"],
+    [["/w/a"], ["web => x {path}"], ["b.ts"], "no line of these is for b.ts"],
     [["/w/a"], [". => x"], ["b.ts"], "whole suite"],
+    [["/w/a"], ["tool:node => N {root}"], ["tool:node"], ""],
+    [["/w/a"], [". => x {path}"], ["tool:node"], "no line of these is for tool:node"],
     [["/w/a", "/w/c"], ["c: . => x {path}"], ["c: b.ts"], ""],
-    [["/w/a", "/w/c"], ["c: . => x {path}"], ["a: b.ts"], "no folder of these holds a: b.ts"]
+    [["/w/a", "/w/c"], ["c: . => x {path}"], ["a: b.ts"], "no line of these is for a: b.ts"]
   ],
   "each_kind_of_reason": [
     ["its test by name: a/flow.py", "a/tests/test_flow.py", ["a/flow.py"]],
@@ -229,8 +231,61 @@
   "why_a_test_failed": [
     [["ran 3", "expected 0, received 20", "done"], "expected 0, received 20"],
     [["one", "two"], "one | two"],
+    [["Test run for /w/Billing.Tests.dll", "[xUnit.net 00:00:00.36]     Billing.Tests.PriceTests.OfOne [FAIL]", "Expected: 10"],
+      "[xUnit.net 00:00:00.36]     Billing.Tests.PriceTests.OfOne [FAIL] | Expected: 10"],
     [["npm error could not determine executable to run"],
       "The dependencies of the project may not be installed in this clone: install them before touching the code | npm error could not determine executable to run"],
     [["Error: Cannot find module './price'"], "Error: Cannot find module './price'"]
-  ]
+  ],
+  "a_build_that_writes": [
+    ["sh -c 'echo 1 > made.txt'", 0],
+    ["sh -c 'echo 1 >> made.txt'", 1],
+    ["sh -c 'echo 1 >> made.txt; echo it broke; exit 1'", 1]
+  ],
+  "a_kind_of_project": {
+    "tool": "shop",
+    "manifest": "shop.json",
+    "files": ["*.py"],
+    "install": { "makes": "made/lock", "from": "shop.lock", "run": "sh -c 'mkdir -p made && touch made/lock'" },
+    "lint": [
+      { "when": "tidy", "run": "awk '/TODO/ { print FILENAME, $0; bad = 1 } END { exit bad }' {files}" },
+      { "when": "not there", "run": "false" }
+    ],
+    "build": [{ "run": "grep -r 'def price' --include=*.py ." }]
+  },
+  "commands_of_a_project": {
+    "an api in a folder": [
+      { "api/package.json": "{ \"build\": \"nest build\", \"lint\": \"tsc --noEmit && eslint .\", \"prettier\": \"3\", \"eslint\": \"9\", \"vitest\": \"5\" }" },
+      ["api/src/price.ts", "api/README.md"],
+      "api/src/price.test.ts",
+      ["N api npx eslint --no-warn-ignored src/price.ts", "N api npx prettier --check --ignore-unknown src/price.ts", "N api npx tsc --noEmit"],
+      ["N api npm run build"],
+      ["N api npx vitest run --coverage.enabled=false src/price.test.ts"]
+    ],
+    "a library of components": [
+      { "src/package.json": "{}", "package.json": "{ \"build\": \"ng build\", \"@angular/build\": \"22\", \"vitest\": \"5\" }" },
+      ["src/menu/menu.html"],
+      "src/menu/menu.spec.ts",
+      [],
+      ["N . npm run build"],
+      ["N . npx ng test --no-watch --no-coverage --include src/menu/menu.spec.ts"]
+    ],
+    "a solution": [
+      { "api/Billing.sln": "", "api/src/Billing/Billing.csproj": "", "api/tests/Billing.Tests/Billing.Tests.csproj": "" },
+      ["api/src/Billing/Price.cs"],
+      "api/tests/Billing.Tests/PriceTests.cs",
+      ["D api dotnet format Billing.sln --verify-no-changes --include src/Billing/Price.cs"],
+      ["D api dotnet build Billing.sln --nologo -v quiet"],
+      ["D api/tests/Billing.Tests dotnet test Billing.Tests.csproj --no-build --nologo -v quiet --logger 'console;verbosity=normal' -p:CollectCoverage=false --filter FullyQualifiedName~.PriceTests."]
+    ],
+    "a script of the project": [
+      { "package.json": "{ \"vitest\": \"5\" }", "scripts/layers.test.mjs": "import test from 'node:test';" },
+      ["README.md"],
+      "scripts/layers.test.mjs",
+      [],
+      [],
+      ["N . node --test scripts/layers.test.mjs"]
+    ],
+    "no manifest": [{ "a.ts": "" }, ["a.ts"], "a.spec.ts", [], [], []]
+  }
 }

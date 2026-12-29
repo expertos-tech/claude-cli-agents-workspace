@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """diff-proof: proves a change, by itself: it finds the tests of what changed, runs the ones not proven yet and says
 what is left for someone to think about. Nothing else runs, and what passed on the same content never runs again.
+Before the tests come the dependencies that are not there, the lint of what changed and the build of its project: with
+no build, no test starts.
 
 Usage: diff-proof.py --repo <dir> --data <dir> --change-control <file> [--base <ref>] [--config <file>]
                      [--tests-config <file>]... [--project <name>] [--through <command>] [--long] [--json]
@@ -17,6 +19,7 @@ Answer, as JSON with --json:
   suites      the tests that only run with the names of their cases: flow-tests.py run
   not-tested  the changed files no test reaches: the only ones to think about. They stop the tests, as no-runner does
               (test files nobody said how to run), and as checks (what change-control found wrong in a file)
+  waiting     what did not start, for what it needs failed: the tests of a project that does not build
   already     how many tests had passed on this content
 
 Exit: 0 all proven; 1 a test or a check failed, or was barred; 3 something is left to decide; 2 an error.
@@ -35,7 +38,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from execution_flow import proof  # noqa: E402
+from execution_flow import projects, proof  # noqa: E402
 
 PROGRAM = os.path.join(HERE, 'flow-tests.py')
 
@@ -59,10 +62,34 @@ def listed(options):
     return json.loads(done.stdout)
 
 
+def to_run(options, plan, found):
+    """What to run of a list, in its order: all of it, or the tests named, less those that passed since, with the
+    builds and the dependencies they wait for."""
+    if not options.only:
+        return plan['run']
+    left = []
+    for item in plan['run']:
+        if item['test'] not in options.only or item.get('step') == 'install':
+            continue
+        if call('passed', options, '--', item['test']).returncode == 0:
+            found['already'] += 1
+        else:
+            left.append(item['test'])
+    needed = {test for item in plan['run'] if item['test'] in left for test in item.get('after', [])}
+    return [
+        item
+        for item in plan['run']
+        if (projects.stale(options.repo, item) if item.get('step') == 'install' else item['test'] in {*left, *needed})
+    ]
+
+
 def prove(options):
     """The answer."""
     if options.only:
-        plan = {'verdict': 'some', 'run': [{'test': test} for test in options.only], 'skip': []}
+        plan = {'verdict': 'some', 'run': proof.last_list(options.repo, options.data)['run'], 'skip': []}
+        other = sorted(set(options.only) - {item['test'] for item in plan['run']})
+        if other:
+            raise ValueError(f'{", ".join(other)}: not in the last list')
     else:
         plan = listed(options)
     found = {
@@ -70,6 +97,7 @@ def prove(options):
         'failed': [],
         'barred': [],
         'suites': [],
+        'waiting': [],
         'not-tested': plan.get('not_tested', []),
         'no-runner': plan.get('no_runner', []),
         'checks': plan.get('checks', []),
@@ -78,19 +106,21 @@ def prove(options):
     }
     if plan['verdict'] != 'some' and not (plan['verdict'] == 'too-long' and options.long):
         return found
-    for item in plan['run']:
+    broken = set()
+    for item in to_run(options, plan, found):
         test = item['test']
-        if options.only and call('passed', options, '--', test).returncode == 0:
-            found['already'] += 1
+        if broken & set(item.get('after', [])):
+            found['waiting'].append(test)
+            broken.add(test)
             continue
-        if options.only:
-            item = proof.of_list(options.repo, options.data, test) or item
         if 'suite' in item:
             found['suites'].append(test)
             continue
         done = call('run', options, '--through', options.through, '--', *shlex.split(test))
         kind, said = proof.judge(options.repo, options.data, test, done)
         found[kind].append({'test': test, **said})
+        if kind != 'passed':
+            broken.add(test)
         if not options.json:
             print(f'{kind.upper():<8}{test}', flush=True)
     return found
@@ -103,7 +133,7 @@ def show(found):
     for kind in ('failed', 'barred'):
         for item in found[kind]:
             print(f'{kind.upper()} {item["test"]}\n    {item.get("message") or item.get("line")}\n    {item["log"]}')
-    for kind in ('checks', 'suites', 'not-tested', 'no-runner'):
+    for kind in ('checks', 'waiting', 'suites', 'not-tested', 'no-runner'):
         for name in found[kind]:
             print(f'{kind.upper()} {name}')
     if found['too-long']:

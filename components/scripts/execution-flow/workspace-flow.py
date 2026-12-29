@@ -126,6 +126,8 @@ def run_prove(side, words):
     found = tests_of.prove(side, run['data']['clones'], tests_of_step(run), lambda clone: through(side, run, clone))
     for item in found['passed']:
         print(f'PASSED {item["test"]} ({item["seconds"]:.0f} s)')
+    if found['waiting']:
+        print(f'NOT STARTED {len(found["waiting"])}: what they need did not pass')
     failed, barred = found['failed'], found['barred']
     if failed:
         say = [f'failures={item["test"]}' for item in failed]

@@ -16,7 +16,7 @@ sys.path[:0] = [os.path.join(HERE, '..'), os.path.join(HERE, '..', '..', 'repo-m
 
 import marks  # noqa: E402
 from cases import cases  # noqa: E402
-from execution_flow import proof, selection, test_runners, tests_config, tests_of  # noqa: E402
+from execution_flow import projects, proof, selection, test_runners, tests_config, tests_of  # noqa: E402
 
 PROGRAM = os.path.join(HERE, '..', 'flow-tests.py')
 PROOF = os.path.join(HERE, '..', 'diff-proof.py')
@@ -219,6 +219,76 @@ class List(unittest.TestCase):
         self.price(10)
         self.assertEqual(self.prove('--only', FREIGHT)['already'], 1)
 
+    def shop(self, tools=True):
+        """The options of a project of an invented tool, which says what it does; its dependencies are not there."""
+        self.write('freight/shop.json', '{"lint": "tidy"}\n')
+        self.write('freight/shop.lock', '1\n')
+        self.write('.gitignore', '__pycache__/\nmade/\n')
+        part = {'kinds': [cases('a_kind_of_project')], **({'tools': {'shop': 'env -C {root}'}} if tools else {})}
+        return '--change-control', CONTROL, *self.config(part)
+
+    def steps(self, found, kind='passed'):
+        """The program of what passed, or of another part of an answer."""
+        return [(item['test'].split() + [''] * 3)[3] for item in found[kind]]
+
+    def test_the_build_comes_before_the_tests(self):
+        """The dependencies, the lint, the build, then the tests; what passed stays out, but the build a test needs."""
+        options = self.shop()
+        self.price(10)
+        found = self.prove(*options)
+        self.assertEqual(self.steps(found), ['sh', 'awk', 'grep', ''])
+        found = self.prove(*options)
+        self.assertEqual((found['passed'], found['already']), ([], 1))
+        self.call('left', *options)
+        self.write('freight/tests/test_price.py', TEST.format(folder='freight', value=10) + '\n')
+        self.assertEqual(self.steps(self.prove(*options)), ['awk', 'grep', ''])
+
+    def test_with_no_build_no_test_starts(self):
+        """The build that failed comes back with what it said; once it is right, only what is left runs."""
+        options = self.shop()
+        self.write('freight/price.py', 'def cost(n):\n    return 10 * n\n')
+        found = self.prove(*options, code=1)
+        self.assertEqual((self.steps(found, 'failed'), found['waiting']), (['grep'], [FREIGHT]))
+        named = [item['test'] for item in found['failed']]
+        self.price(10)
+        self.assertEqual(self.steps(self.prove('--only', *named)), ['grep'])
+        self.assertEqual(self.steps(self.prove(*options)), ['awk', 'grep', ''])
+
+    def test_a_build_that_writes_a_file_of_the_repository(self):
+        """It builds again on what it wrote; one that never ends the same proves nothing."""
+        self.write('freight/shop.json', '{}\n')
+        self.price(10)
+        for line, code in cases('a_build_that_writes'):
+            kind = {'tool': 'shop', 'manifest': 'shop.json', 'files': ['*.py'], 'build': [{'run': line}]}
+            options = self.config({'kinds': [kind], 'tools': {'shop': 'env -C {root}'}})
+            with self.subTest(line):
+                found = self.prove('--change-control', CONTROL, *options, code=code)
+                self.assertEqual(len(found['failed']), code)
+                self.assertIn('it broke' if 'broke' in line else '', found['failed'][0]['message'] if code else '')
+
+    def test_the_lint_comes_back_with_the_tests(self):
+        """Both in one answer: a lint that fails holds no test."""
+        options = self.shop()
+        self.write('freight/price.py', 'def price(n):\n    return 10 * n  # TODO\n')
+        found = self.prove(*options, code=1)
+        self.assertEqual((self.steps(found, 'failed'), found['waiting']), (['awk'], []))
+        self.assertIn(FREIGHT, [item['test'] for item in found['passed']])
+
+    def test_a_tool_nobody_said_how_to_run(self):
+        """It is asked, once, and nothing runs before."""
+        options = self.shop(tools=False)
+        self.price(10)
+        found = self.prove(*options, code=3)
+        self.assertEqual((found['no-runner'], found['passed']), (['tool:shop'], []))
+
+    def test_a_run_of_no_test_proves_nothing(self):
+        """A filter that finds no test passes for the runner, never here."""
+        control = ('--change-control', CONTROL)
+        self.write('order/show.py', 'print(1)\n')
+        line = "echo 'No test matches the given testcase filter' {files}"
+        found = self.prove(*control, *self.config({'paths': {'order/show.py': [line]}}), code=1)
+        self.assertIn('No test matches', found['failed'][0]['message'])
+
     def test_why_a_test_failed(self):
         """The lines that say it, else the last ones; a clone with nothing installed is said first."""
         for lines, why in cases('why_a_test_failed'):
@@ -246,15 +316,15 @@ class List(unittest.TestCase):
         self.assertEqual([item['test'] for item in found['passed']], ['python3 tax/tests/test_price.py'])
 
     def test_the_test_of_a_folder(self):
-        """It runs when anything in it changes, a command too; it proves no file by itself, and is said when gone."""
+        """It runs when anything in it changes, a command too; it proves a file only when it is given it."""
         control = ('--change-control', CONTROL)
         self.write('order/show.py', 'print(1)\n')
-        rules = {'order/': ['tax/tests/test_price.py', 'grep -c print {files}', 'order/tests/gone.py']}
+        rules = {'order/': ['tax/tests/test_price.py', 'grep -c print', 'order/tests/gone.py']}
         plan = json.loads(self.call('list', *control, '--json', *self.config({'paths': rules})))
-        self.assertEqual(
-            [item['test'] for item in plan['run']], ['grep -c print order/show.py', 'python3 tax/tests/test_price.py']
-        )
+        self.assertEqual([item['test'] for item in plan['run']], ['grep -c print', 'python3 tax/tests/test_price.py'])
         self.assertEqual((plan['not_tested'], plan['gone']), (['order/show.py'], ['order/: order/tests/gone.py']))
+        found = self.prove(*control, *self.config({'paths': {'order/': ['grep -c print {files}']}}))
+        self.assertEqual([item['test'] for item in found['passed']], ['grep -c print order/show.py'])
 
     def test_a_check_of_a_file_that_fails(self):
         """What change-control finds wrong in it stops the proof."""
@@ -292,6 +362,22 @@ class Runners(unittest.TestCase):
                 said = tests_of.runner_wrong(clones, lines, files)
                 self.assertEqual(bool(said), bool(why))
                 self.assertIn(why, said)
+
+
+class KindsOfProject(unittest.TestCase):
+    """What the configuration of the program says of each kind of project."""
+
+    def test_the_commands_of_each_kind(self):
+        """Of a change in a repository: its lint, its build and how one test of it runs."""
+        for name, (texts, changed, test, lint, built, run) in cases('commands_of_a_project').items():
+            config = tests_config.join(
+                tests_config.of_project([], ''), {'tools': {'node': 'N {root}', 'dotnet': 'D {root}'}}
+            )
+            known = projects.Projects(config, '/w', sorted(texts), texts.get)
+            with self.subTest(name):
+                self.assertEqual([item['test'] for item in known.lint(changed)[0]], lint)
+                self.assertEqual([item['test'] for item in known.build(changed)[0]], built)
+                self.assertEqual([item['test'] for item in known.test(test)[0]], run)
 
 
 class Config(unittest.TestCase):

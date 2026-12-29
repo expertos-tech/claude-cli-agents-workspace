@@ -3,7 +3,8 @@
 A runner is one line, "<folder> => <command>": the folder of the repository whose tests it runs ("." is all of it), and
 a command with {path} (the file, from the top of the repository), {inside} (from that folder) or {name} (with no folder
 and no extension). So a runner always runs one file, never the whole suite. The nearest folder wins. The configuration
-of the project keeps them (tests_config.py).
+of the project keeps them (tests_config.py). A line may also be of a tool, "tool:node => <what comes before each command
+of it>" (projects.py).
 
 Example:
     runners = [parse("web => npm --prefix web test -- {inside}")]
@@ -13,6 +14,8 @@ Example:
 import os
 import re
 import shlex
+
+from .projects import TOOL
 
 UNKNOWN = '<the project test runner> '
 LINE = re.compile(r'(?P<folder>\S+) => (?P<command>\S.*)', re.DOTALL)
@@ -24,6 +27,8 @@ def parse(line):
     found = LINE.fullmatch(line.strip())
     if not found:
         raise ValueError(f'"{line}" is not "<folder> => <command>"')
+    if found['folder'].startswith(TOOL):
+        return found['folder'], found['command']
     if not FILE.search(found['command']):
         raise ValueError(f'"{line}" runs the whole suite: the command needs {{path}}, {{inside}} or {{name}}')
     return os.path.normpath(found['folder']), found['command']

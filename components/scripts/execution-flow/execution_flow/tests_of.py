@@ -7,6 +7,7 @@ import sys
 
 from . import test_runners, tests_config
 from .config import section
+from .projects import TOOL
 from .side import SideError, said
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -82,8 +83,9 @@ def list_all(side, clones, bases):
 
 
 def prove(side, clones, names, through):
-    """Runs the tests named; through(clone): what runs each. {passed, failed, barred, suites}, as diff-proof.py."""
-    found = {'passed': [], 'failed': [], 'barred': [], 'suites': []}
+    """Runs the tests named; through(clone): what runs each. {passed, failed, barred, waiting, suites}, as
+    diff-proof.py."""
+    found = {'passed': [], 'failed': [], 'barred': [], 'waiting': [], 'suites': []}
     for clone in clones:
         mine = [test for at, test in (unlabel(clones, name) for name in names) if at == clone]
         if not mine:
@@ -97,7 +99,8 @@ def prove(side, clones, names, through):
         answer = json.loads(done.stdout)
         for kind in ('passed', 'failed', 'barred'):
             found[kind] += [{**item, 'test': label(clones, clone, item['test'])} for item in answer[kind]]
-        found['suites'] += [label(clones, clone, test) for test in answer['suites']]
+        for kind in ('waiting', 'suites'):
+            found[kind] += [label(clones, clone, test) for test in answer[kind]]
     return found
 
 
@@ -135,9 +138,13 @@ def runner_wrong(clones, lines, files):
     left = []
     for name in files:
         clone, path = unlabel(clones, name)
-        if test_runners.command_of(test_runners.UNKNOWN + path, given[clone]) is None:
+        if path.startswith(TOOL):
+            held = path in dict(given[clone])
+        else:
+            held = test_runners.command_of(test_runners.UNKNOWN + path, given[clone]) is not None
+        if not held:
             left.append(name)
-    return f'no folder of these holds {", ".join(left)}' if left else ''
+    return f'no line of these is for {", ".join(left)}' if left else ''
 
 
 def keep_runners(side, clones, lines):
@@ -145,7 +152,8 @@ def keep_runners(side, clones, lines):
     for line in lines:
         clone, line = unlabel(clones, line)
         folder, command = test_runners.parse(line)
-        tests_config.keep(learned(side, clone), project_of(clone), {'runners': {folder: command}})
+        part = {'tools': {folder[len(TOOL) :]: command}} if folder.startswith(TOOL) else {'runners': {folder: command}}
+        tests_config.keep(learned(side, clone), project_of(clone), part)
 
 
 def read_proof(clones, line):

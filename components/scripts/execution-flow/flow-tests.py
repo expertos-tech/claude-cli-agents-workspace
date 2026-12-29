@@ -2,7 +2,8 @@
 """flow-tests: what to test in a change, and only that. It asks change-control, which does not change, and leaves out
 the tests that only share a name with what changed and the ones that already passed on this same content. It adds the
 test of a file that calls what changed, one level only, and those the languages and the project give
-(execution_flow/tests_config.py). A changed file none of them reaches is said: NOT TESTED.
+(execution_flow/tests_config.py), and what comes before the tests: the dependencies, the lint of what changed and the
+build of its project (execution_flow/projects.py). A changed file none of them reaches is said: NOT TESTED.
 
 Usage:
   flow-tests.py list   --repo <dir> --data <dir> --change-control <file> [--base <ref>] [--config <file>]
@@ -52,7 +53,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from execution_flow import proof, selection, test_runners, tests_config  # noqa: E402
+from execution_flow import projects, proof, selection, test_runners, tests_config  # noqa: E402
 from execution_flow.config import any_of, section  # noqa: E402
 from execution_flow.ledger import Ledger, content_of  # noqa: E402
 
@@ -117,7 +118,7 @@ def holding(repo, pattern):
 def tests_of_config(options, config, changed, files):
     """The tests the languages and the project give to what changed: ({test: (its path, the paths it is for, why)},
     the changed files they are for, the tests of the project that are not there). The one of a folder is a rule of all
-    of it: no proof of each file."""
+    of it: no proof of each file, unless it is given them, {files}."""
     _base, runners, now = of_change_control(options)
     found, proven, gone = {}, set(), []
 
@@ -140,7 +141,7 @@ def tests_of_config(options, config, changed, files):
             else:
                 gone.append(f'{where}: {test}')
                 continue
-            if not where.endswith('/'):
+            if not where.endswith('/') or '{files}' in test:
                 proven.add(path)
         if path in proven:
             continue
@@ -177,7 +178,8 @@ def choose(options):
     changed = [path for path, status in changes.items() if status != 'D' and path not in material]
     now = functools.cache(lambda name: content_of(options.repo, name))
     files = git(options.repo, 'ls-files', '--cached', '--others', '--exclude-standard').splitlines()
-    run, skip, no_runner = [], [], []
+    run, skip, no_runner, tools = [], [], [], set()
+    known = projects.Projects(config, options.repo, files, of_change_control(options)[2].read)
     runners = [test_runners.parse(f'{folder} => {command}') for folder, command in config['runners'].items()]
     called, bare = tests_of_callers(options, report, changes, files)
     given, proven, gone = tests_of_config(options, config, changed, files)
@@ -195,10 +197,14 @@ def choose(options):
         if not kept:
             skip.append({'test': test, 'why': '; '.join(left)})
             continue
-        test = test_runners.command_of(test, runners)
+        named, test = test, test_runners.command_of(test, runners)
         if test is None:
-            no_runner.append(path)
-            continue
+            of_kind, missing = known.test(named[len(test_runners.UNKNOWN) :])
+            tools |= missing
+            if not of_kind:
+                no_runner += [] if missing else [path]
+                continue
+            test = of_kind[0]['test']
         paths = sorted({*kept, path} - {''})
         held = ledger.holding(test, paths, now)
         if held:
@@ -211,11 +217,13 @@ def choose(options):
                 }
             )
             continue
-        item = {'test': test, 'paths': paths, 'why': why, 'seconds': ledger.seconds(test)}
+        item = {'test': test, 'path': path, 'paths': paths, 'why': why, 'seconds': ledger.seconds(test)}
         # a suite that is all new changed whole: it runs whole
         if path and changes.get(path) != 'A' and selection.is_suite(options.repo, path):
             item['suite'] = [name for name in kept if any_of(LISTS['files']).search(os.path.basename(name))]
         run.append(item)
+    before, missing = steps_before(known, ledger, [*changes], changes, run, now)
+    run, no_runner = [*before, *run], [*sorted(tools | missing), *no_runner]
     seconds = sum(item['seconds'] or 0 for item in run)
     plan = {
         'verdict': '',
@@ -231,6 +239,31 @@ def choose(options):
     }
     plan['verdict'] = verdict_of(plan)
     return plan
+
+
+def steps_before(known, ledger, changed, changes, tests, now):
+    """(what runs before these tests: the dependencies, the lint of what changed and the build, each less what passed on
+    this content; the tools nobody said how to run). A build of a test that will run always runs: the test needs what it
+    makes, in this clone. Each item, and each test, gets what it waits for: after."""
+    there = [path for path in changed if changes[path] != 'D']
+    of_tests = {item['path'] for item in tests} - {''}
+    lint, missing = known.lint(there)
+    lint = [item for item in lint if not ledger.holding(item['test'], item['paths'], now)]
+    build, more = known.build([*changed, *of_tests])
+    needed = {item['test'] for item in (known.build(of_tests)[0] if all(item['path'] for item in tests) else build)}
+    build = [item for item in build if item['test'] in needed or not ledger.holding(item['test'], item['paths'], now)]
+    # a test of no kind of project (a script of the project, on a folder) waits for every build
+    install, last = known.install([*changed, *of_tests]) if lint or build or tests else ([], set())
+    installs, builds = [item['test'] for item in install], [item['test'] for item in build]
+    for item in [*lint, *build]:
+        item['after'] = installs
+    for item in tests:
+        mine = [one['test'] for one in known.build([item['path']])[0]] if item['path'] else builds
+        item['after'] = [*installs, *(one for one in mine if one in builds)]
+    found = [*install, *lint, *build]
+    for item in found:
+        item.update(seconds=ledger.seconds(item['test']), why=f'{item["step"]} of {", ".join(item["paths"])}')
+    return found, missing | more | last
 
 
 def wrong_in(report):
@@ -326,10 +359,18 @@ def run(options):
     name = hashlib.sha256(f'{options.repo} {shlex.join(options.command)}'.encode()).hexdigest()[:16]
     output = os.path.join(options.data, 'tests', 'output', f'{name}.log')
     code = shown(line, None if options.through else options.repo, output)
+    if code == 0 and listed[test].get('step') == 'build' and content() != before:
+        print('flow-tests: the build wrote files of the repository, part of the change now: built again', flush=True)
+        before = content()
+        code = shown(line, None if options.through else options.repo, output)
+    if code == 0 and any(any_of(LISTS['ranNothing']).search(one) for one in proof.lines_of(output)):
+        print('flow-tests: it ran no test: that proves nothing', file=sys.stderr)
+        code = 1
     seconds = round(time.monotonic() - start, 1)
-    if content() != before:
-        print('flow-tests: what it tests changed while it ran: the result was not kept', file=sys.stderr)
-        return code or 1
+    after = content()
+    if code == 0 and after != before:
+        print('flow-tests: what it tests changed while it ran: the pass was not kept', file=sys.stderr)
+        return 1
     record = {
         'test': test,
         'arguments': shlex.join(options.command[len(shlex.split(test)) :]),
@@ -337,7 +378,7 @@ def run(options):
         'seconds': seconds,
         'at': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
         'commit': git(options.repo, 'rev-parse', '--short', 'HEAD'),
-        'content': before,
+        'content': after,
         'output': output,
     }
     Ledger(options.data).add(record)

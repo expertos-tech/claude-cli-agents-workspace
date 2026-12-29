@@ -19,10 +19,10 @@ def list_path(repo, data):
     return os.path.join(data, 'tests', f'list-{os.path.realpath(repo).strip("/").replace("/", "-")}.json')
 
 
-def of_list(repo, data, test):
-    """What the last list says of a test; None when it has none like it."""
+def last_list(repo, data):
+    """The last list of tests of a repository, as flow-tests.py made it."""
     with open(list_path(repo, data), encoding='utf-8') as file:
-        return next((item for item in json.load(file)['run'] if item['test'] == test), None)
+        return json.load(file)
 
 
 def lines_of(path):
@@ -35,7 +35,7 @@ def why_failed(lines):
     """The lines that say why a test failed; the last ones when none of them does."""
     lists = section('tests')
     hints = [one['say'] for one in lists['hints'] if any(any_of(one['when']).search(line) for line in lines)]
-    telling = [line for line in lines if any_of(lists['linesOfFailure']).search(line)]
+    telling = list(dict.fromkeys(line for line in lines if any_of(lists['linesOfFailure']).search(line)))
     return ' | '.join([*hints, *(telling or lines[-lists['mostLines'] :])[: lists['mostLines']]])
 
 

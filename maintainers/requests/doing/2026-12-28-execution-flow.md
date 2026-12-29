@@ -36,4 +36,24 @@ This prompt is a development environment; our only concern is the security of th
 
 **Measured on 48 past commits of 4 projects:** files that no test reaches: 36 of 480 in three of them; 269 of 739 in a library of components, more than half of them examples of its catalog, which one line of the project leaves out.
 
-**Open:** the lint and the build of a project are not in the proof; a review found a line the lint refuses. A `script` of a language, in the configuration of the project, can run it.
+**Decided on 2026-12-29:**
+
+- The lint is in the proof, and what it says comes back to the session with the tests, in one answer.
+- The build of the project always runs before its tests; with no build, no test starts. The program knows the build by the kind of the project; the project says only what it runs its tools with.
+- Everything is tested, the examples of a catalog too: a line of the project gives a command the files that changed.
+- What a test is worth is measured by altering the code (mutation), not by its coverage. Its cost was measured first; whether it enters the flow is not decided.
+
+**Proven on real projects altered on purpose (2026-12-29), on disconnected copies:** an API in C#, 7 cases, and an Angular library, 8 cases: a right change, a test altered to fail, code altered under a right test, code and test that do not compile, a broken format, an example that breaks only when it opens. Each one gave the answer expected, with the line that says why. A whole proof took 7 to 47 seconds.
+
+**Cost of the mutation, one round with only the tests of the files:**
+
+| Project | What was altered | Errors tried | Time | Caught |
+| --- | --- | --- | --- | --- |
+| API in TypeScript | one file | 107 | 10 s | 92% |
+| API in TypeScript | 21 lines of it | 25 | 7 s | 92% |
+| API in C# | one file | 19 | 75 s | 89% |
+| API in C# | four files | 202 | 104 s | 71% |
+
+The same TypeScript test with every check taken out still passed, 62 tests with 100% of coverage, and caught 27%. In C#, a rule whose list of reserved words the test reads from the code itself lost 14 of its words with no test failing.
+
+**Open:** whether the mutation enters the flow, where, and what it asks for.

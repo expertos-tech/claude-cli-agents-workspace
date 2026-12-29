@@ -9,8 +9,11 @@ A configuration is {"<project>": {...}}, "*" being every project, with any of th
     none            why it needs no test, when none was found
   runners    {"web/": "npm --prefix web test -- {inside}"}: how one test file of a folder runs (test_runners.py)
   paths      {"src/": ["scripts/check-layers.test.mjs"]}: the tests of a folder (its line ends in /) or of a file: a
-             test file, or a command, with {files} or not
+             test file, or a command; one of a folder proves its files only when it is given them, {files}
   none       {"src/version.ts": "made by the build"}: why a file needs no test
+  kinds      the lint, the build and the tests of a kind of project (projects.py); the one of a project takes the
+             place of the one with its tool and manifest
+  tools      {"node": "bash scripts/node.sh --dir {root}"}: what comes before each command of a tool
 The languages of the program are in tests-config.json, beside it; each file given comes before the one before it.
 
 Example:
@@ -27,7 +30,7 @@ from .config import any_of, section
 from .selection import own_subject
 
 DEFAULT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tests-config.json')
-EMPTY = {'languages': [], 'runners': {}, 'paths': {}, 'none': {}}
+EMPTY = {'kinds': [], 'tools': {}, 'languages': [], 'runners': {}, 'paths': {}, 'none': {}}
 LISTS = section('tests')
 PLACE = re.compile(r'\{(dir|name|ext)\}')
 ANYWHERE = '**/'
@@ -52,7 +55,11 @@ def join(base, part):
     paths = {where: list(tests) for where, tests in base['paths'].items()}
     for where, tests in part.get('paths', {}).items():
         paths[where] = [*paths.get(where, []), *(test for test in tests if test not in paths.get(where, []))]
+    mine = part.get('kinds', [])
+    replaced = {(kind['tool'], kind['manifest']) for kind in mine}
     return {
+        'kinds': [*mine, *(kind for kind in base['kinds'] if (kind['tool'], kind['manifest']) not in replaced)],
+        'tools': {**base['tools'], **part.get('tools', {})},
         'languages': [*part.get('languages', []), *base['languages']],
         'runners': {**base['runners'], **part.get('runners', {})},
         'paths': paths,
