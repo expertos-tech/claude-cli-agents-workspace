@@ -4,6 +4,27 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Flows of request, merge and new-request (minor)
+
+#### Added
+
+- `/request`, `/merge` and `/new-request` run as flows: a program says each step, does what needs no decision (the
+  tests of the difference, the commit, the closing board) and lets a step run only what it authorizes.
+- A flow that does not fit the work is released only by the person, in a terminal: `bash scripts/flow.sh free`.
+
+#### Changed
+
+- `/request` with a typed text does the work at once, from a draft, with no request in the index; `/merge` records it
+  in `dev`, already concluded.
+- Only the tests of what changed run, never again one that passed on the same content; `/merge` puts errors in the
+  changed code to see that the tests catch them, and an agent reads the tests only where none could be put.
+- The closing board opens with a summary of the work for the person, and its next request is of the same project or
+  group.
+
+#### After updating
+
+- Restart Claude Code after `aiwp update`, so the session takes the hooks and permissions of the flows.
+
 ### One command for the product and the maintenance (minor)
 
 #### Changed
