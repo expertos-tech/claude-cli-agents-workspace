@@ -28,7 +28,7 @@ SLEEPS = re.compile(r'(?<![\w./-])sleep\s+(?P<time>\d+(?:\.\d+)?)(?P<unit>[smhd]
 UNITS = {'': 1, 's': 1, 'm': 60, 'h': 3600, 'd': 86400}
 TESTS = re.compile(
     r'(?<![\w./-])(python3? (-\S+ )*-m (unittest|pytest)|pytest'
-    r'|go test|dotnet test|cargo test|mvn\S* .*test|gradlew? .*test'
+    r'|go test|\bng test|\bnode (-\S+ )*--test\b|dotnet test|cargo test|mvn\S* .*test|gradlew? .*test'
     r'|(npm|pnpm|yarn)( run)? test|npx (jest|vitest|playwright)|(bash|sh|python3?) (-\S+ )*\S*\btest[-_][\w.-]+)'
 )
 COMMIT = re.compile(r'\bgit\b[^|;&]*\bcommit\b')
