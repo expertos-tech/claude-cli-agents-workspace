@@ -152,7 +152,7 @@ def run_prove(side, words):
         say += [f'broken={line}' for line in found['not-mutated']]
     sys.stdout.flush()
     given = [word for one in say for word in ('--set', one)]
-    go('execution-flow.py', 'done', '--data', side.data, words[0], answer, *given)
+    go('execution-flow.py', 'done', '--given', '--data', side.data, words[0], answer, *given)
 
 
 def run_test(side, words):

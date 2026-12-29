@@ -4,7 +4,8 @@ result of that step and it answers with the one after, up to the end.
 
 Usage:
   execution-flow.py start --data <dir> --flow <file> --actions <program> [--session <id>] [--json] -- <text>
-  execution-flow.py done  --data <dir> <token> <result> [--set <name>=<value>]... [--json]
+  execution-flow.py done  --data <dir> <token> <result> [--set <name>=<value>]... [--given] [--json]
+                          --given: a program answers, so the answer shows what it gave
   execution-flow.py done  --data <dir> <token> --goto <state> [--set <name>=<value>]... [--json]
   execution-flow.py where --data <dir> [<token> | --session <id>] [--json]
   execution-flow.py again --data <dir> <token> [--json]
@@ -172,8 +173,10 @@ def show(seen, whole):
 
 
 def answer(run, options, whole=False):
-    """Prints where the run is."""
+    """Prints where the run is; under --given, what the answer itself gave too: a program gave it, and nobody saw it."""
     seen = view(run, options.data)
+    if getattr(options, 'given', False):
+        seen['new'] += [name for name in settings(options.set) if name in run['data'] and name not in seen['new']]
     print(json.dumps(seen, ensure_ascii=False, indent=2)) if options.json else show(seen, whole)
 
 
@@ -243,6 +246,7 @@ def parser():
     sub.add_argument('result', nargs='?')
     sub.add_argument('--goto', metavar='STATE')
     sub.add_argument('--set', action='append', default=[], metavar='NAME=VALUE')
+    sub.add_argument('--given', action='store_true')
     sub = command('where')
     sub.add_argument('token', nargs='?')
     sub.add_argument('--session', default='')

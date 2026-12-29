@@ -119,6 +119,23 @@ class FreeText(Case):
         self.assertIn('1 file not committed', refused.stderr)
         self.assertEqual(json.loads(self.call('where', self.now['token'], '--json').stdout), self.now)
 
+    def test_what_a_program_answers_is_shown(self):
+        """The session did not write it: with --given it is in the answer; without, only what is new is."""
+        for option, shown in (([], False), (['--given'], True)):
+            self.to_test()
+            said = self.call(
+                'done',
+                *option,
+                self.now['token'],
+                'failed',
+                '--set',
+                'failures=test_order',
+                '--set',
+                'message=86 != 100',
+            ).stdout
+            with self.subTest(option):
+                self.assertEqual('message = 86 != 100' in said, shown)
+
     def test_a_fix_runs_only_what_failed_and_stops_after_two(self):
         self.to_test()
         self.done('failed', 'failures=test_order', 'message=86 != 100')

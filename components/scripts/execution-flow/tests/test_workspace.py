@@ -217,7 +217,7 @@ class Prove(Workspace):
             ):
                 left = command.run_prove(self.side, ['abc123-0'])
                 self.assertEqual(prove.call_args.args[2], ['a', 'b'])
-                self.assertEqual(list(go.call_args.args[5:]) if go.called else left, answer)
+                self.assertEqual(list(go.call_args.args[6:]) if go.called else left, answer)
 
 
 class Diff(Workspace):
