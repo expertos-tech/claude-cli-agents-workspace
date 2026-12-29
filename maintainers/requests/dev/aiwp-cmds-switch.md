@@ -565,6 +565,11 @@ Checks: each step's tests by name, recorded (`run-record.py show`); the merge ra
 changed and the real map of proofs (BR-15); the validations of `/caw-merge`
 (`bash scripts/check.sh --merge --base origin/developer --i18n-pending`) on the merged commit.
 
+Review of the merge: qa (claude-opus-5-5, high) and reviewer (claude-opus-5-5, medium) on `9a71ffbf..4fd161d6`, the
+return review of step6's BLOCKER with it: APPROVED, the BLOCKER fixed; the qa's finding that the migration against the
+real components was no longer run by any proof, made a proof of the area of the components (`git log` of this
+merge), and its notes on the request `remove-tests-stubs` written into it.
+
 Warnings: none in any step or at this merge.
 
 Left: the request `remove-tests-stubs`; the parity lab and the runner's parity modes can be removed; restart every
