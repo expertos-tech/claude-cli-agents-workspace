@@ -47,7 +47,7 @@
     },
     {
       "name": "components",
-      "about": "The components of components/scripts/ (workbranch, index, publication, flow, flow-verdict, change-control, shell-line, run-record, session-env, repo-marks, aiwp-cmds with its two profiles), which both sides run: the product installed as scripts/components/, the maintenance through tests/caw-work.sh; and .gitattributes, the merge drivers of the index and of the migration records that the command's open configures in a clone. Each component's runner is its proof, run when the owner asks or the output of execute-before-commit.sh names it.",
+      "about": "The components of components/scripts/ (workbranch, index, publication, flow, flow-verdict, change-control, execution-flow, shell-line, run-record, session-env, repo-marks, aiwp-cmds with its two profiles), which both sides run: the product installed as scripts/components/, the maintenance through tests/caw-work.sh; and .gitattributes, the merge drivers of the index and of the migration records that the command's open configures in a clone. Each component's runner is its proof, run when the owner asks or the output of execute-before-commit.sh names it.",
       "paths": [
         "components/scripts/",
         ".gitattributes"
@@ -94,6 +94,12 @@
           "command": ["bash", "components/scripts/change-control/test-change-control.sh"],
           "accepts": "prefix",
           "about": "The scenarios of change-control.py, each making one change and checking its report. Its runner needs --tmp <folder>, an existing folder outside components/scripts/; more words (--only, where it has it) count."
+        },
+        {
+          "name": "execution-flow",
+          "command": ["bash", "components/scripts/execution-flow/test-execution-flow.sh"],
+          "accepts": "prefix",
+          "about": "The unit tests of execution-flow: the state machine and its tokens, the flows of the skills, the release of the person, and the tests of a change with its lint and its build. Its runner needs --tmp <folder>, an existing folder outside components/scripts/; more words (<module>.<Class>.<test>) count."
         },
         {
           "name": "shell-line",
