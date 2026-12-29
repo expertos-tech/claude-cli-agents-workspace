@@ -75,8 +75,24 @@ def run_script(side, words):
     go('flow-facade.py', *line, '--', *words[cut + 1 :])
 
 
+def listed(side, token, given):
+    """A test as the step lists it, then the arguments given with it; as given when the list has none like it."""
+    from execution_flow.machine import as_list
+    from execution_flow.store import Store
+
+    data = (Store(side.data).read(token.partition('-')[0]) or {'data': {}})['data']
+    names = [name for key in ('tests', 'failures') for name in as_list(data.get(key, []))]
+    found = [name for name in names if given == name or given.startswith(name + ' ')]
+    if not found:
+        return [given]
+    name = max(found, key=len)
+    return [name, *shlex.split(given[len(name) :])]
+
+
 def test(side, words):
-    """A test of the list, behind the facade."""
+    """A test of the list, behind the facade. What follows it may come inside its quotes: --only <case> goes on as one
+    argument each."""
+    words = [words[0], *listed(side, words[0], words[1]), *words[2:]]
     line = ['--data', side.data, '--token', words[0], '--action', 'run-test', '--target', words[1]]
     go('flow-facade.py', *line, '--', *myself(side), '_test', words[0].partition('-')[0], *words[1:])
 

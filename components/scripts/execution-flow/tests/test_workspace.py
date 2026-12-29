@@ -24,6 +24,14 @@ SIDE = os.path.join(HERE, '..', 'sides', 'product.json')
 FLOW = os.path.join(HERE, '..', 'flows', 'request.json')
 
 
+def program():
+    """The short command, as a module."""
+    spec = importlib.util.spec_from_file_location('workspace_flow', os.path.join(HERE, '..', 'workspace-flow.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 class Contradictions(unittest.TestCase):
     """What a request says against a rule."""
 
@@ -196,17 +204,15 @@ class Typed(Workspace):
 
     def test_an_option_arrives_whole(self):
         """The first -- is of the command line; the ones of the person stay."""
-        spec = importlib.util.spec_from_file_location('workspace_flow', os.path.join(HERE, '..', 'workspace-flow.py'))
-        program = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(program)
+        command = program()
         for words, text in (
             (['request', '--', '--status'], '--status'),
             (['request', '--', '--drop x why'], '--drop x why'),
             (['request', 'add-export'], 'add-export'),
             (['merge', '--', ''], ''),
         ):
-            with self.subTest(words=words), mock.patch.object(program, 'go') as go:
-                program.start(self.side, words)
+            with self.subTest(words=words), mock.patch.object(command, 'go') as go:
+                command.start(self.side, words)
                 self.assertEqual(go.call_args.args[-1], text)
 
 
@@ -219,6 +225,21 @@ class Correction(Workspace):
         self.assertEqual(request_actions.find_failed(self.side, {'data': {'failures': 'test_a'}})['result'], 'some')
         run = {'state': 'test-failed', 'data': {'clones': []}}
         self.assertEqual(request_actions.tests_recorded(self.side, run), '')
+
+
+class Names(Workspace):
+    """The cases of a suite."""
+
+    def test_they_may_come_inside_the_quotes(self):
+        """The step authorizes the test, whatever follows it; another test stays another."""
+        self.at('test', data={**self.run_of['data'], 'tests': ['bash a/test-a.sh', 'bash a/test-b.sh']})
+        for given, found in (
+            ('bash a/test-a.sh --only Price', ['bash a/test-a.sh', '--only', 'Price']),
+            ('bash a/test-a.sh', ['bash a/test-a.sh']),
+            ('bash a/test-all.sh', ['bash a/test-all.sh']),
+        ):
+            self.assertEqual(program().listed(self.side, 'abc123-0', given), found)
+        self.assertEqual(program().listed(self.side, 'ffffff-0', 'bash a/test-a.sh x'), ['bash a/test-a.sh x'])
 
 
 class Group(Workspace):
