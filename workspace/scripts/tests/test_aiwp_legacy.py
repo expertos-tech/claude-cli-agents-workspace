@@ -15,6 +15,8 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent.parent
 COMPONENTS = SCRIPTS.parent.parent / 'components' / 'scripts'
+# A copy of workspace/ alone (the container of the product's checks) holds no components: those tests skip there.
+NO_COMPONENTS = 'the components of this repository are not beside this copy of workspace/'
 SPEC = importlib.util.spec_from_file_location('aiwp_legacy', SCRIPTS / 'aiwp-legacy.py')
 al = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(al)
@@ -82,6 +84,7 @@ class Migrate(Base):
         """Runs migrate on the workspace with the components of this repository."""
         return self.run_main('migrate', '--root', self.ws, '--components', str(COMPONENTS))
 
+    @unittest.skipUnless(COMPONENTS.is_dir(), NO_COMPONENTS)
     def test_migrate_writes_component_record(self):
         """The old way down gets the components' record: what the fix decided (its commit, the adoption) and the
         pushed step of its log; the components' own reader of a recorded fix then finds it, and the old files stay."""
@@ -111,6 +114,7 @@ class Migrate(Base):
         self.assertIsNotNone(found)
         self.assertEqual(found[:2], ('fix-qa/adoption', 'qa'))
 
+    @unittest.skipUnless(COMPONENTS.is_dir(), NO_COMPONENTS)
     def test_migrate_is_idempotent(self):
         """A second run writes nothing; a way down the old command closed, and a log with nothing published, are never
         migrated; nothing to migrate needs no components."""

@@ -11,7 +11,8 @@ hook of a session started before the merge), `tests/facade/git` (the facade on t
 Python root hooks that session runs through `run-cached.py` (`tests/caw-order.py`, `tests/caw-session-name.py`,
 `tests/caw-ask-question-format.py`, `tests/caw-guard.py`, `tests/caw-language.py`, `tests/caw-session-index.py`). Once every work opened before the merge is resumed
 (`bash scripts/caw-work.sh open <branch> --resume` writes the new hooks) or closed, and every session started before
-it has ended, the stubs go, with every fallback to the old paths: their areas in `scripts/proofs.json` and their rows
+it has ended, the stubs go, with every fallback to the old paths: their areas in `scripts/proofs.json`, the deleted
+old paths among its paths with no proof (once `qa` and `main` hold the move), their rows
 in `scripts/tests/test-proofs.py` `RealMap`; the tests of the stubs (`scripts/tests/test-caw-entry.sh`
 `test_old_path_routes_the_hooks`, `test_old_path_refuses_the_rest`; `scripts/tests/test-caw-guard.sh`
 `test_old_paths_forward`); the facade's skip of `*/tests/facade` (`scripts/facade/git`, `scripts/flow-lab.sh`); the

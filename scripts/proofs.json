@@ -408,7 +408,7 @@
     }
   ],
   "no_proof": {
-    "about": "Rules, skills, agents, documents and records (the migration records of a fix among them): no suite proves them. The validations of the merge (lint, the layers, the translations) and the review judge them. Also the flow lab, scripts/flow-lab.sh, used by hand (open, mark, back, status, flow, order, close).",
+    "about": "Rules, skills, agents, documents and records (the migration records of a fix among them): no suite proves them. The validations of the merge (lint, the layers, the translations) and the review judge them. Also the flow lab, scripts/flow-lab.sh, used by hand (open, mark, back, status, flow, order, close). And the old paths of the maintenance's scripts, deleted when they moved to scripts/ and scripts/tests/ (their proofs are those of their new paths), until the request remove-tests-stubs.",
     "paths": [
       "CLAUDE.md",
       "README.md",
@@ -431,7 +431,28 @@
       "workspace/templates/*.md",
       "workspace/VERSION",
       "workspace/.gitattributes",
-      "workspace/assets/"
+      "workspace/assets/",
+      "tests/caw-migrate-index/",
+      "tests/lib/",
+      "tests/proof-lab/",
+      "tests/caw-migrate-index.py",
+      "tests/caw-telemetry.py",
+      "tests/check.sh",
+      "tests/flow-lab.sh",
+      "tests/proofs.json",
+      "tests/proofs.py",
+      "tests/test-caw-ask-question-format.py",
+      "tests/test-caw-guard.sh",
+      "tests/test-caw-language.sh",
+      "tests/test-caw-layers.sh",
+      "tests/test-caw-migrate-index.py",
+      "tests/test-caw-session-index.sh",
+      "tests/test-caw-session-name.py",
+      "tests/test-caw-telemetry.py",
+      "tests/test-caw-work-runner.sh",
+      "tests/test-caw-work.sh",
+      "tests/test-check.sh",
+      "tests/test-proofs.py"
     ]
   }
 }
