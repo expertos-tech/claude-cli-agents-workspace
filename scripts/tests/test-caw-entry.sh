@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Tests of the maintenance's entry tests/caw-work.sh over the unified command: the refusals of AIWP_COMPONENTS and of
+# Tests of the maintenance's entry scripts/caw-work.sh over the unified command: the refusals of AIWP_COMPONENTS and of
 # --profile, its help, the maintenance profile passed as it is (its physical path, the arguments as given, the exit code
 # back), and the routes of the internal commands the git hooks of a clone opened by the old command call (_precommit,
-# _prepush with its stdin, _autopush). A throwaway folder holds a copy of the entry and of the product's shared library
-# (workspace/scripts/lib/aiwp-entry.sh) and stub components whose aiwp-cmds/aiwp-cmds.sh and workbranch/workbranch.py
-# print their arguments and stdin; a stub git first on PATH answers whether HEAD is attached. No repository is made.
-# Run: bash tests/test-caw-entry.sh [--only <test_name>] [--tmp <dir>]
+# _prepush with its stdin, _autopush); and the stub at the entry's old path, tests/caw-work.sh, which hands only those
+# three on to scripts/caw-work.sh and refuses the rest with the line to type. A throwaway folder holds a copy of the
+# entry, of the stub and of the product's shared library (workspace/scripts/lib/aiwp-entry.sh) and stub components whose
+# aiwp-cmds/aiwp-cmds.sh and workbranch/workbranch.py print their arguments and stdin; a stub git first on PATH answers
+# whether HEAD is attached. No repository is made.
+# Run: bash scripts/tests/test-caw-entry.sh [--only <test_name>] [--tmp <dir>]
 # check takes the status of the test right before it on purpose: SC2319 does not apply. The tests run through a list
 # built at run time: SC2329 does not apply. The single-quoted stubs are text for the files they write: SC2016 does not
 # apply.
@@ -13,7 +15,8 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-SOURCE="$(cd "$HERE/.." && pwd -P)"
+# The repository root, two levels above this suite (scripts/tests/).
+SOURCE="$(cd "$HERE/../.." && pwd -P)"
 only="" tmp="${TMPDIR:-/tmp}"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -41,15 +44,16 @@ has() { case "$OUT" in *"$1"*) check "has [$1]" 0 ;; *) check "missing [$1]" 1 ;
 lacks() { case "$OUT" in *"$1"*) check "has [$1], unexpected" 1 ;; *) check "lacks [$1]" 0 ;; esac; }
 rc_is() { [ "$RC" -eq "$1" ]; check "rc $1" $?; }
 
-# Fresh folder: the entry at R/tests/caw-work.sh, the library at R/workspace/scripts/lib/, stub components at COMP, a
-# clone folder (never a repository) and a stub git in R/bin that logs its arguments and says HEAD is attached unless
-# STUB_DETACHED is set. The stubs exit with STUB_RC (0 by default).
+# Fresh folder: the entry at R/scripts/caw-work.sh, the stub of its old path at R/tests/caw-work.sh, the library at
+# R/workspace/scripts/lib/, stub components at COMP, a clone folder (never a repository) and a stub git in R/bin that
+# logs its arguments and says HEAD is attached unless STUB_DETACHED is set. The stubs exit with STUB_RC (0 by default).
 fixture() {
   R="$BASE/r.$CURRENT"
   COMP="$R/components/scripts"
   CLONE="$R/.work/clones/2026-12-28-sample/claude-cli-agents-workspace"
-  mkdir -p "$R/tests" "$R/workspace/scripts/lib" "$R/bin" "$CLONE" "$COMP/workbranch" "$COMP/session-env" \
-    "$COMP/aiwp-cmds/profiles"
+  mkdir -p "$R/scripts" "$R/tests" "$R/workspace/scripts/lib" "$R/bin" "$CLONE" "$COMP/workbranch" \
+    "$COMP/session-env" "$COMP/aiwp-cmds/profiles"
+  cp "$SOURCE/scripts/caw-work.sh" "$R/scripts/"
   cp "$SOURCE/tests/caw-work.sh" "$R/tests/"
   cp "$SOURCE/workspace/scripts/lib/aiwp-entry.sh" "$R/workspace/scripts/lib/"
   : >"$COMP/session-env/session-env.py"
@@ -67,19 +71,19 @@ fixture() {
 # run <args>: the entry with AIWP_COMPONENTS at the stub components, stdin empty; output and code in OUT and RC.
 run() {
   RC=0
-  OUT="$(cd "$R" && PATH="$R/bin:$PATH" AIWP_COMPONENTS="$COMP" bash "$R/tests/caw-work.sh" "$@" 2>&1 </dev/null)" || RC=$?
+  OUT="$(cd "$R" && PATH="$R/bin:$PATH" AIWP_COMPONENTS="$COMP" bash "$R/scripts/caw-work.sh" "$@" 2>&1 </dev/null)" || RC=$?
 }
 
 test_refuses_unset_components() {
   fixture
   RC=0
-  OUT="$(cd "$R" && env -u AIWP_COMPONENTS bash "$R/tests/caw-work.sh" status 2>&1 </dev/null)" || RC=$?
+  OUT="$(cd "$R" && env -u AIWP_COMPONENTS bash "$R/scripts/caw-work.sh" status 2>&1 </dev/null)" || RC=$?
   rc_is 2
   has "AIWP_COMPONENTS is not set"
   has "export AIWP_COMPONENTS=<repository root>/components/scripts"
   lacks "unified:"
   RC=0
-  OUT="$(cd "$R" && AIWP_COMPONENTS="" bash "$R/tests/caw-work.sh" _precommit "$CLONE" 2>&1 </dev/null)" || RC=$?
+  OUT="$(cd "$R" && AIWP_COMPONENTS="" bash "$R/scripts/caw-work.sh" _precommit "$CLONE" 2>&1 </dev/null)" || RC=$?
   rc_is 2
   has "AIWP_COMPONENTS is not set"
   lacks "workbranch:"
@@ -89,7 +93,7 @@ test_refuses_wrong_components() {
   fixture
   mkdir -p "$BASE/empty.$CURRENT/workbranch"
   RC=0
-  OUT="$(cd "$R" && AIWP_COMPONENTS="$BASE/empty.$CURRENT" bash "$R/tests/caw-work.sh" status 2>&1)" || RC=$?
+  OUT="$(cd "$R" && AIWP_COMPONENTS="$BASE/empty.$CURRENT" bash "$R/scripts/caw-work.sh" status 2>&1)" || RC=$?
   rc_is 2
   has "AIWP_COMPONENTS ($BASE/empty.$CURRENT) does not hold the components (workbranch/workbranch.py)"
   rm "$COMP/aiwp-cmds/profiles/maintenance.json"
@@ -113,15 +117,15 @@ test_refuses_profile_option() {
 test_help_names_the_variable() {
   fixture
   RC=0
-  OUT="$(cd "$R" && env -u AIWP_COMPONENTS bash "$R/tests/caw-work.sh" --help 2>&1)" || RC=$?
+  OUT="$(cd "$R" && env -u AIWP_COMPONENTS bash "$R/scripts/caw-work.sh" --help 2>&1)" || RC=$?
   rc_is 0
-  has "Usage: bash tests/caw-work.sh"
+  has "Usage: bash scripts/caw-work.sh"
   has "Environment: AIWP_COMPONENTS"
   has "AIWP_COMPONENTS is not set or holds no components: the commands are listed once it is"
   lacks "set -euo"
   run --help
   rc_is 0
-  has "Usage: bash tests/caw-work.sh"
+  has "Usage: bash scripts/caw-work.sh"
   has "unified: [--profile] [$COMP/aiwp-cmds/profiles/maintenance.json] [--help]"
 }
 
@@ -129,7 +133,7 @@ test_passes_the_maintenance_profile() {
   fixture
   ln -s "$COMP" "$BASE/link.$CURRENT"
   RC=0
-  OUT="$(cd "$R" && AIWP_COMPONENTS="$BASE/link.$CURRENT" bash "$R/tests/caw-work.sh" --session s1 run w --level 1 -- echo 'a b' 2>&1)" || RC=$?
+  OUT="$(cd "$R" && AIWP_COMPONENTS="$BASE/link.$CURRENT" bash "$R/scripts/caw-work.sh" --session s1 run w --level 1 -- echo 'a b' 2>&1)" || RC=$?
   rc_is 0
   has "unified: [--profile] [$COMP/aiwp-cmds/profiles/maintenance.json] [--session] [s1] [run] [w] [--level] [1] [--] [echo] [a b]"
   STUB_RC=3 run status
@@ -153,7 +157,7 @@ test_legacy_prepush_routes_to_hook() {
   fixture
   RC=0
   OUT="$(cd "$R" && printf 'refs/heads/feat/sample abc refs/heads/feat/sample 000\n' |
-    AIWP_COMPONENTS="$COMP" bash "$R/tests/caw-work.sh" _prepush "$CLONE" origin 2>&1)" || RC=$?
+    AIWP_COMPONENTS="$COMP" bash "$R/scripts/caw-work.sh" _prepush "$CLONE" origin 2>&1)" || RC=$?
   rc_is 0
   has "workbranch: [--profile] [$COMP/aiwp-cmds/profiles/maintenance.json] [hook] [pre-push] [$CLONE] [origin]"
   has "stdin: refs/heads/feat/sample abc refs/heads/feat/sample 000"
@@ -195,6 +199,60 @@ test_legacy_autopush_detached_does_nothing() {
   lacks "workbranch:"
   [ -s "$R/git.log" ]
   check "git asked" $?
+}
+
+# The stub's tests: R/scripts/caw-work.sh replaced by a stand-in that prints its arguments and its stdin and exits
+# with STUB_RC; run_old <args> runs R/tests/caw-work.sh from another folder with stdin empty.
+stand_in() {
+  printf '%s\n' '#!/usr/bin/env bash' 'printf "new:"; printf " [%s]" "$@"; echo' 'printf "stdin: %s\n" "$(cat)"' \
+    'exit "${STUB_RC:-0}"' >"$R/scripts/caw-work.sh"
+}
+run_old() {
+  RC=0
+  OUT="$(cd "$BASE" && bash "$R/tests/caw-work.sh" "$@" 2>&1 </dev/null)" || RC=$?
+}
+
+test_old_path_routes_the_hooks() {
+  fixture
+  stand_in
+  run_old _precommit "$CLONE"
+  rc_is 0
+  has "new: [_precommit] [$CLONE]"
+  run_old _autopush "$CLONE" rebase
+  rc_is 0
+  has "new: [_autopush] [$CLONE] [rebase]"
+  RC=0
+  OUT="$(cd "$BASE" && printf 'refs/heads/feat/sample abc refs/heads/feat/sample 000\n' |
+    bash "$R/tests/caw-work.sh" _prepush "$CLONE" origin 'a b' 2>&1)" || RC=$?
+  rc_is 0
+  has "new: [_prepush] [$CLONE] [origin] [a b]"
+  has "stdin: refs/heads/feat/sample abc refs/heads/feat/sample 000"
+  STUB_RC=1 run_old _prepush "$CLONE" origin
+  rc_is 1
+  lacks "moved:"
+}
+
+test_old_path_refuses_the_rest() {
+  fixture
+  stand_in
+  run_old index next
+  rc_is 2
+  has "moved: bash scripts/caw-work.sh index next"
+  lacks "new:"
+  run_old open feat/add-export --request add-export
+  rc_is 2
+  has "moved: bash scripts/caw-work.sh open feat/add-export --request add-export"
+  lacks "new:"
+  for words in --help _precommitx status; do
+    run_old "$words" "$CLONE"
+    rc_is 2
+    has "moved: bash scripts/caw-work.sh $words $CLONE"
+    lacks "new:"
+  done
+  run_old
+  rc_is 2
+  has "moved: bash scripts/caw-work.sh"
+  lacks "new:"
 }
 
 tests="$(declare -F | awk '{print $3}' | grep '^test_')"

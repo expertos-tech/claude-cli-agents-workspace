@@ -1,13 +1,13 @@
-"""Scenarios of tests/caw-ask-question-format.py: the once-per-clone choice of root or global for the question format
+"""Scenarios of scripts/caw-ask-question-format.py: the once-per-clone choice of root or global for the question format
 check, and a refusal that names /caw-question.
 
-Each scenario builds a throwaway tree (a repository root with CLAUDE.md and tests/caw-work.sh, the product hook, its
-settings and the guard-bash.py and guard_flow.py that tests/lib/caw_common.py reads, copied from this tree, and for
+Each scenario builds a throwaway tree (a repository root with CLAUDE.md and scripts/caw-work.sh, the product hook, its
+settings and the guard-bash.py and guard_flow.py that scripts/lib/caw_common.py reads, copied from this tree, and for
 some a work clone under .work/clones/) and a throwaway user config folder; the real user settings and the real
 .claude/ of this repository are never written. It also checks, read only, that .claude/settings.json of this
 repository registers the context and the check, and no reminder.
 
-Usage: python3 -I -B tests/test-caw-ask-question-format.py [-v] [<TestClass.test_name>]
+Usage: python3 -I -B scripts/tests/test-caw-ask-question-format.py [-v] [<TestClass.test_name>]
 Exit codes: 0 every scenario passed; 1 one failed.
 """
 
@@ -26,12 +26,12 @@ from pathlib import Path
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parent
-SCRIPT = HERE / 'caw-ask-question-format.py'
+REPO = HERE.parent.parent
+SCRIPT = HERE.parent / 'caw-ask-question-format.py'
 PRODUCT = REPO / 'workspace' / 'scripts' / 'ask-question-format.py'
 # What the script reads besides the product hook: the shared helper, the product guard it loads, the product settings.
 SUPPORT = (
-    'tests/lib/caw_common.py',
+    'scripts/lib/caw_common.py',
     'workspace/scripts/guard-bash.py',
     'workspace/scripts/guard_flow.py',
     'workspace/rules/agents/settings.json',
@@ -51,12 +51,12 @@ class Scenario(unittest.TestCase):
         base = Path(self.tmp.name)
         self.root = base / 'repo'
         (self.root / 'workspace' / 'scripts').mkdir(parents=True)
-        (self.root / 'tests').mkdir()
+        (self.root / 'scripts').mkdir()
         (self.root / '.claude').mkdir()
         (self.root / 'CLAUDE.md').write_text('# root\n', encoding='utf-8')
         shutil.copy(PRODUCT, self.root / 'workspace' / 'scripts' / 'ask-question-format.py')
-        shutil.copy(SCRIPT, self.root / 'tests' / 'caw-ask-question-format.py')
-        (self.root / 'tests' / 'caw-work.sh').write_text('# the marker of a main root\n', encoding='utf-8')
+        shutil.copy(SCRIPT, self.root / 'scripts' / 'caw-ask-question-format.py')
+        (self.root / 'scripts' / 'caw-work.sh').write_text('# the marker of a main root\n', encoding='utf-8')
         for rel in SUPPORT:
             (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(REPO / rel, self.root / rel)
@@ -70,7 +70,7 @@ class Scenario(unittest.TestCase):
 
     def run_script(self, *args, stdin='', root=None):
         """Runs the script copy of <root> (default: the throwaway root) as a process; returns the completed run."""
-        script = (root or self.root) / 'tests' / 'caw-ask-question-format.py'
+        script = (root or self.root) / 'scripts' / 'caw-ask-question-format.py'
         return subprocess.run(
             [sys.executable, '-I', '-B', str(script), *args],
             input=stdin,
@@ -100,7 +100,7 @@ class NoChoiceTests(Scenario):
         text = out['hookSpecificOutput']['additionalContext']
         self.assertEqual(out['hookSpecificOutput']['hookEventName'], 'SessionStart')
         self.assertIn(
-            'right after the preferred-language question of tests/caw-language.py when that one is asked, otherwise '
+            'right after the preferred-language question of scripts/caw-language.py when that one is asked, otherwise '
             'first, before anything else',
             text,
         )
@@ -149,7 +149,7 @@ class RootTests(Scenario):
     def test_work_clone_reads_and_writes_the_main_root(self):
         clone = self.root / '.work' / 'clones' / '2026-12-04-some-work' / 'claude-cli-agents-workspace'
         shutil.copytree(self.root / 'workspace', clone / 'workspace')
-        shutil.copytree(self.root / 'tests', clone / 'tests')
+        shutil.copytree(self.root / 'scripts', clone / 'scripts')
         (clone / '.claude').mkdir()
         self.assertIn('has not chosen', json.dumps(self.hook('context', {'source': 'startup'}, root=clone)))
         self.assertEqual(self.run_script('set', 'root', root=clone).returncode, 0)
@@ -160,15 +160,15 @@ class RootTests(Scenario):
         self.assertIn('/caw-question', out['hookSpecificOutput']['permissionDecisionReason'])
 
     def test_a_folder_of_another_shape_keeps_its_own_choice(self):
-        """T-7: a clone whose work name is off the product's pattern, or whose main root lacks tests/caw-work.sh, is
+        """T-7: a clone whose work name is off the product's pattern, or whose main root lacks scripts/caw-work.sh, is
         no work clone: its own .claude/ holds the choice."""
         for work, marker in (('some-work', True), ('2026-12-04-some-work', False)):
             clone = self.root / '.work' / 'clones' / work / 'claude-cli-agents-workspace'
             shutil.copytree(self.root / 'workspace', clone / 'workspace', dirs_exist_ok=True)
-            shutil.copytree(self.root / 'tests', clone / 'tests', dirs_exist_ok=True)
+            shutil.copytree(self.root / 'scripts', clone / 'scripts', dirs_exist_ok=True)
             (clone / '.claude').mkdir(exist_ok=True)
             if not marker:
-                (self.root / 'tests' / 'caw-work.sh').unlink()
+                (self.root / 'scripts' / 'caw-work.sh').unlink()
             self.assertEqual(self.run_script('set', 'root', root=clone).returncode, 0)
             self.assertTrue((clone / '.claude' / 'ask-question-format.local').is_file(), work)
             self.assertFalse((self.root / '.claude' / 'ask-question-format.local').exists(), work)
@@ -398,7 +398,7 @@ class RegistrationTests(unittest.TestCase):
         hooks = json.loads((REPO / '.claude' / 'settings.json').read_text(encoding='utf-8'))['hooks']
         script = (
             '"$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py" "$CLAUDE_PROJECT_DIR" '
-            '"$CLAUDE_PROJECT_DIR/tests/caw-ask-question-format.py"'
+            '"$CLAUDE_PROJECT_DIR/scripts/caw-ask-question-format.py"'
         )
 
         def commands(event, matcher):

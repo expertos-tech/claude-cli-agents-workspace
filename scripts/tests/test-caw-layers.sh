@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck source-path=SCRIPTDIR
-# Tests of tests/lib/layers.sh (the caw-layers check of tests/check.sh) on throwaway trees in a temporary folder,
+# Tests of scripts/lib/layers.sh (the caw-layers check of scripts/check.sh) on throwaway trees in a temporary folder,
 # removed on exit: each scenario builds a minimal repository with maintenance skills and rules, and their product
 # counterparts, then asserts the result and the messages. This repository is never touched.
 # The tests run through a list built at run time: SC2329 does not apply.
@@ -9,15 +9,15 @@ set -uo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: tests/test-caw-layers.sh [--only <test_name>] [--help]
+Usage: scripts/tests/test-caw-layers.sh [--only <test_name>] [--help]
 
-Runs the scenarios of tests/lib/layers.sh: valid skill, rule and agent layers pass (an agent with a product
+Runs the scenarios of scripts/lib/layers.sh: valid skill, rule and agent layers pass (an agent with a product
 counterpart must be a layer; a profile agent, developer, architect, qa or reviewer, must also exist; an agent with no
 counterpart and a product agent the maintenance does not use pass); a missing target, a removed section, a
 product counterpart with no pointer, a pointer naming another rule fail; a rule with no counterpart passes; a YAML
 frontmatter is skipped; a layer whose body is larger than a pipe buffer passes; a skill layer whose "Ignore from the
 product skill" cites the immutable behavior of its product skill (a line "**Immutable behavior.**") fails. The session index .claude/session-index.md must exist, point at @workspace/AGENTS.md and hold
-its three sections; .claude/settings.json must register the SessionStart hook tests/caw-session-index.py. The work
+its three sections; .claude/settings.json must register the SessionStart hook scripts/caw-session-index.py. The work
 folder: .gitignore must ignore /.work/, and .claude/settings.json must keep .work/ out of the context (claudeMdExcludes)
 and allow Edit(/.work/clones/**). The boxes
 .claude/assisted.md must be a layer over @workspace/rules/assisted.md, with its three sections, whenever either exists. Prints one FAIL line per failed assertion and "ok: <n> tests" at the end.
@@ -25,8 +25,8 @@ and allow Edit(/.work/clones/**). The boxes
 Exit codes: 0 every test passed; 1 a test failed; 2 usage error.
 
 Examples:
-  bash tests/test-caw-layers.sh
-  bash tests/test-caw-layers.sh --only test_rule_layer_missing_target
+  bash scripts/tests/test-caw-layers.sh
+  bash scripts/tests/test-caw-layers.sh --only test_rule_layer_missing_target
 USAGE
 }
 
@@ -44,9 +44,10 @@ while [ "$#" -gt 0 ]; do
 done
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-[ -r "$HERE/lib/layers.sh" ] || { echo "error: tests/lib/layers.sh not found" >&2; exit 2; }
-# shellcheck source=lib/layers.sh
-. "$HERE/lib/layers.sh"
+# The library under test, in scripts/lib/, one level above this suite (scripts/tests/).
+[ -r "$HERE/../lib/layers.sh" ] || { echo "error: scripts/lib/layers.sh not found" >&2; exit 2; }
+# shellcheck source=../lib/layers.sh
+. "$HERE/../lib/layers.sh"
 BASE="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$BASE"' EXIT
 FAILED=0
@@ -72,7 +73,7 @@ fresh() {
 session_index() {
   local target="${1:-@workspace/AGENTS.md}" drop="${2:-}" section
   {
-    printf '%s\n\nThe session index, built by tests/caw-session-index.py.\n\n---\n\n' "$target"
+    printf '%s\n\nThe session index, built by scripts/caw-session-index.py.\n\n---\n\n' "$target"
     for section in "## Ignore from the product index" "## Mapping" "## CAW index"; do
       [ "$section" = "$drop" ] || printf '%s\n\n- a line\n\n' "$section"
     done
@@ -430,7 +431,7 @@ test_settings_without_session_hook() {
   has "  .claude/settings.json: no SessionStart hook runs $CAW_SESSION_HOOK"
   fresh
   # shellcheck disable=SC2016 # the variable is expanded by Claude Code, never here
-  settings_hook "" 'python3 "$CLAUDE_PROJECT_DIR/tests/caw-session-index.py"'
+  settings_hook "" 'python3 "$CLAUDE_PROJECT_DIR/scripts/caw-session-index.py"'
   run
   status_is 1
   has "  .claude/settings.json: no SessionStart hook runs"
@@ -663,7 +664,7 @@ test_usage() {
   OUT="$(bash "$HERE/test-caw-layers.sh" --help 2>&1)"
   RC=$?
   status_is 0
-  has "Usage: tests/test-caw-layers.sh"
+  has "Usage: scripts/tests/test-caw-layers.sh"
   OUT="$(bash "$HERE/test-caw-layers.sh" --bogus 2>&1)"
   RC=$?
   status_is 2

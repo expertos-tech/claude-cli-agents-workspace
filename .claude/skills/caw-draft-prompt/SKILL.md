@@ -17,7 +17,7 @@ maintenance's, the maintenance much more stable; the maintenance must run the pr
 1. Is built in the product, always. The maintenance never copies it: its skills, rules, agents and scripts reference
    the product's (the `@` line of a layer, a call of the product's script), never repeat it.
 2. Has its target in the index entry of its plan or request, the field `target` (`both`, `product`, `maintenance`),
-   read with `bash tests/caw-work.sh index show <kind>:<name> --json`, never guessed. Present: no question. Missing:
+   read with `bash scripts/caw-work.sh index show <kind>:<name> --json`, never guessed. Present: no question. Missing:
    the first action of the skill is a decision through `/caw-question`, with `Both (Recommended)`, `Product only`
    and `Maintenance only`, and the answer is written in the entry (`target=<value>` in its
    `index add`, for a new plan or request; `index set <kind>:<name> target=<value>` for one that exists). Items 2 and
@@ -29,7 +29,7 @@ maintenance's, the maintenance much more stable; the maintenance must run the pr
 4. Tests: the product first, then the maintenance. With the same input both give identical results and output, but
    what a rule of item 3 changes.
 5. Scripts: small parts that can be reused, never one monolith. The same behavior: the maintenance runs the product's
-   script. A different behavior: the maintenance writes `caw-<name>.<ext>`, beside its other scripts, which
+   script. A different behavior: the maintenance writes `scripts/caw-<name>.<ext>`, which
    imports the product's common flow and implements only the difference.
 
 Read that file in full and follow it as the procedure, with the sections below over it: they win where they differ.
@@ -48,16 +48,16 @@ Read that file in full and follow it as the procedure, with the sections below o
 | Product | Here |
 | --- | --- |
 | `custom/plans/planning/<yyyy-mm-dd>-<kebab-slug>.md` | `maintainers/plans/planning/<kebab-name>.md` of the clone |
-| `bash scripts/aiwp-cmds.sh index <command>` (`show`, `add`, `set`) | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`: the product's script on `maintainers/` of the clone |
+| `bash scripts/aiwp-cmds.sh index <command>` (`show`, `add`, `set`) | `bash scripts/caw-work.sh run <work> -- bash scripts/caw-work.sh index <command>`: the product's script on `maintainers/` of the clone |
 | `plans/index.json` of `custom/` | `maintainers/plans/index.json` of the clone |
 | `custom/groups.json`, `rules/index.md` | `maintainers/groups.json`; `workspace/rules/index.md`, with `maintainers/` for `custom/` |
-| `bash scripts/aiwp-cmds.sh drop plan:<name> [--reason "<reason>"] [--by <substitute>]` | `bash tests/caw-work.sh drop plan:<name> [--reason "<reason>"] [--by <substitute>]`, in a work clone (CAW rules) |
+| `bash scripts/aiwp-cmds.sh drop plan:<name> [--reason "<reason>"] [--by <substitute>]` | `bash scripts/caw-work.sh drop plan:<name> [--reason "<reason>"] [--by <substitute>]`, in a work clone (CAW rules) |
 | `rules/request-writing.md` | `workspace/rules/request-writing.md` |
 | `/new-request <file>`, `/archive` | `/caw-new-request <file>`, `/caw-archive` |
-| a work clone of `custom/` on a work branch (`bash scripts/aiwp-cmds.sh open <work> custom --branch docs/<kebab-slug>`) | a clone of `bash tests/caw-work.sh open docs/<slug>`, from the root, the slug in kebab-case from the subject; written by the clone's absolute path, never at the root (`.claude/rules/git.md` "Remote") |
-| `git -C <clone> add -- <paths>`, then `git -C <clone> commit -F <message file> -- <paths>`, pushed by the clone's hooks | the message in the clone's `tmp/caw-commit-msg.txt`, then `bash tests/caw-work.sh run <work> -- git add -- <paths>` and `bash tests/caw-work.sh run <work> -- git commit -F tmp/caw-commit-msg.txt -- <paths>`, the paths (the plan, `maintainers/plans/index.json`) written out; the hooks push them |
+| a work clone of `custom/` on a work branch (`bash scripts/aiwp-cmds.sh open <work> custom --branch docs/<kebab-slug>`) | a clone of `bash scripts/caw-work.sh open docs/<slug>`, from the root, the slug in kebab-case from the subject; written by the clone's absolute path, never at the root (`.claude/rules/git.md` "Remote") |
+| `git -C <clone> add -- <paths>`, then `git -C <clone> commit -F <message file> -- <paths>`, pushed by the clone's hooks | the message in the clone's `tmp/caw-commit-msg.txt`, then `bash scripts/caw-work.sh run <work> -- git add -- <paths>` and `bash scripts/caw-work.sh run <work> -- git commit -F tmp/caw-commit-msg.txt -- <paths>`, the paths (the plan, `maintainers/plans/index.json`) written out; the hooks push them |
 | `/merge` | `/caw-merge` |
-| `python3 -I -B scripts/session-rename.py text --kind plan <kebab-slug>` of "The session name" | `python3 -I -B tests/caw-session-name.py text --kind plan <kebab-name>`, from the root: the plan's name, in the one store of the main root |
+| `python3 -I -B scripts/session-rename.py text --kind plan <kebab-slug>` of "The session name" | `python3 -I -B scripts/caw-session-name.py text --kind plan <kebab-name>`, from the root: the plan's name, in the one store of the main root |
 | the person | the owner |
 
 ## CAW rules
@@ -66,13 +66,13 @@ The flow probe, temporary, for every operation of its table this skill performs 
 
 @.claude/flow-probe.md
 
-- Ask the index for the pending plans and requests of the subject (`bash tests/caw-work.sh index find <words>`, then
+- Ask the index for the pending plans and requests of the subject (`bash scripts/caw-work.sh index find <words>`, then
   `index show <name>` and only the file it gives): one this plan depends on, or one of the same subject, is named
   among the gaps.
 
 ### Drop
 
 `--drop <name> [reason] [--by <name>]`: as `--drop` of `.claude/skills/caw-request/SKILL.md` "CAW rules", with
-`plan:<name>` for the name (`bash tests/caw-work.sh drop plan:<name> [--reason "<reason>"] [--by <substitute>]`), and
+`plan:<name>` for the name (`bash scripts/caw-work.sh drop plan:<name> [--reason "<reason>"] [--by <substitute>]`), and
 `➜ Next: /caw-merge from the clone` (the merge of the drop, never of a plan). It refuses also a plan `promoted`, which
 `/caw-archive` takes, and one the index of its branch lacks (a plan not on `origin/developer` yet: `--work <work>` names the clone that holds it).

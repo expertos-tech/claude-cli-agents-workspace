@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests of tests/caw-language.py (the SessionStart hook of the maintenance session that asks for the preferred
+# Tests of scripts/caw-language.py (the SessionStart hook of the maintenance session that asks for the preferred
 # language) on throwaway folders in a temporary directory, removed on exit: each scenario points CLAUDE_PROJECT_DIR,
 # CLAUDE_CONFIG_DIR and HOME at folders of its own, so the real user settings and the real
 # .claude/settings.local.json of this repository are never read; it runs the hook, then asserts its status, that it
@@ -11,9 +11,9 @@ set -uo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: tests/test-caw-language.sh [--only <test_name>] [--help]
+Usage: scripts/tests/test-caw-language.sh [--only <test_name>] [--help]
 
-Runs the scenarios of tests/caw-language.py: a "language" in .claude/settings.local.json of CLAUDE_PROJECT_DIR, in
+Runs the scenarios of scripts/caw-language.py: a "language" in .claude/settings.local.json of CLAUDE_PROJECT_DIR, in
 $CLAUDE_CONFIG_DIR/settings.json or, with no CLAUDE_CONFIG_DIR, in $HOME/.claude/settings.json makes the hook print
 nothing; none set, it prints the SessionStart JSON whose context asks for the language first and says where to save
 it; a malformed, unreadable or non-UTF-8 settings file (local or user), a value that is not a non-empty string, a
@@ -24,8 +24,8 @@ assertion and "ok: <n> tests" at the end.
 Exit codes: 0 every test passed; 1 a test failed; 2 usage error.
 
 Examples:
-  bash tests/test-caw-language.sh
-  bash tests/test-caw-language.sh --only test_set_local
+  bash scripts/tests/test-caw-language.sh
+  bash scripts/tests/test-caw-language.sh --only test_set_local
 USAGE
 }
 
@@ -43,9 +43,9 @@ while [ "$#" -gt 0 ]; do
 done
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-REPO="$(cd "$HERE/.." && pwd -P)"
-HOOK="$HERE/caw-language.py"
-[ -f "$HOOK" ] || { echo "error: tests/caw-language.py not found" >&2; exit 2; }
+REPO="$(cd "$HERE/../.." && pwd -P)"
+HOOK="$HERE/../caw-language.py"
+[ -f "$HOOK" ] || { echo "error: scripts/caw-language.py not found" >&2; exit 2; }
 BASE="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$BASE"' EXIT
 FAILED=0
@@ -276,7 +276,7 @@ for entry in settings["hooks"]["SessionStart"]:
             sys.exit(0)
 print("not registered: " + command)
 sys.exit(1)
-' "$REPO/.claude/settings.json" 'python3 -I -B "$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py" "$CLAUDE_PROJECT_DIR" "$CLAUDE_PROJECT_DIR/tests/caw-language.py"' 2>&1)"
+' "$REPO/.claude/settings.json" 'python3 -I -B "$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py" "$CLAUDE_PROJECT_DIR" "$CLAUDE_PROJECT_DIR/scripts/caw-language.py"' 2>&1)"
   RC=$?
   status_is 0
   has "registered"
@@ -286,7 +286,7 @@ test_usage() {
   OUT="$(python3 -I -B "$HOOK" --help 2>&1)"
   RC=$?
   status_is 0
-  has "usage: tests/caw-language.py"
+  has "usage: scripts/caw-language.py"
   has "Exit codes"
   OUT="$(python3 -I -B "$HOOK" --bogus </dev/null 2>&1)"
   RC=$?
@@ -294,7 +294,7 @@ test_usage() {
   OUT="$(bash "$HERE/test-caw-language.sh" --help 2>&1)"
   RC=$?
   status_is 0
-  has "Usage: tests/test-caw-language.sh"
+  has "Usage: scripts/tests/test-caw-language.sh"
   OUT="$(bash "$HERE/test-caw-language.sh" --bogus 2>&1)"
   RC=$?
   status_is 2

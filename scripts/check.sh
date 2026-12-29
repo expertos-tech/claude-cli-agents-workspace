@@ -8,17 +8,17 @@ set -uo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: tests/check.sh --merge --base <ref> [--proofs] [--i18n-pending] [--no-cache] [--verbose]
-       tests/check.sh --validations --base <ref> [--i18n-pending] [--no-cache] [--verbose]
-       tests/check.sh [--part product|maintenance] [check-workspace.sh options]      (the full run, a tool)
-       tests/check.sh --list
-       tests/check.sh --help
+Usage: scripts/check.sh --merge --base <ref> [--proofs] [--i18n-pending] [--no-cache] [--verbose]
+       scripts/check.sh --validations --base <ref> [--i18n-pending] [--no-cache] [--verbose]
+       scripts/check.sh [--part product|maintenance] [check-workspace.sh options]      (the full run, a tool)
+       scripts/check.sh --list
+       scripts/check.sh --help
 
 --validations --base <ref>: the deterministic validations of the difference, never a suite (.claude/rules/process.md
 step 5): what changed since the merge base of HEAD and <ref>, committed or not, untracked files included. Each prints
 PASS, SKIP or FAIL; every one runs, whatever failed before it:
-  proof-map    every changed path is in an area of tests/proofs.json or among its paths with no proof
-               (python3 -I -B tests/proofs.py unmapped --base <ref>); a path in neither is named and fails;
+  proof-map    every changed path is in an area of scripts/proofs.json or among its paths with no proof
+               (python3 -I -B scripts/proofs.py unmapped --base <ref>); a path in neither is named and fails;
   caw-layers   the check of the layers (step 3 below), not its scenarios;
   changelogs   the Unreleased of CHANGELOG.md and workspace/CHANGELOG.md (python3 -I
                workspace/scripts/flow-version.py check, its --help): --merge into developer adds --groups (the group
@@ -26,10 +26,10 @@ PASS, SKIP or FAIL; every one runs, whatever failed before it:
                ways down) and --merge on a fix branch (fix-qa/<slug>, fix-main/<slug>), whose clone writes the
                category form (### Fixed), do not. Each problem is named "<file>:<line>: <reason>" (a group without a
                size, a mixed form, an unknown category) and fails;
-  outside      the changed files outside workspace/ (the root, .claude/, tests/, maintainers/, docs/, i18n/): each
-               *.json parses; then workspace/scripts/validate.sh, the product's pinned images and configuration, judges a
-               copy of them made under the git-ignored workspace/tmp/ and removed after (validate.sh judges only
-               files of workspace/; in the copy .claude/ is dot-claude/, which validate.sh would leave out): secrets
+  outside      the changed files outside workspace/ (the root, .claude/, scripts/, tests/, maintainers/, docs/, i18n/):
+               each *.json parses; then workspace/scripts/validate.sh, the product's pinned images and configuration,
+               judges a copy of them made under the git-ignored workspace/tmp/ and removed after (validate.sh judges
+               only files of workspace/; in the copy .claude/ is dot-claude/, which validate.sh would leave out): secrets
                on every file, markdown and mermaid on *.md, shell (shellcheck, with every *.sh of the repository
                copied for its sources) on *.sh, python (ruff check and format) on *.py. Its lines name the real paths;
   product gate workspace/scripts/check-workspace.sh --floor --base <ref> with the options given: its checks other
@@ -39,7 +39,7 @@ PASS, SKIP or FAIL; every one runs, whatever failed before it:
   The outside lint runs alongside the product gate (both start containers). Promotions and ways down run it
   (/caw-promote, /caw-bugfix).
 --merge --base <ref>: --validations, then, when they passed and only with --proofs, the check of the proofs
-  (python3 -I -B tests/proofs.py check --base <ref>, its --help): for each area the difference touches, each proof of
+  (python3 -I -B scripts/proofs.py check --base <ref>, its --help): for each area the difference touches, each proof of
   the area needs a recorded pass in the execution record of this work clone on a commit that holds the last commit
   of the branch that changed the area, recorded on a clean tree; one missing runs there, alone, through the record,
   and must pass. One line per proof: "proof <area>/<name>: recorded pass on <sha12> (<date>)", or "missing (<why>)"
@@ -60,46 +60,49 @@ every suite whatever changed): every step below, the suites included. The steps 
      maintainers/ (every entry has its file and every file its entry, the folder of each status, the references, the
      schema, the transitions), once an index exists there (none yet: SKIP), with --part product too.
   3. caw-layers: every maintenance skill (.claude/skills/caw-<name>) and rule (.claude/rules/<name>.md) with a
-     product counterpart is a layer over it, with its three sections (CLAUDE.md "Layout"; tests/lib/layers.sh); every
+     product counterpart is a layer over it, with its three sections (CLAUDE.md "Layout"; scripts/lib/layers.sh); every
      agent (.claude/agents/<name>.md) with a product counterpart workspace/rules/agents/<name>.md is a layer over it,
      with "Mapping" and "CAW rules", and each profile agent (developer, architect, qa, reviewer) must exist; and
      so is .claude/assisted.md, the boxes of /caw-pilot assisted, over workspace/rules/assisted.md;
      the session index .claude/session-index.md is a layer over workspace/AGENTS.md with its three sections, and
-     .claude/settings.json registers its SessionStart hook tests/caw-session-index.py; the work folder: .gitignore
+     .claude/settings.json registers its SessionStart hook scripts/caw-session-index.py; the work folder: .gitignore
      ignores /.work/, and .claude/settings.json keeps .work/ out of the context (claudeMdExcludes) and allows
      Edit(/.work/clones/**);
-     caw-layers-tests: tests/test-caw-layers.sh, the scenarios of that check on throwaway trees;
-     caw-session-index: tests/test-caw-session-index.sh, the scenarios of the SessionStart hook
-     tests/caw-session-index.py on this tree (read only) and on throwaway copies;
-     caw-language: tests/test-caw-language.sh, the scenarios of the SessionStart hook tests/caw-language.py (it asks
-     for the preferred language when no "language" setting is set) on throwaway folders, never the real settings,
-     and that .claude/settings.json registers it;
-     caw-ask-question-format: tests/test-caw-ask-question-format.py, the scenarios of tests/caw-ask-question-format.py
-     (the once-per-clone choice of root or global for the decision format of AskUserQuestion) on throwaway folders,
-     never the real user settings, and that .claude/settings.json registers its three moments;
-     caw-session-name: tests/test-caw-session-name.py, the scenarios of tests/caw-session-name.py (the session names
-     of the maintenance, the product's naming with this repository's profile) on throwaway copies of a root and a
-     clone with a fake registry, and that .claude/settings.json registers the hook and allows the rename;
-     caw-migrate-index: tests/test-caw-migrate-index.py, the scenarios of tests/caw-migrate-index.py (the one move of
-     maintainers/ to the index, run once by the owner) on throwaway repositories with a bare origin, and its dry run
-     of this checkout, read only: the committed answers leave no open question and the result passes the check.
-  4. caw-entry: tests/test-caw-entry.sh, the tests of tests/caw-work.sh, the maintenance's entry over the unified
-     command (its refusals, its help, the maintenance profile passed as it is, the routes of a clone's git hooks), on
-     stub components in a throwaway folder; it makes no repository and never touches this one.
-     caw-guard: tests/test-caw-guard.sh, the scenarios of the root guard (tests/caw-guard.py and its hook command
-     tests/caw-guard.sh, the facade tests/facade/git, the orders of tests/caw-order.py) in a throwaway repository,
-     and that .claude/settings.json registers them.
+     caw-layers-tests: scripts/tests/test-caw-layers.sh, the scenarios of that check on throwaway trees;
+     caw-session-index: scripts/tests/test-caw-session-index.sh, the scenarios of the SessionStart hook
+     scripts/caw-session-index.py on this tree (read only) and on throwaway copies;
+     caw-language: scripts/tests/test-caw-language.sh, the scenarios of the SessionStart hook scripts/caw-language.py
+     (it asks for the preferred language when no "language" setting is set) on throwaway folders, never the real
+     settings, and that .claude/settings.json registers it;
+     caw-ask-question-format: scripts/tests/test-caw-ask-question-format.py, the scenarios of
+     scripts/caw-ask-question-format.py (the once-per-clone choice of root or global for the decision format of
+     AskUserQuestion) on throwaway folders, never the real user settings, and that .claude/settings.json registers its
+     three moments;
+     caw-session-name: scripts/tests/test-caw-session-name.py, the scenarios of scripts/caw-session-name.py (the
+     session names of the maintenance, the product's naming with this repository's profile) on throwaway copies of a
+     root and a clone with a fake registry, and that .claude/settings.json registers the hook and allows the rename;
+     caw-migrate-index: scripts/tests/test-caw-migrate-index.py, the scenarios of scripts/caw-migrate-index.py (the one
+     move of maintainers/ to the index, run once by the owner) on throwaway repositories with a bare origin, and its
+     dry run of this checkout, read only: the committed answers leave no open question and the result passes the
+     check.
+  4. caw-entry: scripts/tests/test-caw-entry.sh, the tests of scripts/caw-work.sh, the maintenance's entry over the
+     unified command (its refusals, its help, the maintenance profile passed as it is, the routes of a clone's git
+     hooks), and of the stub at its old path, tests/caw-work.sh, on stub components in a throwaway folder; it makes no
+     repository and never touches this one.
+     caw-guard: scripts/tests/test-caw-guard.sh, the scenarios of the root guard (scripts/caw-guard.py and its hook
+     command scripts/caw-guard.sh, the facade scripts/facade/git, the orders of scripts/caw-order.py) in a throwaway
+     repository, and that .claude/settings.json registers them.
   5. review-fixtures: tests/test-review-fixtures.sh, the judge of tests/review-fixtures.sh and the fixture set (one
      BLOCKER fixture per hard rule of workspace/rules/security.md), with made-up reports. The fixtures themselves run
      against the reviewer only when the owner asks, or a request changes the review rules or the fixtures (bash
      tests/review-fixtures.sh --help): they call the model.
 
---list: prints the areas of the repository (tests/proofs.json, through python3 -I -B tests/proofs.py list): for each,
-what it proves and when, its paths and the proofs whoever changes it calls; then the paths with no proof. Nothing else
-runs; its exit code is that of tests/proofs.py.
+--list: prints the areas of the repository (scripts/proofs.json, through python3 -I -B scripts/proofs.py list): for
+each, what it proves and when, its paths and the proofs whoever changes it calls; then the paths with no proof. Nothing
+else runs; its exit code is that of scripts/proofs.py.
 
 --part product|maintenance: the full run of one of the two projects of this repository (--part product is the proof
-of the product gate's area, tests/proofs.json). A usage error with --merge or --validations, which judge what changed
+of the product gate's area, scripts/proofs.json). A usage error with --merge or --validations, which judge what changed
 in both projects.
   product      steps 1 and 2 (index) only: the product gate with the options given; none of the maintenance's
                suites (caw-layers to review-fixtures).
@@ -111,13 +114,13 @@ Exit codes: 0 every check passed; 1 a check failed (--merge: a validation, an un
 failed); 2 usage error (--merge, --validations: also a <ref> with no merge base with HEAD).
 
 Examples:
-  bash tests/check.sh --list                                                 # the areas and their proofs
-  bash tests/check.sh --merge --base origin/developer --i18n-pending         # what /caw-merge runs
-  bash tests/check.sh --merge --proofs --base origin/developer --i18n-pending  # with the check of the area proofs
-  bash tests/check.sh --validations --base origin/qa --i18n-pending          # the validations of a difference
-  bash tests/check.sh --all
-  bash tests/check.sh --all --base "$(git rev-list --max-parents=0 HEAD)"   # judge every file since the first commit
-  bash tests/check.sh --part product --all --base v0.2.0                     # the product's full proof of a production
+  bash scripts/check.sh --list                                                 # the areas and their proofs
+  bash scripts/check.sh --merge --base origin/developer --i18n-pending         # what /caw-merge runs
+  bash scripts/check.sh --merge --proofs --base origin/developer --i18n-pending  # with the check of the area proofs
+  bash scripts/check.sh --validations --base origin/qa --i18n-pending          # the validations of a difference
+  bash scripts/check.sh --all
+  bash scripts/check.sh --all --base "$(git rev-list --max-parents=0 HEAD)"   # judge every file since the first commit
+  bash scripts/check.sh --part product --all --base v0.2.0                     # the product's full proof of a release
 USAGE
 }
 
@@ -128,7 +131,7 @@ done
 # --list: the map of proofs, alone.
 if [ "${1:-}" = "--list" ]; then
   [ $# -eq 1 ] || { echo "error: --list takes no other option" >&2; exit 2; }
-  exec python3 -I -B "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/tests/proofs.py" list
+  exec python3 -I -B "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/scripts/proofs.py" list
 fi
 
 # The mode (full, validations, merge), --part, --base and --proofs, taken out of the options the product gate gets.
@@ -212,9 +215,9 @@ set -- ${gate_args[@]+"${gate_args[@]}"}
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 gate="$repo/workspace/scripts/check-workspace.sh"
 [ -f "$gate" ] || { echo "error: product gate not found: $gate" >&2; exit 2; }
-[ -r "$repo/tests/lib/layers.sh" ] || { echo "error: tests/lib/layers.sh not found" >&2; exit 2; }
+[ -r "$repo/scripts/lib/layers.sh" ] || { echo "error: scripts/lib/layers.sh not found" >&2; exit 2; }
 # shellcheck source=lib/layers.sh
-. "$repo/tests/lib/layers.sh"
+. "$repo/scripts/lib/layers.sh"
 
 failed=0
 
@@ -253,67 +256,70 @@ maintenance_suites() {
   else
     echo "FAIL caw-layers: a layer (skill, rule, agent, the boxes, session index) must point at its product file and" \
       "hold its sections, the settings must register the session index hook, and .gitignore and the settings must" \
-      "hold the work folder's entries (CLAUDE.md, tests/lib/layers.sh)"
+      "hold the work folder's entries (CLAUDE.md, scripts/lib/layers.sh)"
     failed=1
   fi
-  if layers_out="$(bash "$repo/tests/test-caw-layers.sh" 2>&1)"; then
+  if layers_out="$(bash "$repo/scripts/tests/test-caw-layers.sh" 2>&1)"; then
     echo "PASS caw-layers-tests"
   else
     printf '%s\n' "$layers_out"
-    echo "FAIL caw-layers-tests: the scenarios of tests/lib/layers.sh above failed (bash tests/test-caw-layers.sh)"
+    echo "FAIL caw-layers-tests: the scenarios of scripts/lib/layers.sh above failed" \
+      "(bash scripts/tests/test-caw-layers.sh)"
     failed=1
   fi
-  if index_out="$(bash "$repo/tests/test-caw-session-index.sh" 2>&1)"; then
+  if index_out="$(bash "$repo/scripts/tests/test-caw-session-index.sh" 2>&1)"; then
     echo "PASS caw-session-index"
   else
     printf '%s\n' "$index_out"
-    echo "FAIL caw-session-index: the scenarios of tests/caw-session-index.py above failed" \
-      "(bash tests/test-caw-session-index.sh)"
+    echo "FAIL caw-session-index: the scenarios of scripts/caw-session-index.py above failed" \
+      "(bash scripts/tests/test-caw-session-index.sh)"
     failed=1
   fi
-  if language_out="$(bash "$repo/tests/test-caw-language.sh" 2>&1)"; then
+  if language_out="$(bash "$repo/scripts/tests/test-caw-language.sh" 2>&1)"; then
     echo "PASS caw-language"
   else
     printf '%s\n' "$language_out"
-    echo "FAIL caw-language: the scenarios of tests/caw-language.py above failed (bash tests/test-caw-language.sh)"
+    echo "FAIL caw-language: the scenarios of scripts/caw-language.py above failed" \
+      "(bash scripts/tests/test-caw-language.sh)"
     failed=1
   fi
-  if format_out="$(python3 -I -B "$repo/tests/test-caw-ask-question-format.py" 2>&1)"; then
+  if format_out="$(python3 -I -B "$repo/scripts/tests/test-caw-ask-question-format.py" 2>&1)"; then
     echo "PASS caw-ask-question-format"
   else
     printf '%s\n' "$format_out"
-    echo "FAIL caw-ask-question-format: the scenarios of tests/caw-ask-question-format.py above failed" \
-      "(python3 -I -B tests/test-caw-ask-question-format.py)"
+    echo "FAIL caw-ask-question-format: the scenarios of scripts/caw-ask-question-format.py above failed" \
+      "(python3 -I -B scripts/tests/test-caw-ask-question-format.py)"
     failed=1
   fi
-  if names_out="$(python3 -I -B "$repo/tests/test-caw-session-name.py" 2>&1)"; then
+  if names_out="$(python3 -I -B "$repo/scripts/tests/test-caw-session-name.py" 2>&1)"; then
     echo "PASS caw-session-name"
   else
     printf '%s\n' "$names_out"
-    echo "FAIL caw-session-name: the scenarios of tests/caw-session-name.py above failed" \
-      "(python3 -I -B tests/test-caw-session-name.py)"
+    echo "FAIL caw-session-name: the scenarios of scripts/caw-session-name.py above failed" \
+      "(python3 -I -B scripts/tests/test-caw-session-name.py)"
     failed=1
   fi
-  if migrate_out="$(python3 -I -B "$repo/tests/test-caw-migrate-index.py" 2>&1)"; then
+  if migrate_out="$(python3 -I -B "$repo/scripts/tests/test-caw-migrate-index.py" 2>&1)"; then
     echo "PASS caw-migrate-index"
   else
     printf '%s\n' "$migrate_out"
-    echo "FAIL caw-migrate-index: the scenarios of tests/caw-migrate-index.py above failed" \
-      "(python3 -I -B tests/test-caw-migrate-index.py)"
+    echo "FAIL caw-migrate-index: the scenarios of scripts/caw-migrate-index.py above failed" \
+      "(python3 -I -B scripts/tests/test-caw-migrate-index.py)"
     failed=1
   fi
-  if caw_out="$(bash "$repo/tests/test-caw-entry.sh" 2>&1)"; then
+  if caw_out="$(bash "$repo/scripts/tests/test-caw-entry.sh" 2>&1)"; then
     echo "PASS caw-entry"
   else
     printf '%s\n' "$caw_out"
-    echo "FAIL caw-entry: the tests of the entry tests/caw-work.sh above failed (bash tests/test-caw-entry.sh)"
+    echo "FAIL caw-entry: the tests of the entry scripts/caw-work.sh above failed" \
+      "(bash scripts/tests/test-caw-entry.sh)"
     failed=1
   fi
-  if guard_out="$(bash "$repo/tests/test-caw-guard.sh" 2>&1)"; then
+  if guard_out="$(bash "$repo/scripts/tests/test-caw-guard.sh" 2>&1)"; then
     echo "PASS caw-guard"
   else
     printf '%s\n' "$guard_out"
-    echo "FAIL caw-guard: the scenarios of the root guard above failed (bash tests/test-caw-guard.sh)"
+    echo "FAIL caw-guard: the scenarios of the root guard above failed (bash scripts/tests/test-caw-guard.sh)"
     failed=1
   fi
   if fixtures_out="$(bash "$repo/tests/test-review-fixtures.sh" 2>&1)"; then
@@ -440,12 +446,12 @@ validations() {
   since="$(git -C "$repo" merge-base HEAD "$base" 2>/dev/null)" ||
     { echo "error: --base $base: no merge base with HEAD (fetch it, or name another ref)" >&2; exit 2; }
   echo "== validations: the difference since ${since:0:12} ($base), no suite"
-  if out="$(python3 -I -B "$repo/tests/proofs.py" unmapped --base "$base" 2>&1)"; then
+  if out="$(python3 -I -B "$repo/scripts/proofs.py" unmapped --base "$base" 2>&1)"; then
     echo "PASS proof-map"
   else
     printf '%s\n' "$out" | sed 's/^/  /'
-    echo "FAIL proof-map: the changed paths above are in no area of tests/proofs.json and not among its paths with" \
-      "no proof: add each to the area whose proofs judge it, or to no_proof (bash tests/check.sh --list)"
+    echo "FAIL proof-map: the changed paths above are in no area of scripts/proofs.json and not among its paths with" \
+      "no proof: add each to the area whose proofs judge it, or to no_proof (bash scripts/check.sh --list)"
     failed=1
   fi
   if check_caw_layers "$repo"; then
@@ -453,7 +459,7 @@ validations() {
   else
     echo "FAIL caw-layers: a layer (skill, rule, agent, the boxes, session index) must point at its product file and" \
       "hold its sections, the settings must register the session index hook, and .gitignore and the settings must" \
-      "hold the work folder's entries (CLAUDE.md, tests/lib/layers.sh)"
+      "hold the work folder's entries (CLAUDE.md, scripts/lib/layers.sh)"
     failed=1
   fi
   changelogs_check
@@ -482,7 +488,7 @@ validations() {
 if [ "$mode" != full ]; then
   validations "$@"
   if [ "$mode" = merge ]; then
-    echo "== proofs (tests/proofs.json, the execution record)"
+    echo "== proofs (scripts/proofs.json, the execution record)"
     # A work branch and a fix branch alike are tested by the tests execute-before-commit.sh names with the base, run
     # by name before this check, so either gets the check of the area proofs only with --proofs.
     if [ "$failed" -ne 0 ]; then
@@ -491,7 +497,7 @@ if [ "$mode" != full ]; then
       echo "SKIP proofs: a work branch: its tests are those workspace/scripts/execute-before-commit.sh names with the" \
         "base, run by name before this check (a fix branch too; --proofs checks the area proofs too)"
     else
-      python3 -I -B "$repo/tests/proofs.py" check --base "$base"
+      python3 -I -B "$repo/scripts/proofs.py" check --base "$base"
       rc=$?
       [ "$rc" -eq 2 ] && exit 2
       [ "$rc" -eq 0 ] || failed=1

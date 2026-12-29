@@ -2,16 +2,17 @@
 proof catches and how long it takes. It judges whether a faster arrangement of tests still catches what a slower one
 caught.
 
-Usage: python3 -I -B tests/proof-lab/defects.py list [--check]
-       python3 -I -B tests/proof-lab/defects.py run --proof '<shell command>' [--name <arrangement>] [--only <ids>]
-                                                    [--jobs <n>] [--timeout <seconds>] [--out <json>] [--dirty]
-                                                    [--defect-alone] [--clean-first] [--expect-caught]
-                                                    [--tail <lines>] [--keep] [--verbose]
-       python3 -I -B tests/proof-lab/defects.py compare [<json>] [--baseline <arrangement>]
-       python3 -I -B tests/proof-lab/defects.py --help
+Usage: python3 -I -B scripts/tests/proof-lab/defects.py list [--check]
+       python3 -I -B scripts/tests/proof-lab/defects.py run --proof '<shell command>' [--name <arrangement>]
+                                                            [--only <ids>] [--jobs <n>] [--timeout <seconds>]
+                                                            [--out <json>] [--dirty] [--defect-alone]
+                                                            [--clean-first] [--expect-caught]
+                                                            [--tail <lines>] [--keep] [--verbose]
+       python3 -I -B scripts/tests/proof-lab/defects.py compare [<json>] [--baseline <arrangement>]
+       python3 -I -B scripts/tests/proof-lab/defects.py --help
 
-A defect is one file of tests/proof-lab/defects/, <id>.json: a small deterministic edit of one real file of this
-repository (README.md there says how to add one). A proof is any shell command that exits 0 when it finds nothing
+A defect is one file of scripts/tests/proof-lab/defects/, <id>.json: a small deterministic edit of one real file of
+this repository (README.md there says how to add one). A proof is any shell command that exits 0 when it finds nothing
 wrong: a suite, a gate, a lint, several of them joined by &&.
 
 list    Prints the defects: id, class, file, what the defect is and which check is expected to catch it.
@@ -46,17 +47,17 @@ run     For the clean tree and for each defect, a throwaway copy of this reposit
                           it they hold HEAD only, and the run says so when something is uncommitted.
         --defect-alone    origin/developer, origin/qa and origin/main of every copy are the commit the copies start
                           from (HEAD, or the baseline commit of --dirty) instead of this repository's, so a proof
-                          that judges the difference from a base (bash tests/check.sh --merge --base
+                          that judges the difference from a base (bash scripts/check.sh --merge --base
                           origin/developer) judges the defect alone, as a branch whose only change is the defect; the
                           clean copy is a branch with no change. The arrangement of the check of the area proofs
-                          (tests/proofs.json, gate).
+                          (scripts/proofs.json, gate).
         --clean-first    run the proof on the clean copy alone first, and stop there when it fails (nothing else
                           runs): for an expensive proof that may not pass yet.
         --expect-caught   every defect of the run that is not a control ("control": true in its definition, a
                           defect no mechanical check is expected to catch) must be caught: one missed, timed out or
                           not run is named ("NOT CAUGHT, expected caught: <ids>") and the run exits 1. A control the
                           proof catches is no failure. The arrangement of the check of the area proofs uses it
-                          (tests/proofs.json, gate).
+                          (scripts/proofs.json, gate).
         --tail <lines>    the last lines of output kept for each proof (default 12).
         --keep            leave the copies in place.
         --verbose         print the last lines of output of every proof, not only of a clean copy that fails.
@@ -71,13 +72,14 @@ Exit codes: 0 ok (run: the proof passes on the clean copy and no proof timed out
 --expect-caught); 1 an invalid arrangement, a timeout, a copy that could not be made, (run --expect-caught) a defect
 that is not a control and was not caught, or (compare) a defect the baseline catches and another arrangement misses;
 2 usage error, or a definition that cannot be read or does not apply.
-Examples: python3 -I -B tests/proof-lab/defects.py list --check
-          python3 -I -B tests/proof-lab/defects.py run --name syntax --proof 'bash -n tests/caw-work.sh' --jobs 4
-          python3 -I -B tests/proof-lab/defects.py run --name gate --jobs 4 \\
-              --proof 'bash tests/check.sh --base origin/developer --i18n-pending'
-          python3 -I -B tests/proof-lab/defects.py run --name merge --defect-alone --expect-caught --jobs 4 \\
-              --proof 'bash tests/check.sh --merge --proofs --base origin/developer --i18n-pending'
-          python3 -I -B tests/proof-lab/defects.py compare --baseline gate
+Examples: python3 -I -B scripts/tests/proof-lab/defects.py list --check
+          python3 -I -B scripts/tests/proof-lab/defects.py run --name syntax --jobs 4 \\
+            --proof 'bash -n scripts/caw-work.sh'
+          python3 -I -B scripts/tests/proof-lab/defects.py run --name gate --jobs 4 \\
+              --proof 'bash scripts/check.sh --base origin/developer --i18n-pending'
+          python3 -I -B scripts/tests/proof-lab/defects.py run --name merge --defect-alone --expect-caught --jobs 4 \\
+              --proof 'bash scripts/check.sh --merge --proofs --base origin/developer --i18n-pending'
+          python3 -I -B scripts/tests/proof-lab/defects.py compare --baseline gate
 """
 
 import argparse
@@ -94,8 +96,9 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-# The repository this file belongs to: the work clone (or the root) whose HEAD the copies hold.
-REPO = os.path.dirname(os.path.dirname(HERE))
+# The repository this file belongs to (three folders up: scripts/tests/proof-lab/): the work clone (or the root) whose
+# HEAD the copies hold.
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 DEFECTS = os.path.join(HERE, 'defects')
 LAB = os.path.join(REPO, 'tmp', 'proof-lab')
 RESULTS = os.path.join(LAB, 'results.json')
@@ -208,7 +211,7 @@ def read_defect(path):
 
 
 def load_defects():
-    """Every defect of tests/proof-lab/defects/, in the order of their ids."""
+    """Every defect of scripts/tests/proof-lab/defects/, in the order of their ids."""
     try:
         names = sorted(name for name in os.listdir(DEFECTS) if name.endswith('.json'))
     except OSError as error:

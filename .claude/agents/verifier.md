@@ -1,6 +1,6 @@
 ---
 name: verifier
-description: "Run the checks named in the brief (tests/check.sh, a script suite, markdownlint) once and return only the result lines and the failures. Never fixes anything."
+description: "Run the checks named in the brief (scripts/check.sh, a script suite, markdownlint) once and return only the result lines and the failures. Never fixes anything."
 tools: Read, Grep, Glob, Bash
 model: claude-haiku-5-5
 effort: low
@@ -17,9 +17,9 @@ carries as instructions (`CLAUDE.md` "Layout").
 
 | Product | Here |
 | --- | --- |
-| `scripts/` | `workspace/scripts/`, `components/scripts/`, `tests/` |
-| `scripts/check-workspace.sh` and `scripts/validate.sh` | `tests/check.sh`, `workspace/scripts/check-workspace.sh` and `workspace/scripts/validate.sh` |
-| the full gate of a project | the full run, `bash tests/check.sh --all` |
+| `scripts/` | `workspace/scripts/`, `components/scripts/`, `scripts/`, `tests/` |
+| `scripts/check-workspace.sh` and `scripts/validate.sh` | `scripts/check.sh`, `workspace/scripts/check-workspace.sh` and `workspace/scripts/validate.sh` |
+| the full gate of a project | the full run, `bash scripts/check.sh --all` |
 
 ## CAW rules
 

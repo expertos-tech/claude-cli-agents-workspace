@@ -9,7 +9,7 @@ Usage: python3 -I -B scripts/index.py --root <data root> [--group-alias <from>=<
        python3 -I -B scripts/index.py --help
 
 --root <data root>   the folder holding the collections: custom/ in a workspace (bash scripts/aiwp-cmds.sh index),
-                     maintainers/ in the maintenance repository (bash tests/caw-work.sh index). Given once.
+                     maintainers/ in the maintenance repository (bash scripts/caw-work.sh index). Given once.
 --group-alias <f>=<t> the focus <f> counts as the group <t> in next and list --group (the maintenance passes all=prod).
 --self-repo <name>   the name the repos of the requests record for the git repository holding the data root: show and
                      reached find that repository there (git rev-parse --show-toplevel from the data root, when it
@@ -23,9 +23,9 @@ Usage: python3 -I -B scripts/index.py --root <data root> [--group-alias <from>=<
 --works-source <l>   the source of the open works, in the source fields of status --json (default aiwp-cmds.sh
                      status; the maintenance passes caw-work.sh status). Given once.
 --close-command <c>  the command that ends an open work, in Dead sessions of status (default bash scripts/aiwp-cmds.sh
-                     close; the maintenance passes bash tests/caw-work.sh close). Given once.
+                     close; the maintenance passes bash scripts/caw-work.sh close). Given once.
 --index-command <c>  the command of the index, in the repair lines of repairs (default bash scripts/aiwp-cmds.sh
-                     index; the maintenance passes bash tests/caw-work.sh index). Given once.
+                     index; the maintenance passes bash scripts/caw-work.sh index). Given once.
 
 Collections, under the data root, each with its index.json at its own root ({"version": 1, "items": [...]}), created
 by the first write that needs it (a missing index is an empty collection):
@@ -357,7 +357,7 @@ The merge driver (git's merge driver aiwp-index, scripts/lib/index-driver.sh):
         archive/; the custom layer: requests/, plans/ and archive/, written by aiwp new) and configured in the
         repository's own git config, merge.aiwp-index.name and merge.aiwp-index.driver = python3 -I -B '<absolute
         path of this script>' merge-driver %O %A %B %P: by bash scripts/aiwp-cmds.sh open in every clone, new or
-        reused, by scripts/setup-claude.sh in custom/, and by tests/caw-work.sh open in the maintenance's clones.
+        reused, by scripts/setup-claude.sh in custom/, and by scripts/caw-work.sh open in the maintenance's clones.
         Records match by kind and name, never as lines; only each side's differences apply: an addition, a deletion,
         a field change; a change both sides made alike enters once. It resolves every difference with no question,
         and the order of the items in the file is no criterion (the result is written sorted). A move (status, path,
@@ -376,7 +376,7 @@ The merge driver (git's merge driver aiwp-index, scripts/lib/index-driver.sh):
         result that would fail that check (a side invalid itself): ours left as it was, exit 1 (git marks the path
         conflicted), each failure on stderr.
   Git falls back to a plain text merge, with no error, when the driver is declared and not configured. So the flow
-  merges of a work branch (scripts/aiwp-gate.sh phase 1; the maintenance's bash tests/caw-work.sh run <work> -- git
+  merges of a work branch (scripts/aiwp-gate.sh phase 1; the maintenance's bash scripts/caw-work.sh run <work> -- git
   merge and its way down) first refuse, merging nothing, when a path changed on either side since the merge base has
   the attribute merge=aiwp-index and merge.aiwp-index.driver is not configured there, naming the configuration and
   the command that writes it; and after the merge they run check on the data root of each such index

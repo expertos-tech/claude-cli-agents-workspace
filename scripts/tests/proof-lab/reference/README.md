@@ -5,7 +5,7 @@ only remote is a local bare repository. It answers one question with a measureme
 take, and what does it cost, on the same input, before and after a change of the flow (`request-speed` BR-2)?
 
 - `status-no-fetch.md`: the reference request, an adjustment of effort medium, typical of the work here: one
-  maintenance script (`tests/caw-work.sh`) gains one option (`status --no-fetch`), with one scenario in its suite and
+  maintenance script (`scripts/caw-work.sh`) gains one option (`status --no-fetch`), with one scenario in its suite and
   one line of its `--help`. It never runs in the real repository; the runner refuses a tree that already holds it.
 - `status-no-fetch.indexed.md`: the same request in the format of the index (`workspace/rules/request-writing.md`
   "Request format"), which the runner uses on a tree whose `maintainers/` holds the index, recorded there with its
@@ -20,9 +20,9 @@ take, and what does it cost, on the same input, before and after a change of the
 From the repository root (or a work clone), on the commit to measure:
 
 ```bash
-bash tests/proof-lab/reference.sh --dry-run                 # every step and command, nothing run
-bash tests/proof-lab/reference.sh --smoke                   # the lab and two cheap prompts: about 2 cents, 1 minute
-bash tests/proof-lab/reference.sh --keep --max-budget-usd 40   # the real run: /caw-request, then /caw-merge
+bash scripts/tests/proof-lab/reference.sh --dry-run                   # every step and command, nothing run
+bash scripts/tests/proof-lab/reference.sh --smoke                     # the lab and two cheap prompts: 2 cents, 1 minute
+bash scripts/tests/proof-lab/reference.sh --keep --max-budget-usd 40  # the real run: /caw-request, then /caw-merge
 ```
 
 The real run takes as long as a request and its merge do (the timeouts default to 60 and 90 minutes): start it in the
@@ -68,7 +68,8 @@ its own share. A comparison holds only between two runs whose `outcome.merged` i
 - **The lab is outside the repository.** A copy under `tmp/` of this repository or of a work clone is not the
   arrangement under test: the `claudeMdExcludes` of `.claude/settings.json` exclude its own `CLAUDE.md` and rules, and
   the session reads the `CLAUDE.md` of the folders above it. From a Claude Code session the root's git facade also
-  refuses a `developer` branch anywhere under `.work/clones/`. The runner refuses a lab under a folder with a `CLAUDE.md`.
+  refuses a `developer` branch anywhere under `.work/clones/`. The runner refuses a lab under a folder with a
+  `CLAUDE.md`.
 - **No prompt, and no owner.** The sessions run with `--permission-mode bypassPermissions`. An `ask` rule still
   prompts in that mode (the push of `developer` by `/caw-merge`): `approve.py` answers it, and the record lists each
   prompt answered. One instruction is added to the system prompt: nobody answers, so wherever the procedure would
@@ -88,5 +89,5 @@ its own share. A comparison holds only between two runs whose `outcome.merged` i
   would allow goes to the approver.
 - The model, the hooks and the settings of the user (`~/.claude/`) apply to the headless sessions as to any session.
 - The transcripts stay in `~/.claude/projects/` after the lab is deleted; nothing here removes them.
-- The reference request edits `tests/caw-work.sh`, so its merge runs the suite of that script: a change of how that
+- The reference request edits `scripts/caw-work.sh`, so its merge runs the suite of that script: a change of how that
   suite is selected or run shows in the measure, which is its purpose.

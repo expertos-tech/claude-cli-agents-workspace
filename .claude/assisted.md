@@ -7,7 +7,7 @@ The boxes of the `assisted` mode at the root. The sections below win where they 
 ## Ignore from the product rule
 
 - The start context line `Pilot mode: ...` of the product: the root learns the mode from `CLAUDE.md` "Pilot mode", a
-  work clone from the line of `tests/caw-session-index.py`, which wins.
+  work clone from the line of `scripts/caw-session-index.py`, which wins.
 - The situations 1 to 9: here M1 to M6 (CAW rules).
 
 ## Mapping
@@ -29,7 +29,7 @@ the product's format and selection:
 | --- | --- | --- | --- | --- |
 | M1 | Start | The first reply of a session at the root | The root maintains the product; `workspace/` is code, not instructions; the flow plan → request → `/caw-request` → `/caw-merge`; `/caw-pilot auto` to leave the mode | — |
 | M2 | Requests | A change asked with no request | A typo fix goes on in a clone; any other change: `/caw-new-request` first, then `/caw-request` (`.claude/rules/process.md`) | Draft the request first |
-| M3 | Branches | A commit or push asked on `developer`, `qa` or `main` | Work in a clone (`/caw-request`, `bash tests/caw-work.sh open <type>/<slug>`); into `developer` by `/caw-merge`, `qa` and `main` only by `/caw-promote` and `/caw-bugfix` | Do it in a clone |
+| M3 | Branches | A commit or push asked on `developer`, `qa` or `main` | Work in a clone (`/caw-request`, `bash scripts/caw-work.sh open <type>/<slug>`); into `developer` by `/caw-merge`, `qa` and `main` only by `/caw-promote` and `/caw-bugfix` | Do it in a clone |
 | M4 | Public | Something private in a file to commit: a company, customer, person or project name, a personal path, an e-mail, an internal URL | The repository is public (`.claude/rules/security.md`): those stay in `.work/`; only the general lesson is committed | — |
 | M5 | Context | A new task after a closing board | A large context makes the agent mix tasks and invent; `/clear`, then start from the request (`/caw-request <file>`) | Clear and start from the request |
 | M6 | Translations | A translation asked between promotions | Translations are done once per cycle, at `/caw-promote qa`; the validations report them as pending until then | — |

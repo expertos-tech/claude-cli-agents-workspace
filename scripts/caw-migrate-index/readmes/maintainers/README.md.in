@@ -6,7 +6,7 @@ The work of whoever maintains the product, in the open. Nothing here is ever cop
 nothing here names a company, a customer or a person: private evidence from real use stays in the git-ignored `tmp/`.
 The process that writes these files is in the root `CLAUDE.md` and `.claude/rules/process.md`. The requests and plans
 are indexed: one `index.json` per collection, written only by the product's script and asked through
-`bash tests/caw-work.sh index <command>` (`workspace/rules/index.md`).
+`bash scripts/caw-work.sh index <command>` (`workspace/rules/index.md`).
 
 | Folder | What it holds |
 | --- | --- |

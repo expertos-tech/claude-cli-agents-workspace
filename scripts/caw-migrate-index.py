@@ -3,15 +3,15 @@ owner, on developer, right after the /caw-merge of index-json part 5. Agents nev
 run --dry-run and read its log; the run itself is refused inside a session (python3 -I workspace/scripts/git-flow.py
 session) and runs from a terminal outside Claude Code.
 
-Usage: python3 -I -B tests/caw-migrate-index.py --dry-run [--answers <file>]
-       python3 -I -B tests/caw-migrate-index.py [--answers <file>]
-       python3 -I -B tests/caw-migrate-index.py --help
+Usage: python3 -I -B scripts/caw-migrate-index.py --dry-run [--answers <file>]
+       python3 -I -B scripts/caw-migrate-index.py [--answers <file>]
+       python3 -I -B scripts/caw-migrate-index.py --help
 
 It reads the old layout of maintainers/ (requests/*.md, requests/doing/, qa/, done/, plans/*.md, the tables and Round
 lines of requests/README.md and plans/README.md, the header lines of each file) and git, with the owner's answers
-(tests/caw-migrate-index/answers.json, committed with this script), and computes the whole migration: every file
+(scripts/caw-migrate-index/answers.json, committed with this script), and computes the whole migration: every file
 moved to the folder of its status as a rename, one index.json per collection (requests/, plans/, archive/), the
-header lines removed, and the four READMEs of maintainers/ written from tests/caw-migrate-index/readmes/ (the text of
+header lines removed, and the four READMEs of maintainers/ written from scripts/caw-migrate-index/readmes/ (the text of
 the index layout; the old tables are read first). The indexes are written and checked through the product's script,
 workspace/scripts/index.py, imported: its writes (write_index, move_file) and its check (check_state).
 
@@ -25,7 +25,7 @@ workspace/scripts/index.py, imported: its writes (write_index, move_file) and it
             pushes developer to origin, a plain fast-forward (never forced). Any failure after the first write (the
             check, the commit, the push refused because origin/developer moved) rolls back: git reset --hard to the
             commit it started from and git clean of maintainers/ (the tree was clean), nothing pushed, exit 1.
---answers <file>  The answers file (default tests/caw-migrate-index/answers.json), outside maintainers/.
+--answers <file>  The answers file (default scripts/caw-migrate-index/answers.json), outside maintainers/.
 
 What it decides, from the old layout:
   requests/*.md -> to-do/ (ready: its README table, Ready true, Ideas false; else its **State:** ready or idea),
@@ -82,8 +82,8 @@ Exit codes: 0 done (or the dry run would go through, or already); 1 refused (a s
 problem, the check, the commit or the push); 2 usage.
 
 Examples:
-  python3 -I -B tests/caw-migrate-index.py --dry-run > tmp/migrate-dry-run.log
-  python3 -I -B tests/caw-migrate-index.py
+  python3 -I -B scripts/caw-migrate-index.py --dry-run > tmp/migrate-dry-run.log
+  python3 -I -B scripts/caw-migrate-index.py
 """
 
 import datetime
@@ -103,16 +103,17 @@ SPEC = importlib.util.spec_from_file_location('index_script', ROOT / 'workspace'
 ix = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ix)
 
-COMMON_SPEC = importlib.util.spec_from_file_location('caw_common', ROOT / 'tests' / 'lib' / 'caw_common.py')
+COMMON_SPEC = importlib.util.spec_from_file_location('caw_common', ROOT / 'scripts' / 'lib' / 'caw_common.py')
 caw_common = importlib.util.module_from_spec(COMMON_SPEC)
 COMMON_SPEC.loader.exec_module(caw_common)
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
 DATA = 'maintainers'
-# The name the requests of this repository record in repos: the name of its clone (tests/lib/caw_common.py CLONE_NAME).
+# The name the requests of this repository record in repos: the name of its clone (scripts/lib/caw_common.py
+# CLONE_NAME).
 REPO_NAME = caw_common.CLONE_NAME
-ANSWERS = 'tests/caw-migrate-index/answers.json'
-READMES = 'tests/caw-migrate-index/readmes'
+ANSWERS = 'scripts/caw-migrate-index/answers.json'
+READMES = 'scripts/caw-migrate-index/readmes'
 TEMPLATE_SUFFIX = '.in'
 BASE = 'origin/developer'
 BRANCH = 'developer'
@@ -1105,7 +1106,7 @@ def commit_and_push(ctx, top, start, counts):
     outside = [s for s in status.splitlines() if not s[3:].startswith(f'{DATA}/')]
     if outside:
         raise Refused(f'paths outside {DATA}/ changed: {", ".join(s[3:] for s in outside)}')
-    body = (f'- {counts}, by tests/caw-migrate-index.py with the owner\'s answers ({ANSWERS})\n'
+    body = (f'- {counts}, by scripts/caw-migrate-index.py with the owner\'s answers ({ANSWERS})\n'
             f'- the status sentences of the headers and the tables of the READMEs removed; the READMEs of {DATA}/ '
             'keep only the behavior (index-json part 4)')  # fmt: skip
     rc, out = run_git(top, 'commit', '-q', '-m', SUBJECT, '-m', body)
@@ -1273,7 +1274,7 @@ def main(argv=None, top=None):
                 pos += 1
                 answers = os.path.abspath(argv[pos])
             else:
-                raise Usage(f'unknown or repeated option: {option} (python3 -I -B tests/caw-migrate-index.py --help)')
+                raise Usage(f'unknown or repeated option: {option} (python3 -I -B scripts/caw-migrate-index.py --help)')
             pos += 1
         return migrate(top, answers, dry_run)
     except Usage as error:

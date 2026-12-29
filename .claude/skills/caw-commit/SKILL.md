@@ -25,7 +25,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 | `rules/git.md` "Commits" | `.claude/rules/git.md` |
 | keys, tokens, credentials, `.env` | also a company, customer or project name, personal paths, e-mail addresses, internal URLs (`.claude/rules/security.md`) |
 | the checkout of a clone | this session's clone in `.work/clones/` |
-| `git -C <checkout> add -- <paths>`, then `git -C <checkout> commit -F <file> -- <paths>` | the message in the clone's `tmp/caw-commit-msg.txt` (git-ignored, never committed; `run` refuses a path in `.git`), then `bash tests/caw-work.sh run <work> -- git add -- <paths>` and `bash tests/caw-work.sh run <work> -- git commit -F tmp/caw-commit-msg.txt -- <paths>` |
+| `git -C <checkout> add -- <paths>`, then `git -C <checkout> commit -F <file> -- <paths>` | the message in the clone's `tmp/caw-commit-msg.txt` (git-ignored, never committed; `run` refuses a path in `.git`), then `bash scripts/caw-work.sh run <work> -- git add -- <paths>` and `bash scripts/caw-work.sh run <work> -- git commit -F tmp/caw-commit-msg.txt -- <paths>` |
 
 ## CAW rules
 

@@ -641,7 +641,7 @@ test_publish_routes() {
   run caw-publish.sh "${PUBLISH[@]}" "$W"
   rc_is 0
   has "attention: origin not fetched: compared with origin/developer as of the last fetch"
-  has "nothing to publish: no tool and no path of the area installer (tests/proofs.json) changed"
+  has "nothing to publish: no tool and no path of the area installer (scripts/proofs.json) changed"
   echo x >"$C/workspace/tools/rates/README.md"
   echo x >"$C/workspace/tools/rates/docs/a.txt"
   run caw-publish.sh "${PUBLISH[@]}" "$W"
@@ -663,7 +663,7 @@ test_publish_routes() {
   flag proofs_rc 4
   run caw-publish.sh "${PUBLISH[@]}" "$W"
   rc_is 1
-  has "the map of proofs (tests/proofs.json of the clone) could not be read: "
+  has "the map of proofs (scripts/proofs.json of the clone) could not be read: "
 }
 
 test_publish_makes_a_test_installation() {

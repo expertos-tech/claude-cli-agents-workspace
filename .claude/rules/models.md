@@ -18,7 +18,7 @@ The sections below win where they differ; its `paths:` do not limit it here.
 | --- | --- |
 | the human | the owner |
 | `rules/skills/*/SKILL.md` | `.claude/skills/caw-*/SKILL.md` |
-| `rules/review.md`, `rules/git.md` "Work area" | `.claude/rules/review.md`, a clone of `bash tests/caw-work.sh open` |
+| `rules/review.md`, `rules/git.md` "Work area" | `.claude/rules/review.md`, a clone of `bash scripts/caw-work.sh open` |
 | step, wave | stage (`process.md` step 4) |
 | Functional gaps of a request | Gaps of a plan or request |
 | Documentation | Docs in English |

@@ -5,7 +5,7 @@ maps and delegates, never builds or checks a question itself. Questions are aske
 the product's `build` (python3 -I -B workspace/scripts/ask-question-format.py build), so the same spec gives the same
 text as /question. The maintainer chooses once where the check runs, and the choice lives in
 .claude/ask-question-format.local of the repository root (git ignores it; a session started in a work clone,
-<root>/.work/clones/<work>/claude-cli-agents-workspace as tests/lib/caw_common.py tells it, reads and writes the main
+<root>/.work/clones/<work>/claude-cli-agents-workspace as scripts/lib/caw_common.py tells it, reads and writes the main
 root's):
   root     sessions started in this repository and its work clones: this script runs the product's check, its
            refusal naming /caw-question;
@@ -20,23 +20,23 @@ root's):
            root, so each call is checked once.
 
 Usage:
-  python3 -I -B tests/caw-ask-question-format.py context|remind|check   the hook (JSON on stdin), registered in
+  python3 -I -B scripts/caw-ask-question-format.py context|remind|check   the hook (JSON on stdin), registered in
         .claude/settings.json (context and check; remind stays quiet for an older registration): with no choice
         recorded, `context` tells the session to ask the maintainer first (right after the preferred-language
-        question of tests/caw-language.py when that one is asked), through /caw-question as a decision; with `root`,
+        question of scripts/caw-language.py when that one is asked), through /caw-question as a decision; with `root`,
         each mode runs the product hook (context and remind print nothing); with `global`, nothing (the user
         settings' copy acts), but `context` says so when that copy is missing or differs from
         workspace/scripts/ask-question-format.py of the main root (outdated).
-  python3 -I -B tests/caw-ask-question-format.py set root|global   records the choice; `global` installs first and
+  python3 -I -B scripts/caw-ask-question-format.py set root|global   records the choice; `global` installs first and
         records only when the install worked.
-  python3 -I -B tests/caw-ask-question-format.py show   prints the choice and where it is recorded.
+  python3 -I -B scripts/caw-ask-question-format.py show   prints the choice and where it is recorded.
 
 A hook mode never breaks a session: any failure prints nothing and exits 0. `set` and `show`: 0 done, 1 failed, 2 a
 usage error.
 
 Examples:
-  python3 -I -B tests/caw-ask-question-format.py show
-  python3 -I -B tests/caw-ask-question-format.py set global
+  python3 -I -B scripts/caw-ask-question-format.py show
+  python3 -I -B scripts/caw-ask-question-format.py set global
 """
 
 import importlib.util
@@ -51,7 +51,7 @@ CHOICES = ('root', 'global')
 PRODUCT_HOOK = os.path.join('workspace', 'scripts', 'ask-question-format.py')
 HOOK_NAME = 'ask-question-format.py'
 BACKUP_SUFFIX = '.bak.ask-question-format'
-COMMON = os.path.join('tests', 'lib', 'caw_common.py')
+COMMON = os.path.join('scripts', 'lib', 'caw_common.py')
 # The product's registrations of the hook (an installed workspace's settings), read for the user settings.
 PRODUCT_SETTINGS = os.path.join('workspace', 'rules', 'agents', 'settings.json')
 GLOBAL_COMMAND = 'python3 -I -B "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/ask-question-format.py" '
@@ -59,9 +59,9 @@ MODES = ('context', 'remind', 'check')
 SKILL = '/caw-question'  # the question skill of the maintenance root, named by the check's refusal
 MAX_READ = 1_000_000
 
-ASK = """Question format of AskUserQuestion (tests/caw-ask-question-format.py): this clone has not chosen where the \
+ASK = """Question format of AskUserQuestion (scripts/caw-ask-question-format.py): this clone has not chosen where the \
 check of the question format is installed. In your first reply, ask it right after the preferred-language question of \
-tests/caw-language.py when that one is asked, otherwise first, before anything else, even before the task the \
+scripts/caw-language.py when that one is asked, otherwise first, before anything else, even before the task the \
 maintainer asked for: ask it through /caw-question, as a decision in the maintainer's preferred language, with two \
 alternatives:
 - Root: only at this repository root; sessions started here and in its work clones get the check, and nothing \
@@ -70,29 +70,29 @@ outside the repository changes.
 ~/.claude/hooks/ and its check registered in ~/.claude/settings.json, every other setting kept): every Claude Code \
 session of the machine gets the check.
 Recommend Root, which changes nothing outside the repository, unless the maintainer wants the check everywhere. Then \
-run `python3 -I -B tests/caw-ask-question-format.py set root` or `... set global`, alone in its call, and say what it \
-printed. It is recorded in {choice_file} and never asked again."""
+run `python3 -I -B scripts/caw-ask-question-format.py set root` or `... set global`, alone in its call, and say what \
+it printed. It is recorded in {choice_file} and never asked again."""
 
 GLOBAL_MISSING = (
-    'Question format of AskUserQuestion (tests/caw-ask-question-format.py): this clone chose `global`, but {hook} is '
+    'Question format of AskUserQuestion (scripts/caw-ask-question-format.py): this clone chose `global`, but {hook} is '
     'missing, so no session gets the format. Tell the maintainer in one line; '
-    '`python3 -I -B tests/caw-ask-question-format.py set global` installs it again.'
+    '`python3 -I -B scripts/caw-ask-question-format.py set global` installs it again.'
 )
 
 GLOBAL_OUTDATED = (
-    'Question format of AskUserQuestion (tests/caw-ask-question-format.py): this clone chose `global`, but {hook} '
+    'Question format of AskUserQuestion (scripts/caw-ask-question-format.py): this clone chose `global`, but {hook} '
     'differs from {product}, so the global copy is outdated. Tell the maintainer in one line; '
-    '`python3 -I -B tests/caw-ask-question-format.py set global` updates it.'
+    '`python3 -I -B scripts/caw-ask-question-format.py set global` updates it.'
 )
 
 
 def script_root():
-    """The repository root that holds this script: the parent of its tests/ folder."""
+    """The repository root that holds this script: the parent of its scripts/ folder."""
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def main_root(root):
-    """The main root of a work clone, else <root> itself: the one rule of tests/lib/caw_common.py of the tree
+    """The main root of a work clone, else <root> itself: the one rule of scripts/lib/caw_common.py of the tree
     <root>."""
     spec = importlib.util.spec_from_file_location('caw_common', os.path.join(root, COMMON))
     common = importlib.util.module_from_spec(spec)

@@ -1,28 +1,28 @@
 """The map of proofs of this repository: its areas, the paths that form each one and the proofs that judge it, plus the
-paths that need no proof (.claude/rules/git.md "Proofs"). They are what tests/check.sh --merge checks with --proofs;
-a stage, /caw-merge, a fix of qa or main and an adapted way down (bash tests/caw-work.sh bugfix, down) test what
+paths that need no proof (.claude/rules/git.md "Proofs"). They are what scripts/check.sh --merge checks with --proofs;
+a stage, /caw-merge, a fix of qa or main and an adapted way down (bash scripts/caw-work.sh bugfix, down) test what
 workspace/scripts/execute-before-commit.sh names, and find the tests of a path here (list, areas).
 
-Usage: python3 -I -B tests/proofs.py [--root <dir>] list [--json]
-       python3 -I -B tests/proofs.py [--root <dir>] areas <path>...
-       python3 -I -B tests/proofs.py [--root <dir>] unmapped [--base <ref>]
-       python3 -I -B tests/proofs.py [--root <dir>] check --base <ref> [--main-root <dir>] [--dry-run]
-       python3 -I -B tests/proofs.py --help
+Usage: python3 -I -B scripts/proofs.py [--root <dir>] list [--json]
+       python3 -I -B scripts/proofs.py [--root <dir>] areas <path>...
+       python3 -I -B scripts/proofs.py [--root <dir>] unmapped [--base <ref>]
+       python3 -I -B scripts/proofs.py [--root <dir>] check --base <ref> [--main-root <dir>] [--dry-run]
+       python3 -I -B scripts/proofs.py --help
 
---root <dir>, before the command, takes <dir> in place of the repository root (the folder above tests/): the tree
+--root <dir>, before the command, takes <dir> in place of the repository root (the folder above scripts/): the tree
 whose map is read and whose git is asked, a work clone or the repository itself. The map is
-<root>/tests/proofs.json, read only by this script and bash tests/check.sh --list:
+<root>/scripts/proofs.json, read only by this script and bash scripts/check.sh --list:
   {"areas": [{"name", "about", "paths": [<pattern>...], "proofs": [{"name", "command": [<word>...], "about",
    "accepts"?, "refuses"?}...]}...], "no_proof": {"about", "paths": [<pattern>...]}}
 A pattern ending in / covers every path under that folder; any other is matched on the whole path relative to the
 root, folder by folder: * any characters but /, ? one character but /, **/ any number of folders (none included), **
 elsewhere any characters, / included; every other character stands for itself. A path may fall in several areas; it
 has no proof only when it is in no area and matches a pattern of no_proof. "accepts": "prefix" lets a recorded pass
-of the command followed by more words count (bash tests/test-caw-entry.sh --only <test>); without it only the exact
-command counts. "refuses" (only with "accepts": "prefix") lists the options that weaken a run (--allow-suites,
+of the command followed by more words count (bash scripts/tests/test-caw-entry.sh --only <test>); without it only the
+exact command counts. "refuses" (only with "accepts": "prefix") lists the options that weaken a run (--allow-suites,
 --jobs): a recorded command with one of them among its more words is no run of the proof, nor with <option>=<value>,
 nor with a shorter form of a long option (--allow), which argparse would take for it. A command is written as a stage
-runs it through the execution record, bash tests/caw-work.sh run <work> -- <command>, so only in forms run's list
+runs it through the execution record, bash scripts/caw-work.sh run <work> -- <command>, so only in forms run's list
 accepts (python3 <file>, with only -I or -B before the file).
 
 list [--json]
@@ -33,9 +33,9 @@ areas <path>...
 unmapped [--base <ref>]
         Prints every file git tracks under the root that is in no area and not among the paths with no proof, one per
         line, or nothing. With --base, only the paths of the difference instead: what changed since the merge base of
-        HEAD and <ref>, committed or not, deleted and untracked files included (the validations of tests/check.sh).
+        HEAD and <ref>, committed or not, deleted and untracked files included (the validations of scripts/check.sh).
 check --base <ref> [--main-root <dir>] [--dry-run]
-        The check of the proofs of a merge (tests/check.sh --merge with --proofs). The difference
+        The check of the proofs of a merge (scripts/check.sh --merge with --proofs). The difference
         is the one of unmapped --base; a path of it that is unmapped fails the check, named, and nothing runs. For
         each area the difference touches, each proof of the area needs a recorded pass in the execution record of
         the root: a step of
@@ -67,10 +67,10 @@ git merge-tree adds the trees of the merges it judges to the repository's object
 Exit codes: 0 ok; 1 failed (the map cannot be read or is not of the shape above, git cannot list the files, a path
 is unmapped: areas, unmapped and check; check: a proof that ran failed, or --dry-run would run one); 2 usage error
 (check: <ref> has no merge base with HEAD).
-Examples: python3 -I -B tests/proofs.py list
-          python3 -I -B tests/proofs.py areas tests/caw-work.sh docs/releases.md
-          python3 -I -B tests/proofs.py unmapped --base origin/developer
-          python3 -I -B tests/proofs.py check --base origin/developer --dry-run
+Examples: python3 -I -B scripts/proofs.py list
+          python3 -I -B scripts/proofs.py areas scripts/caw-work.sh docs/releases.md
+          python3 -I -B scripts/proofs.py unmapped --base origin/developer
+          python3 -I -B scripts/proofs.py check --base origin/developer --dry-run
 """
 
 import argparse
@@ -86,7 +86,7 @@ import textwrap
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-MAP_FILE = os.path.join('tests', 'proofs.json')
+MAP_FILE = os.path.join('scripts', 'proofs.json')
 EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
 NO_PROOF = 'no-proof'
 UNMAPPED = 'unmapped'
@@ -94,10 +94,10 @@ WIDTH = 116
 # The execution record (workspace/scripts/run-record.py --help): the identity in the clone, the record at the main root;
 # its files, its identity and its reading are the product's, loaded from this tree (load_module).
 RECORDER = os.path.join('workspace', 'scripts', 'run-record.py')
-# The main root of a work clone: the one rule of the maintenance (tests/lib/caw_common.py).
-COMMON = os.path.join('tests', 'lib', 'caw_common.py')
-# The maintenance's command, whose record gives the base of a work branch (bash tests/caw-work.sh record --help).
-ENTRY = os.path.join('tests', 'caw-work.sh')
+# The main root of a work clone: the one rule of the maintenance (scripts/lib/caw_common.py).
+COMMON = os.path.join('scripts', 'lib', 'caw_common.py')
+# The maintenance's command, whose record gives the base of a work branch (bash scripts/caw-work.sh record --help).
+ENTRY = os.path.join('scripts', 'caw-work.sh')
 _MODULES = {}
 # The fields of a step's state, each with the type it has when git could tell it (run-record.py: None when not).
 KNOWN_STATE = (('commit', str), ('dirty', bool), ('end_commit', str), ('end_dirty', bool))
@@ -206,7 +206,7 @@ def check_map(data):
 
 
 def load(root):
-    """The map of <root>/tests/proofs.json, checked; Failed when it cannot be read or has another shape."""
+    """The map of <root>/scripts/proofs.json, checked; Failed when it cannot be read or has another shape."""
     path = os.path.join(root, MAP_FILE)
     try:
         with open(path, encoding='utf-8') as handle:
@@ -421,7 +421,7 @@ class Ancestry:
 
 def find_main_root(root):
     """The main root of a work clone <main root>/.work/clones/<work>/claude-cli-agents-workspace (the shape
-    tests/caw-work.sh open makes, tests/lib/caw_common.py), or None when root is no such clone."""
+    scripts/caw-work.sh open makes, scripts/lib/caw_common.py), or None when root is no such clone."""
     return load_module('caw_common', COMMON).main_root_of_clone(os.path.realpath(root))
 
 
@@ -572,7 +572,7 @@ def say(line):
 
 def recorded_base(root):
     """The base of the work branch of the work clone root, read from its record (branch.<name>.base, an older clone's
-    caw.* adopted by the read) through the clone's own command, bash tests/caw-work.sh --dry-run record <work> base,
+    caw.* adopted by the read) through the clone's own command, bash scripts/caw-work.sh --dry-run record <work> base,
     nothing written; '' when the clone has no such command, the command fails (AIWP_COMPONENTS unset among the
     causes) or the record holds no base."""
     command = os.path.join(root, ENTRY)

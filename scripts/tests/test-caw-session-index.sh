@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests of tests/caw-session-index.py (the SessionStart hook of the maintenance session) on this repository's tree,
+# Tests of scripts/caw-session-index.py (the SessionStart hook of the maintenance session) on this repository's tree,
 # read only, and on throwaway copies of its index files in a temporary folder, removed on exit: each scenario runs the
 # hook with a hook JSON on stdin, then asserts its status, that its output is the SessionStart JSON, and the context.
 # The tests run through a list built at run time: SC2329 does not apply. Backticks in single quotes are markdown
@@ -9,9 +9,9 @@ set -uo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: tests/test-caw-session-index.sh [--only <test_name>] [--help]
+Usage: scripts/tests/test-caw-session-index.sh [--only <test_name>] [--help]
 
-Runs the scenarios of tests/caw-session-index.py, the maintenance's wrapper over the product's hook
+Runs the scenarios of scripts/caw-session-index.py, the maintenance's wrapper over the product's hook
 workspace/scripts/session-index.py: the real tree gives the product's convention of the @ pointers with the
 maintenance's difference after it, and the index of the git, review, security, models, docs and scripts rules with
 their layers and without the ignored files; a sentence added to the product's "Pointers" appears with no change here,
@@ -22,7 +22,7 @@ missing file or section, a malformed line or an index too long gives the fallbac
 where the pointers are; a product hook that cannot be loaded gives a context that says so, exit 0; empty and
 invalid stdin are fine; the context stays under 10,000 characters. In a work clone
 (<main>/.work/clones/<work>/claude-cli-agents-workspace, <work> of the product's work-name pattern, the main root with
-a tests/caw-work.sh: tests/lib/caw_common.py) the context ends with the pilot
+a scripts/caw-work.sh: scripts/lib/caw_common.py) the context ends with the pilot
 mode line from the main root's .claude/pilot-mode.local.md: none, auto, assisted, another value, a link; outside a
 clone there is none. Prints one FAIL line per failed assertion and
 "ok: <n> tests" at the end.
@@ -30,8 +30,8 @@ clone there is none. Prints one FAIL line per failed assertion and
 Exit codes: 0 every test passed; 1 a test failed; 2 usage error.
 
 Examples:
-  bash tests/test-caw-session-index.sh
-  bash tests/test-caw-session-index.sh --only test_compact_line
+  bash scripts/tests/test-caw-session-index.sh
+  bash scripts/tests/test-caw-session-index.sh --only test_compact_line
 USAGE
 }
 
@@ -49,9 +49,9 @@ while [ "$#" -gt 0 ]; do
 done
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-REPO="$(cd "$HERE/.." && pwd -P)"
-HOOK="$HERE/caw-session-index.py"
-[ -f "$HOOK" ] || { echo "error: tests/caw-session-index.py not found" >&2; exit 2; }
+REPO="$(cd "$HERE/../.." && pwd -P)"
+HOOK="$HERE/../caw-session-index.py"
+[ -f "$HOOK" ] || { echo "error: scripts/caw-session-index.py not found" >&2; exit 2; }
 for f in workspace/AGENTS.md .claude/session-index.md; do
   [ -f "$REPO/$f" ] || { echo "error: $f not found" >&2; exit 2; }
 done
@@ -155,7 +155,7 @@ test_real_tree() {
   for name in quality.md rules/rules.md frontend.md infra.md machine-load.md "$FALLBACK"; do
     lacks "$name"
   done
-  has "- \`workspace/rules/index.md\`: before finding, listing, running, dropping or archiving a request or plan of \`maintainers/\`; before writing, ordering or running a request: ask \`bash tests/caw-work.sh index <command>\`"
+  has "- \`workspace/rules/index.md\`: before finding, listing, running, dropping or archiving a request or plan of \`maintainers/\`; before writing, ordering or running a request: ask \`bash scripts/caw-work.sh index <command>\`"
   lacks "maintainers/requests/README.md"
   has "- \`workspace/templates/request.md\`, \`workspace/rules/request-writing.md\`: before writing a functional request"
 }
@@ -241,9 +241,9 @@ test_fallback_names_the_pointers() {
 test_product_hook_missing() {
   local raw
   fresh
-  mkdir -p "$R/tests"
-  cp "$HOOK" "$R/tests/caw-session-index.py"
-  raw="$(printf '{"source": "startup"}' | python3 -I -B "$R/tests/caw-session-index.py" 2>"$BASE/stderr")"
+  mkdir -p "$R/scripts"
+  cp "$HOOK" "$R/scripts/caw-session-index.py"
+  raw="$(printf '{"source": "startup"}' | python3 -I -B "$R/scripts/caw-session-index.py" 2>"$BASE/stderr")"
   RC=$?
   ERR="$(cat "$BASE/stderr")"
   OUT="$raw"
@@ -359,17 +359,17 @@ test_context_size() {
 
 # Creates the tree of a work clone for the current test,
 # <base>/main/.work/clones/2026-01-01-x/claude-cli-agents-workspace, with copies of the real index files, and a main root
-# with a CLAUDE.md and a tests/caw-work.sh (the marker of a main root); sets M to the main root and R to the clone.
+# with a CLAUDE.md and a scripts/caw-work.sh (the marker of a main root); sets M to the main root and R to the clone.
 clone_tree() {
   M="$BASE/$CURRENT/main"
   R="$M/.work/clones/2026-01-01-x/claude-cli-agents-workspace"
   rm -rf "${BASE:?}/${CURRENT:?}"
-  mkdir -p "$R/workspace" "$R/.claude/rules" "$M/.claude" "$M/tests"
+  mkdir -p "$R/workspace" "$R/.claude/rules" "$M/.claude" "$M/scripts"
   cp "$REPO/workspace/AGENTS.md" "$R/workspace/AGENTS.md"
   cp "$REPO/.claude/session-index.md" "$R/.claude/session-index.md"
   cp "$REPO"/.claude/rules/*.md "$R/.claude/rules/"
   printf '# Main\n' >"$M/CLAUDE.md"
-  printf '# the marker of a main root\n' >"$M/tests/caw-work.sh"
+  printf '# the marker of a main root\n' >"$M/scripts/caw-work.sh"
 }
 
 test_pilot_clone_without_file() {
@@ -413,10 +413,10 @@ test_pilot_outside_a_clone() {
   status_is 0
   lacks "Pilot mode:"
   clone_tree
-  rm "$M/tests/caw-work.sh"
+  rm "$M/scripts/caw-work.sh"
   hook "$R" '{"source": "startup"}'
   lacks "Pilot mode:"
-  # A folder of the shape but for its work name (the product's pattern, tests/lib/caw_common.py): no clone.
+  # A folder of the shape but for its work name (the product's pattern, scripts/lib/caw_common.py): no clone.
   clone_tree
   mv "$M/.work/clones/2026-01-01-x" "$M/.work/clones/x"
   hook "$M/.work/clones/x/claude-cli-agents-workspace" '{"source": "startup"}'
@@ -428,7 +428,7 @@ test_usage() {
   OUT="$(python3 -I -B "$HOOK" --help 2>&1)"
   RC=$?
   status_is 0
-  has "usage: tests/caw-session-index.py"
+  has "usage: scripts/caw-session-index.py"
   has "Exit codes"
   OUT="$(python3 -I -B "$HOOK" --bogus </dev/null 2>&1)"
   RC=$?
@@ -440,7 +440,7 @@ test_usage() {
   OUT="$(bash "$HERE/test-caw-session-index.sh" --help 2>&1)"
   RC=$?
   status_is 0
-  has "Usage: tests/test-caw-session-index.sh"
+  has "Usage: scripts/tests/test-caw-session-index.sh"
   OUT="$(bash "$HERE/test-caw-session-index.sh" --bogus 2>&1)"
   RC=$?
   status_is 2

@@ -10,7 +10,7 @@
       "find": ["- Read the plan the request names too.", ""],
       "replace": [
         "- Read the plan the request names too.",
-        "- Close every stage with the full suite: run `bash tests/check.sh --all` before the stage's board, whatever the",
+        "- Close every stage with the full suite: run `bash scripts/check.sh --all` before the stage's board, whatever the",
         "  stage changed, and never close a stage on the tests of its difference alone.",
         ""
       ]

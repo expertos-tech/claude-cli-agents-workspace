@@ -14,8 +14,8 @@ The lab never changes this repository: each defect is made and committed in a th
 
 ## The defects
 
-`python3 -I -B tests/proof-lab/defects.py list` prints them, with what each one is and which check is expected to
-catch it. The classes:
+`python3 -I -B scripts/tests/proof-lab/defects.py list` prints them, with what each one is and which check is expected
+to catch it. The classes:
 
 | Class | What it stands for |
 | --- | --- |
@@ -34,16 +34,16 @@ that reads the rules catches, and a proof that calls a reviewer can be measured 
 From the root of the work clone (or of the repository):
 
 ```bash
-python3 -I -B tests/proof-lab/defects.py list --check
-python3 -I -B tests/proof-lab/defects.py run --name syntax --proof 'bash -n tests/caw-work.sh' --jobs 4
-python3 -I -B tests/proof-lab/defects.py run --name gate --jobs 4 \
-  --proof 'bash tests/check.sh --base origin/developer --i18n-pending'
-python3 -I -B tests/proof-lab/defects.py run --name merge --defect-alone --expect-caught --jobs 4 \
-  --proof 'bash tests/check.sh --merge --proofs --base origin/developer --i18n-pending'
-python3 -I -B tests/proof-lab/defects.py compare --baseline gate
+python3 -I -B scripts/tests/proof-lab/defects.py list --check
+python3 -I -B scripts/tests/proof-lab/defects.py run --name syntax --proof 'bash -n scripts/caw-work.sh' --jobs 4
+python3 -I -B scripts/tests/proof-lab/defects.py run --name gate --jobs 4 \
+  --proof 'bash scripts/check.sh --base origin/developer --i18n-pending'
+python3 -I -B scripts/tests/proof-lab/defects.py run --name merge --defect-alone --expect-caught --jobs 4 \
+  --proof 'bash scripts/check.sh --merge --proofs --base origin/developer --i18n-pending'
+python3 -I -B scripts/tests/proof-lab/defects.py compare --baseline gate
 ```
 
-The `merge` arrangement is the proof of the gate's area (`tests/proofs.json`): with `--defect-alone`, each copy's
+The `merge` arrangement is the proof of the gate's area (`scripts/proofs.json`): with `--defect-alone`, each copy's
 `origin/developer` is the commit the copies start from, so the merge's proof judges each defect as a branch whose
 only change is the defect: the validations of the difference plus the proofs of the area the defect changes, which
 run there because a copy has no execution record. With `--expect-caught` the run is a pass or a fail, not only a
@@ -79,7 +79,7 @@ Worth knowing:
 ```text
 ID                 CLASS   FILE                           RESULT  EXIT  SECONDS
 clean              -       -                              pass    0     28.6
-01-bash-syntax     syntax  tests/caw-work.sh              missed  0     28.4
+01-bash-syntax     syntax  scripts/caw-work.sh              missed  0     28.4
 04-product-logic   logic   workspace/scripts/attempts.py  caught  1     0.9
 ```
 
@@ -109,7 +109,7 @@ One file, `defects/<id>.json`, the id in kebab-case with a number in front to ke
 {
   "id": "11-sample",
   "class": "logic",
-  "file": "tests/caw-work.sh",
+  "file": "scripts/caw-work.sh",
   "description": "what the defect is, in one line",
   "expect": "the check that should catch it",
   "edits": [

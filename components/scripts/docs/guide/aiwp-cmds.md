@@ -2,7 +2,7 @@
 
 What it is and why: [./aiwp-cmds/README.md](../../aiwp-cmds/README.md). Its full usage, for a profile, is its `--help`.
 The product runs it through `scripts/aiwp-cmds.sh` of an installation, the maintenance of the repository that holds
-this folder through `bash tests/caw-work.sh`, both with `AIWP_COMPONENTS` naming the components folder.
+this folder through `bash scripts/caw-work.sh`, both with `AIWP_COMPONENTS` naming the components folder.
 
 ## Run it
 

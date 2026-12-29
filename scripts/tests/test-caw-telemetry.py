@@ -1,6 +1,6 @@
-"""Scenarios of tests/caw-telemetry.py, the local receiver of Claude Code OpenTelemetry (product-urgent-fixes BR-14 /
+"""Scenarios of scripts/caw-telemetry.py, the local receiver of Claude Code OpenTelemetry (product-urgent-fixes BR-14 /
 AC-14): each starts the receiver on a free port of 127.0.0.1 in a throwaway root, posts invented OTLP JSON and reads
-what it stored. Run: python3 -I -B tests/test-caw-telemetry.py
+what it stored. Run: python3 -I -B scripts/tests/test-caw-telemetry.py
 """
 
 import datetime
@@ -17,7 +17,8 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SCRIPT = os.path.join(HERE, 'caw-telemetry.py')
+# The script under test, in scripts/, one level above this suite (scripts/tests/).
+SCRIPT = os.path.join(os.path.dirname(HERE), 'caw-telemetry.py')
 SPEC = importlib.util.spec_from_file_location('caw_telemetry_under_test', SCRIPT)
 telemetry = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(telemetry)
@@ -425,16 +426,16 @@ class Lifecycle(unittest.TestCase):
 
 
 class MainRoot(unittest.TestCase):
-    """The root the telemetry lives under: the main root of a work clone, the one rule of tests/lib/caw_common.py."""
+    """The root the telemetry lives under: the main root of a work clone, the one rule of scripts/lib/caw_common.py."""
 
     def test_find_main_root_is_the_shared_rule(self):
         """aiwp-cmds-switch BR-6: a work clone of the shape the command makes (a work name, the clone's name, a main
-        root holding tests/caw-work.sh) gives its main root; a work off the work-name pattern, another clone name or a
-        main root with no command gives None, as tests/lib/caw_common.py says."""
+        root holding scripts/caw-work.sh) gives its main root; a work off the work-name pattern, another clone name or a
+        main root with no command gives None, as scripts/lib/caw_common.py says."""
         with tempfile.TemporaryDirectory() as tmp:
             main = os.path.realpath(tmp)
-            os.makedirs(os.path.join(main, 'tests'))
-            with open(os.path.join(main, 'tests', 'caw-work.sh'), 'w', encoding='utf-8') as handle:
+            os.makedirs(os.path.join(main, 'scripts'))
+            with open(os.path.join(main, 'scripts', 'caw-work.sh'), 'w', encoding='utf-8') as handle:
                 handle.write('# the marker of a main root\n')
             clone = os.path.join(main, '.work', 'clones', '2026-12-28-sample', 'claude-cli-agents-workspace')
             odd = os.path.join(main, '.work', 'clones', 'sample', 'claude-cli-agents-workspace')
@@ -445,14 +446,16 @@ class MainRoot(unittest.TestCase):
             self.assertIsNone(telemetry.find_main_root(odd))
             self.assertIsNone(telemetry.find_main_root(other))
             self.assertIsNone(telemetry.find_main_root(main))
-            os.remove(os.path.join(main, 'tests', 'caw-work.sh'))
+            os.remove(os.path.join(main, 'scripts', 'caw-work.sh'))
             self.assertIsNone(telemetry.find_main_root(clone))
 
     def test_default_root_is_this_tree_or_its_main_root(self):
-        """default_root: the repository above tests/ of the script, or its main root when that is a work clone."""
+        """default_root: the repository above scripts/ of the script, or its main root when that is a work clone (its
+        entry scripts/caw-work.sh, or tests/caw-work.sh on a main root from before the move)."""
         tree = os.path.dirname(os.path.dirname(os.path.abspath(telemetry.__file__)))
         self.assertEqual(telemetry.default_root(), telemetry.find_main_root(tree) or tree)
-        self.assertTrue(os.path.isfile(os.path.join(telemetry.default_root(), 'tests', 'caw-work.sh')))
+        entries = (os.path.join('scripts', 'caw-work.sh'), os.path.join('tests', 'caw-work.sh'))
+        self.assertTrue(any(os.path.isfile(os.path.join(telemetry.default_root(), e)) for e in entries))
 
 
 class Environment(unittest.TestCase):

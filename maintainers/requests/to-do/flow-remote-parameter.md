@@ -7,7 +7,7 @@ This prompt is a development environment; our only concern is the security of th
 ## 1. Objective
 
 Every library of the git flow (the product's `workspace/scripts/lib/flow-*.sh`, `flow-*.py`, `aiwp-flow.sh`, and the
-maintenance's `tests/lib/flow.sh`) names the remote `origin` in its fetches, pushes, reads and pull requests. A
+maintenance's `scripts/lib/flow.sh`) names the remote `origin` in its fetches, pushes, reads and pull requests. A
 repository whose remote has another name cannot run the flow, and the rule that no library holds a branch, a place or
 a remote by name is not met. After this request the remote enters by one parameter, read from the flow's table or the
 entry's profile, and the flow behaves as today when that parameter is `origin`. Source: the bugfix flow's step4 left
@@ -51,5 +51,5 @@ Tests: what `execute-before-commit.sh` names.
 
 ### step2: the maintenance takes the product's remote
 
-Why: `tests/lib/flow.sh` names `origin` on its own. Covers: BR-3, and AC-2 and AC-3 in `tests/`. Tests: what
+Why: `scripts/lib/flow.sh` names `origin` on its own. Covers: BR-3, and AC-2 and AC-3 in `tests/`. Tests: what
 `execute-before-commit.sh` names.

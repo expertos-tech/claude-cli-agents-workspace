@@ -46,7 +46,7 @@ the fork in the person's GitHub account and opens the pull requests, with descri
   `.work/clones/` for sending by hand.
 - RN-11: the evaluation (the filters, the reviewer, the reasons, the approval and the final scan) is one reusable
   piece, separate from the delivery. Delivery modes: fork and pull request (the default), or `--local <clone>`: a
-  branch `rules/<subject>` in a local clone of the repository, with `tests/check.sh` run, a commit, and a short
+  branch `rules/<subject>` in a local clone of the repository, with `scripts/check.sh` run, a commit, and a short
   request in `maintainers/requests/` as the description; nothing leaves the machine. Maintainers use the local mode
   from their own installed workspace (for example through a private skill of their own).
 - RN-10: after the merge, `/rules` recognizes the rule that entered the core and proposes removing the copy from

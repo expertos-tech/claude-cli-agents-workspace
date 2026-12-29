@@ -1,25 +1,29 @@
 #!/usr/bin/env bash
-# Tests of the root guard of the maintenance (git-flow stage 8): tests/caw-guard.py (bash, write, facade, session-env)
-# through its hook command tests/caw-guard.sh, tests/facade/git and tests/caw-order.py, in a throwaway repository: a
-# main root holding copies of them and of the product's scripts they read (workspace/scripts/*.py, *.json), developer,
-# qa and main on a local bare remote, and a work clone under its .work/clones/. This repository is never touched, but its
-# .claude/settings.json is read. Run: bash tests/test-caw-guard.sh [--only <test>]
+# Tests of the root guard of the maintenance (git-flow stage 8): scripts/caw-guard.py (bash, write, facade,
+# session-env) through its hook command scripts/caw-guard.sh, scripts/facade/git and scripts/caw-order.py (and the stubs
+# at the old paths, tests/caw-guard.sh and tests/facade/git), in a throwaway repository: a main root holding copies of
+# them and of the product's scripts they read (workspace/scripts/*.py, *.json), developer, qa and main on a local bare
+# remote, and a work clone under its .work/clones/. This repository is never touched, but its .claude/settings.json is
+# read. Run: bash scripts/tests/test-caw-guard.sh [--only <test>]
 # check takes the status of the test right before it on purpose: SC2319 does not apply. The tests run through a list
 # built at run time: SC2329 does not apply. The single-quoted lines are commands for the guard to read, never run:
 # SC2016 does not apply.
 # shellcheck disable=SC2016,SC2319,SC2329
 set -uo pipefail
 
+# HERE: scripts/tests/; the scripts under test are in its parent, the repository root two folders up.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+SCRIPTS="$(cd "$HERE/.." && pwd -P)"
+ROOT="$(cd "$HERE/../.." && pwd -P)"
 BASE="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'chmod -R u+rwX "$BASE" 2>/dev/null; rm -rf "$BASE"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE CLAUDE_ENV_FILE
-# The git facade of the session that runs the suite (tests/caw-guard.py session-env puts the root's tests/facade first
-# on PATH) is taken off PATH: the scenarios judge the copies of the fixture, and a facade folder already on PATH
-# changes which git a copy picks (the next one after the last facade folder), so the suite would test the session's
-# PATH instead of the facade. The facade itself is unchanged.
+# The git facade of the session that runs the suite (scripts/caw-guard.py session-env puts the root's scripts/facade
+# first on PATH; tests/facade for a session started before the move) is taken off PATH: the scenarios judge the
+# copies of the fixture, and a facade folder already on PATH changes which git a copy picks (the next one after the
+# last facade folder), so the suite would test the session's PATH instead of the facade. The facade itself is unchanged.
 SUITE_PATH=""
 IFS=: read -r -a PATH_ENTRIES <<<"${PATH:-}"
 for ENTRY in ${PATH_ENTRIES[@]+"${PATH_ENTRIES[@]}"}; do
@@ -30,7 +34,7 @@ export PATH="$SUITE_PATH"
 unset SUITE_PATH PATH_ENTRIES ENTRY
 # Every scenario runs as a command of a Claude Code session, whoever runs the suite; detached runs one as a terminal.
 export CLAUDECODE=1
-# A session started at the root has the root's git facade first on PATH (tests/caw-guard.py session-env): the
+# A session started at the root has the root's git facade first on PATH (scripts/caw-guard.py session-env): the
 # scenarios put the fixture's facade on PATH themselves, so an inherited facade folder would change which git a
 # facade finds after itself and which git REAL_GIT is. Every facade folder leaves the inherited PATH.
 inherited=""
@@ -94,20 +98,23 @@ sys.exit(int(answer) if answer else 1)
 # The main root, its remote and one work clone, built once: the tests only read them, or undo what they change.
 fixture() {
   local remote="$BASE/remote.git"
-  local components="$HERE/../components/scripts" name
-  mkdir -p "$M/tests/facade" "$M/tests/lib" "$M/workspace/scripts/facade" "$M/workspace/scripts/lib" \
-    "$M/components/scripts/aiwp-cmds/profiles" "$M/components/scripts/workbranch"
-  cp "$HERE/caw-guard.py" "$HERE/caw-guard.sh" "$HERE/caw-order.py" "$HERE/caw-work.sh" "$M/tests/"
-  cp "$HERE/lib/caw_common.py" "$HERE/lib/root-verdict.json" "$M/tests/lib/"
-  cp "$HERE/../workspace/scripts/lib/aiwp-entry.sh" "$M/workspace/scripts/lib/"
-  # The components the guard runs (session-env, flow-verdict) and the files the entry tests/caw-work.sh checks.
+  local components="$ROOT/components/scripts" name
+  mkdir -p "$M/scripts/facade" "$M/scripts/lib" "$M/tests/facade" "$M/workspace/scripts/facade" \
+    "$M/workspace/scripts/lib" "$M/components/scripts/aiwp-cmds/profiles" "$M/components/scripts/workbranch"
+  cp "$SCRIPTS/caw-guard.py" "$SCRIPTS/caw-guard.sh" "$SCRIPTS/caw-order.py" "$SCRIPTS/caw-work.sh" "$M/scripts/"
+  cp "$SCRIPTS/lib/caw_common.py" "$SCRIPTS/lib/root-verdict.json" "$M/scripts/lib/"
+  # The stubs at the old paths, for a session started before the move to scripts/ (until remove-tests-stubs).
+  cp "$ROOT/tests/caw-guard.sh" "$M/tests/caw-guard.sh"
+  cp "$ROOT/tests/facade/git" "$M/tests/facade/git"
+  cp "$ROOT/workspace/scripts/lib/aiwp-entry.sh" "$M/workspace/scripts/lib/"
+  # The components the guard runs (session-env, flow-verdict) and the files the entry scripts/caw-work.sh checks.
   cp -R "$components/session-env" "$components/flow-verdict" "$M/components/scripts/"
   for name in workbranch/workbranch.py aiwp-cmds/aiwp-cmds.sh aiwp-cmds/profiles/maintenance.json; do
     cp "$components/$name" "$M/components/scripts/$name"
   done
-  cp "$HERE/facade/git" "$M/tests/facade/git"
-  cp "$HERE/../workspace/scripts/facade/git" "$M/workspace/scripts/facade/git"
-  cp "$HERE"/../workspace/scripts/*.py "$HERE"/../workspace/scripts/*.json "$HERE/../workspace/scripts/guard-bash.sh" \
+  cp "$SCRIPTS/facade/git" "$M/scripts/facade/git"
+  cp "$ROOT/workspace/scripts/facade/git" "$M/workspace/scripts/facade/git"
+  cp "$ROOT"/workspace/scripts/*.py "$ROOT"/workspace/scripts/*.json "$ROOT/workspace/scripts/guard-bash.sh" \
     "$M/workspace/scripts/"
   printf 'tmp/\n.work/\n.history/\n__pycache__/\n' >"$M/.gitignore"
   git init -q -b developer "$M"
@@ -123,10 +130,13 @@ fixture() {
   git -C "$C" config caw.base developer
 }
 
+# The hook command the helpers below run: the fixture's scripts/caw-guard.sh, unless a test names another one.
+HOOK_CMD=""
+
 # Runs the bash hook on a command line from a folder: OUT is its decision JSON, or nothing.
 bash_hook() { # cwd, command line
   OUT="$(python3 -I -c 'import json, sys; print(json.dumps({"tool_input": {"command": sys.argv[2]}, "cwd": sys.argv[1]}))' "$1" "$2" |
-    bash "$M/tests/caw-guard.sh" bash 2>&1)"
+    bash "${HOOK_CMD:-$M/scripts/caw-guard.sh}" bash 2>&1)"
   RC=$?
 }
 denied() { bash_hook "$1" "$2"; rc_is 0; has '"permissionDecision": "deny"'; }
@@ -136,13 +146,13 @@ silent() { bash_hook "$1" "$2"; rc_is 0; [ -z "$OUT" ]; check "silent on [$2]" $
 # Runs the write hook on a path.
 write_hook() { # path
   OUT="$(python3 -I -c 'import json, sys; print(json.dumps({"tool_name": "Edit", "tool_input": {"file_path": sys.argv[1]}}))' "$1" |
-    bash "$M/tests/caw-guard.sh" write 2>&1)"
+    bash "${HOOK_CMD:-$M/scripts/caw-guard.sh}" write 2>&1)"
   RC=$?
 }
 
 # Runs git through the facade, first on PATH.
 facade() { # git arguments...
-  OUT="$(PATH="$M/tests/facade:$PATH" git "$@" 2>&1)"
+  OUT="$(PATH="$M/scripts/facade:$PATH" git "$@" 2>&1)"
   RC=$?
 }
 
@@ -156,11 +166,11 @@ test_bash_in_a_clone() {
   denied "$C" 'git tag v9.9.9'
   denied "$C" 'git commit --no-verify -m x'
   denied "$C" 'git config caw.base qa'
-  has "tests/caw-work.sh"
+  has "scripts/caw-work.sh"
   # The record of the clone: the product's keys under the branch, the maintenance's own (tag, heldfrom) and the older
   # caw.* section; never the upstream of the branch.
   denied "$C" 'git config branch.feat/sample.base qa'
-  has "tests/caw-work.sh record <work>"
+  has "scripts/caw-work.sh record <work>"
   denied "$C" 'git config branch.feat/sample.tag x'
   denied "$C" 'git config release.heldfrom x'
   denied "$C" 'git config --remove-section caw'
@@ -177,7 +187,7 @@ test_bash_in_a_clone() {
 # its plain form gets, with the product's rule (guard-bash.py); in a work clone, a repository of its own and a folder
 # with no repository it is silent; at the root (the core) it asks, naming what was found, never a value.
 test_hidden_git() {
-  local line plain where other="$M/scripts" wt="$M/scripts/tmp/worktrees/wt"
+  local line plain where other="$M/own" wt="$M/own/tmp/worktrees/wt"
   git init -q -b main "$other"
   git -C "$other" commit -q --allow-empty -m start
   git -C "$other" worktree add -q -b wt "$wt"
@@ -263,7 +273,7 @@ test_hidden_git_hooks_through_aliases() {
   [ "$RC" -eq 1 ]; check "the facade refuses the line's alias" $?
   facade -C "$C" -c core.hooksPath=/dev/null ci --allow-empty -m x
   [ "$RC" -eq 1 ]; check "the facade refuses the repository's alias" $?
-  OUT="$(GIT_CONFIG_PARAMETERS="'core.hooksPath'='/dev/null' 'alias.c2'='commit'" PATH="$M/tests/facade:$PATH" \
+  OUT="$(GIT_CONFIG_PARAMETERS="'core.hooksPath'='/dev/null' 'alias.c2'='commit'" PATH="$M/scripts/facade:$PATH" \
     git -C "$C" c2 --allow-empty -m x 2>&1)"
   RC=$?
   [ "$RC" -eq 1 ]; check "the facade refuses GIT_CONFIG_PARAMETERS" $?
@@ -311,7 +321,7 @@ test_hidden_git_counts_and_includes() {
   has "tag"
   denied "$C" 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_1=alias.st GIT_CONFIG_VALUE_1=status git st'
   silent "$C" 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.st GIT_CONFIG_VALUE_0=status git st'
-  OUT="$(GIT_CONFIG_KEY_0=alias.st GIT_CONFIG_VALUE_0=status PATH="$M/tests/facade:$PATH" git -C "$C" st 2>&1)"
+  OUT="$(GIT_CONFIG_KEY_0=alias.st GIT_CONFIG_VALUE_0=status PATH="$M/scripts/facade:$PATH" git -C "$C" st 2>&1)"
   RC=$?
   [ "$RC" -eq 1 ]; check "the facade judges the repository's alias when the count is missing" $?
   [ -z "$(git -C "$C" tag --list v9.9.9)" ]; check "no tag made" $?
@@ -360,12 +370,12 @@ test_bash_at_the_root() {
 
 # The owner's orders and the session's identity: never written, run or changed by a line of the session.
 test_bash_orders_and_session() {
-  denied "$M" 'python3 tests/caw-order.py'
+  denied "$M" 'python3 scripts/caw-order.py'
   has "/caw-bugfix"
   denied "$M" "mkdir -p .history/merge-orders/promote && echo order >> .history/merge-orders/promote/s1"
   denied "$C" "echo order > $M/.history/merge-orders/promote/s1"
   denied "$M" 'export CLAUDECODE='
-  denied "$M" 'CLAUDE_CODE_SESSION_ID=other bash tests/caw-work.sh promote qa x'
+  denied "$M" 'CLAUDE_CODE_SESSION_ID=other bash scripts/caw-work.sh promote qa x'
   denied "$C" 'rm .git/hooks/pre-push'
   silent "$M" 'ls -la'
 }
@@ -418,17 +428,17 @@ test_facade() {
   facade --version
   rc_is 0
   has "git version"
-  OUT="$(PATH="$M/tests/facade:$PATH" detached git -C "$C" tag v9.9.8 2>&1)"
+  OUT="$(PATH="$M/scripts/facade:$PATH" detached git -C "$C" tag v9.9.8 2>&1)"
   RC=$?
   rc_is 0
   [ -n "$(git -C "$C" tag --list v9.9.8)" ]; check "a terminal makes a tag" $?
   git -C "$C" tag -d v9.9.8 >/dev/null
-  OUT="$(PATH="$M/tests/facade:$PATH" command -v git)"
-  [ "$OUT" = "$M/tests/facade/git" ]; check "the facade first on PATH" $?
+  OUT="$(PATH="$M/scripts/facade:$PATH" command -v git)"
+  [ "$OUT" = "$M/scripts/facade/git" ]; check "the facade first on PATH" $?
   [ "$REAL_GIT" != "$OUT" ]; check "the real git elsewhere" $?
 }
 
-# F-1 of the end-to-end run: tests/facade/git is the product's facade with this repository's check, so a git wrapper
+# F-1 of the end-to-end run: scripts/facade/git is the product's facade with this repository's check, so a git wrapper
 # that runs the git it found before (the facade) no longer loops: one before it runs once and reaches the real git, a
 # loop through another process stops at 16 nested facades, and a folder of links (the facade linked as its git) reads;
 # the locks hold through each. Bounded by timeout: a regression fails instead of hanging.
@@ -436,27 +446,27 @@ test_facade_never_reenters_itself() {
   local stubs="$BASE/stubs" log="$BASE/stubs.log" t
   rm -rf "$stubs"
   mkdir -p "$stubs/before" "$stubs/child" "$stubs/links"
-  printf '#!/bin/sh\necho before >>"%s"\nexec "%s" "$@"\n' "$log" "$M/tests/facade/git" >"$stubs/before/git"
+  printf '#!/bin/sh\necho before >>"%s"\nexec "%s" "$@"\n' "$log" "$M/scripts/facade/git" >"$stubs/before/git"
   # It stops itself at 40 rounds, so a facade with no loop stop fails the test instead of growing processes.
   printf '#!/bin/sh\n[ "$(wc -l <"%s")" -lt 40 ] || exit 99\necho child >>"%s"\ntimeout 30 "%s" "$@"\n' \
-    "$log.child" "$log.child" "$M/tests/facade/git" >"$stubs/child/git"
+    "$log.child" "$log.child" "$M/scripts/facade/git" >"$stubs/child/git"
   : >"$log.child"
   chmod +x "$stubs/before/git" "$stubs/child/git"
   : >"$log"
-  OUT="$(PATH="$stubs/before:$M/tests/facade:$PATH" timeout 20 git -C "$C" rev-parse --abbrev-ref HEAD 2>&1)"
+  OUT="$(PATH="$stubs/before:$M/scripts/facade:$PATH" timeout 20 git -C "$C" rev-parse --abbrev-ref HEAD 2>&1)"
   RC=$?
   rc_is 0
   has "feat/sample"
   [ "$(grep -c . "$log")" = 1 ]; check "the wrapper ran once" $?
-  OUT="$(PATH="$stubs/before:$M/tests/facade:$PATH" timeout 20 git -C "$C" tag v9.9.9 2>&1)"
+  OUT="$(PATH="$stubs/before:$M/scripts/facade:$PATH" timeout 20 git -C "$C" tag v9.9.9 2>&1)"
   RC=$?
   [ "$RC" -ne 0 ]; check "a tag refused through the wrapper" $?
   has "git: refused:"
-  OUT="$(PATH="$stubs/child:$PATH" timeout 60 "$M/tests/facade/git" --version 2>&1)"
+  OUT="$(PATH="$stubs/child:$PATH" timeout 60 "$M/scripts/facade/git" --version 2>&1)"
   RC=$?
   rc_is 1
   has "the git facade ran 16 times nested"
-  ln -s "$M/tests/facade/git" "$stubs/links/git"
+  ln -s "$M/scripts/facade/git" "$stubs/links/git"
   for t in env timeout; do ln -s "$(command -v "$t")" "$stubs/links/$t"; done
   OUT="$(PATH="$stubs/links" timeout 20 "$BASH" "$stubs/links/git" -C "$C" rev-parse --abbrev-ref HEAD 2>&1)"
   RC=$?
@@ -470,16 +480,16 @@ test_facade_never_reenters_itself() {
 }
 
 # A session started at the root has the root's facade first on PATH, so the fixture's facade meets other facade folders
-# there (tests/facade of another copy, a product's scripts/facade): it skips every one and runs the real git, once
+# there (scripts/facade of another copy, a product's scripts/facade): it skips every one and runs the real git, once
 # (depth 1), and still refuses. The copies here are never run: one that ran would fail on its missing check.
 test_facade_skips_other_facades() {
   local other="$BASE/other" path
   rm -rf "$other"
-  mkdir -p "$other/tests/facade" "$other/workspace/scripts/facade"
-  cp "$M/tests/facade/git" "$other/tests/facade/git"
+  mkdir -p "$other/scripts/facade" "$other/workspace/scripts/facade"
+  cp "$M/scripts/facade/git" "$other/scripts/facade/git"
   cp "$M/workspace/scripts/facade/git" "$other/workspace/scripts/facade/git"
-  chmod +x "$other/tests/facade/git" "$other/workspace/scripts/facade/git"
-  path="$M/tests/facade:$other/tests/facade:$other/workspace/scripts/facade:$PATH"
+  chmod +x "$other/scripts/facade/git" "$other/workspace/scripts/facade/git"
+  path="$M/scripts/facade:$other/scripts/facade:$other/workspace/scripts/facade:$PATH"
   # Outside any repository: the check reads no alias in a clone, rightly, and this one only prints what the facade set.
   OUT="$(PATH="$path" timeout 20 git -C "$other" -c 'alias.e=!printenv AIWP_GIT_FACADE_EXEC AIWP_GIT_FACADE_DEPTH' e 2>&1)"
   RC=$?
@@ -493,6 +503,41 @@ test_facade_skips_other_facades() {
   [ -z "$(git -C "$C" tag --list v9.9.8)" ]; check "no tag made" $?
 }
 
+# aiwp-cmds-switch step6 D8: a session started before the move of the maintenance's scripts to scripts/ keeps the hooks
+# and the PATH it read at its start, tests/caw-guard.sh and tests/facade; the stubs there run the new ones, so its
+# calls are still judged: a denied line still denied, an allowed one silent, a write inside .git denied; through the old
+# facade folder a move of qa is refused, git status runs, and the real git runs once (depth 1: neither folder is taken
+# for the real git).
+test_old_paths_forward() {
+  local before
+  HOOK_CMD="$M/tests/caw-guard.sh"
+  denied "$C" 'git push origin HEAD:qa'
+  has "qa"
+  silent "$C" 'git status --short'
+  write_hook "$C/.git/config"
+  rc_is 0
+  has '"permissionDecision": "deny"'
+  HOOK_CMD=""
+  OUT="$(bash "$M/tests/caw-guard.sh" nope 2>&1)"
+  RC=$?
+  rc_is 2
+  before="$(root_refs)"
+  OUT="$(PATH="$M/tests/facade:$PATH" git -C "$M" branch qa HEAD 2>&1)"
+  RC=$?
+  [ "$RC" -ne 0 ]; check "qa at the root refused through the old facade folder" $?
+  has "git: refused:"
+  [ "$(root_refs)" = "$before" ]; check "nothing moved" $?
+  OUT="$(PATH="$M/tests/facade:$PATH" git -C "$C" status --short 2>&1)"
+  RC=$?
+  rc_is 0
+  OUT="$(PATH="$M/tests/facade:$PATH" timeout 20 git -C "$BASE" \
+    -c 'alias.e=!printenv AIWP_GIT_FACADE_EXEC AIWP_GIT_FACADE_DEPTH' e 2>&1)"
+  RC=$?
+  rc_is 0
+  [ "$(printf '%s\n' "$OUT" | sed -n 2p)" = 1 ]; check "one facade ran (depth 1)" $?
+  [ "$(printf '%s\n' "$OUT" | sed -n '1s/^[0-9]*://p')" -ef "$REAL_GIT" ]; check "the real git ran" $?
+}
+
 # The refs of the root and of its remote that must not move: qa, main and the tags.
 root_refs() {
   git -C "$M" for-each-ref --format='%(refname) %(objectname)' refs/heads/qa refs/heads/main refs/tags
@@ -501,7 +546,7 @@ root_refs() {
 
 # qa of git-flow, the BLOCKER (BR-5) at the root: a session's interpreter or script moved main and made tags there,
 # since the facade judged the clones only. Now qa, main and the tags move at the root only by a publication of
-# tests/caw-work.sh of the main root through components/scripts of the main root (told by the process tree, the
+# scripts/caw-work.sh of the main root through components/scripts of the main root (told by the process tree, the
 # product's command_owned: a script of the same name elsewhere, the real one with code put into it by BASH_ENV, or a
 # command that is no publication, is not it); developer stays free (/caw-merge); a terminal is not judged (BR-6).
 test_facade_at_the_root() {
@@ -513,33 +558,33 @@ test_facade_at_the_root() {
   has "At the root, qa, main and the tags move only by the scripts"
   facade -C "$M" tag v9.9.9
   [ "$RC" -ne 0 ]; check "a tag at the root refused" $?
-  OUT="$(cd "$M" && PATH="$M/tests/facade:$PATH" python3 -I -c 'import subprocess, sys
+  OUT="$(cd "$M" && PATH="$M/scripts/facade:$PATH" python3 -I -c 'import subprocess, sys
 sys.exit(subprocess.run(["git", "push", "-q", "origin", "developer:main"]).returncode)' 2>&1)"
   RC=$?
   [ "$RC" -ne 0 ]; check "the interpreter's push of main refused" $?
   has "git: refused: git push to refs/heads/main"
   move="$BASE/move.sh"
   printf 'git tag v9.9.8 || exit 1\ngit push -q origin HEAD:refs/heads/qa\n' >"$move"
-  OUT="$(cd "$M" && PATH="$M/tests/facade:$PATH" bash "$move" 2>&1)"
+  OUT="$(cd "$M" && PATH="$M/scripts/facade:$PATH" bash "$move" 2>&1)"
   RC=$?
   [ "$RC" -ne 0 ]; check "a script file refused" $?
   # A script of that name elsewhere, run by a relative path, that goes to the root first: the file bash reads is not
   # the root's.
-  mkdir -p "$BASE/fake/tests"
-  { printf 'cd %q || exit 1\n' "$M"; cat "$move"; } >"$BASE/fake/tests/caw-work.sh"
-  OUT="$(cd "$BASE/fake" && PATH="$M/tests/facade:$PATH" bash tests/caw-work.sh 2>&1)"
+  mkdir -p "$BASE/fake/scripts"
+  { printf 'cd %q || exit 1\n' "$M"; cat "$move"; } >"$BASE/fake/scripts/caw-work.sh"
+  OUT="$(cd "$BASE/fake" && PATH="$M/scripts/facade:$PATH" bash scripts/caw-work.sh 2>&1)"
   RC=$?
   [ "$RC" -ne 0 ]; check "a script named like the flow's refused" $?
   # Once only: BASH_ENV runs in every bash below, the facade's own too.
   printf '[ -z "${INJECTED:-}" ] || return 0\nexport INJECTED=1\ngit tag v9.9.8\n' >"$BASE/inject.sh"
-  OUT="$(cd "$M" && PATH="$M/tests/facade:$PATH" BASH_ENV="$BASE/inject.sh" bash tests/caw-work.sh --help 2>&1)"
+  OUT="$(cd "$M" && PATH="$M/scripts/facade:$PATH" BASH_ENV="$BASE/inject.sh" bash scripts/caw-work.sh --help 2>&1)"
   has "git: refused: "
   [ "$(root_refs)" = "$before" ]; check "nothing moved" $?
-  # The flow's command: a publication of bash tests/caw-work.sh of the main root, through its components
+  # The flow's command: a publication of bash scripts/caw-work.sh of the main root, through its components
   # (components/scripts of the main root; here a stand-in at the unified command's path), moves qa and tags.
   cp "$unified" "$saved"
   cp "$move" "$unified"
-  OUT="$(cd "$M" && PATH="$M/tests/facade:$PATH" AIWP_COMPONENTS="$M/components/scripts" bash tests/caw-work.sh \
+  OUT="$(cd "$M" && PATH="$M/scripts/facade:$PATH" AIWP_COMPONENTS="$M/components/scripts" bash scripts/caw-work.sh \
     promote qa 2>&1)"
   RC=$?
   rc_is 0
@@ -548,29 +593,29 @@ sys.exit(subprocess.run(["git", "push", "-q", "origin", "developer:main"]).retur
   git -C "$BASE/remote.git" update-ref refs/heads/qa "$qa"
   git -C "$M" fetch -q origin
   # The same stand-in under a command that is no publication (status): refused.
-  OUT="$(cd "$M" && PATH="$M/tests/facade:$PATH" AIWP_COMPONENTS="$M/components/scripts" bash tests/caw-work.sh \
+  OUT="$(cd "$M" && PATH="$M/scripts/facade:$PATH" AIWP_COMPONENTS="$M/components/scripts" bash scripts/caw-work.sh \
     status 2>&1)"
   RC=$?
   cp "$saved" "$unified"
   [ "$RC" -ne 0 ]; check "status refused" $?
   has "git: refused: "
   [ "$(root_refs)" = "$before" ]; check "nothing moved by status" $?
-  # A stand-in at tests/caw-work.sh itself, run as the old command was (no publication named): no longer the flow's.
-  cp "$M/tests/caw-work.sh" "$saved"
-  cp "$move" "$M/tests/caw-work.sh"
-  OUT="$(cd "$M" && PATH="$M/tests/facade:$PATH" bash tests/caw-work.sh 2>&1)"
+  # A stand-in at scripts/caw-work.sh itself, run as the old command was (no publication named): no longer the flow's.
+  cp "$M/scripts/caw-work.sh" "$saved"
+  cp "$move" "$M/scripts/caw-work.sh"
+  OUT="$(cd "$M" && PATH="$M/scripts/facade:$PATH" bash scripts/caw-work.sh 2>&1)"
   RC=$?
-  cp "$saved" "$M/tests/caw-work.sh"
+  cp "$saved" "$M/scripts/caw-work.sh"
   [ "$RC" -ne 0 ]; check "a stand-in at the entry's path refused" $?
   [ "$(root_refs)" = "$before" ]; check "nothing moved by the stand-in" $?
-  OUT="$(PATH="$M/tests/facade:$PATH" detached git -C "$M" tag v9.9.7 2>&1)"
+  OUT="$(PATH="$M/scripts/facade:$PATH" detached git -C "$M" tag v9.9.7 2>&1)"
   RC=$?
   rc_is 0
   git -C "$M" tag -d v9.9.7 >/dev/null
 }
 
 # bugfix-flow BR-7, BR-8: a descent tag (down/<tag>) is a tag like a version tag: a session's own line or command never
-# makes or pushes one, at the root or in a clone; the flow's command (bash tests/caw-work.sh bugfix down, through its
+# makes or pushes one, at the root or in a clone; the flow's command (bash scripts/caw-work.sh bugfix down, through its
 # components: a stand-in at the unified command's path here) pushes one from the root.
 test_descent_tags() {
   local before move saved="$BASE/caw-work.saved" unified="$M/components/scripts/aiwp-cmds/aiwp-cmds.sh"
@@ -590,7 +635,7 @@ test_descent_tags() {
   printf 'git tag -a down/vm9.9.8 -m down/vm9.9.8 || exit 1\ngit push -q origin refs/tags/down/vm9.9.8\n' >"$move"
   cp "$unified" "$saved"
   cp "$move" "$unified"
-  OUT="$(cd "$M" && PATH="$M/tests/facade:$PATH" AIWP_COMPONENTS="$M/components/scripts" bash tests/caw-work.sh \
+  OUT="$(cd "$M" && PATH="$M/scripts/facade:$PATH" AIWP_COMPONENTS="$M/components/scripts" bash scripts/caw-work.sh \
     bugfix down 2026-12-05-sample 2>&1)"
   RC=$?
   cp "$saved" "$unified"
@@ -600,48 +645,49 @@ test_descent_tags() {
   git -C "$BASE/remote.git" tag -d down/vm9.9.8 >/dev/null
 }
 
-# The SessionStart hook puts tests/facade first on PATH through the component session-env, and AIWP_COMPONENTS (the
+# The SessionStart hook puts scripts/facade first on PATH through the component session-env, and AIWP_COMPONENTS (the
 # components of the main root, from a clone too), each once per CLAUDE_ENV_FILE; no file: nothing.
 test_session_env() {
   local env_file="$BASE/env.sh" clone_env="$BASE/env-clone.sh"
   rm -f "$env_file" "$clone_env"
-  OUT="$(echo '{}' | env -u CLAUDE_ENV_FILE python3 -I -B "$M/tests/caw-guard.py" session-env 2>&1)"
+  OUT="$(echo '{}' | env -u CLAUDE_ENV_FILE python3 -I -B "$M/scripts/caw-guard.py" session-env 2>&1)"
   RC=$?
   rc_is 0
   [ ! -e "$env_file" ]; check "no file named: nothing written" $?
-  echo '{}' | CLAUDE_ENV_FILE="$env_file" python3 -I -B "$M/tests/caw-guard.py" session-env
-  OUT="$(echo '{}' | CLAUDE_ENV_FILE="$env_file" python3 -I -B "$M/tests/caw-guard.py" session-env 2>&1)"
+  echo '{}' | CLAUDE_ENV_FILE="$env_file" python3 -I -B "$M/scripts/caw-guard.py" session-env
+  OUT="$(echo '{}' | CLAUDE_ENV_FILE="$env_file" python3 -I -B "$M/scripts/caw-guard.py" session-env 2>&1)"
   RC=$?
   rc_is 0
   eq "nothing said" "" "$OUT"
   [ "$(grep -c '^export PATH=' "$env_file")" = 1 ]; check "one PATH line" $?
   [ "$(grep -c '^export AIWP_COMPONENTS=' "$env_file")" = 1 ]; check "one AIWP_COMPONENTS line" $?
   OUT="$(env -u AIWP_COMPONENTS PATH=/usr/bin:/bin bash -c ". '$env_file'; printf '%s|%s' \"\$PATH\" \"\$AIWP_COMPONENTS\"")"
-  eq "the facade first on PATH, the components of the root" "$M/tests/facade:/usr/bin:/bin|$M/components/scripts" "$OUT"
-  echo '{}' | CLAUDE_ENV_FILE="$clone_env" python3 -I -B "$C/tests/caw-guard.py" session-env
-  OUT="$(env -u AIWP_COMPONENTS PATH=/usr/bin:/bin bash -c ". '$clone_env'; printf '%s|%s' \"\$PATH\" \"\$AIWP_COMPONENTS\"")"
-  eq "from a clone: its facade, the components of the main root" "$C/tests/facade:/usr/bin:/bin|$M/components/scripts" \
+  eq "the facade first on PATH, the components of the root" "$M/scripts/facade:/usr/bin:/bin|$M/components/scripts" \
     "$OUT"
+  echo '{}' | CLAUDE_ENV_FILE="$clone_env" python3 -I -B "$C/scripts/caw-guard.py" session-env
+  OUT="$(env -u AIWP_COMPONENTS PATH=/usr/bin:/bin bash -c ". '$clone_env'; printf '%s|%s' \"\$PATH\" \"\$AIWP_COMPONENTS\"")"
+  eq "from a clone: its facade, the components of the main root" \
+    "$C/scripts/facade:/usr/bin:/bin|$M/components/scripts" "$OUT"
 }
 
 # aiwp-cmds-switch D10: the record of a work branch is written only by the commands that own it, so bash
-# tests/caw-work.sh record <work> key=value is refused (the product's record_write_verdict), its read form free; a line
-# that sets AIWP_COMPONENTS, AIWP_SECRETS_CMD or FLOW_SCRIPTS is asked, as the product asks.
+# scripts/caw-work.sh record <work> key=value is refused (the product's record_write_verdict), its read form free; a
+# line that sets AIWP_COMPONENTS, AIWP_SECRETS_CMD or FLOW_SCRIPTS is asked, as the product asks.
 test_record_write_denied() {
-  denied "$M" 'bash tests/caw-work.sh record 2026-12-05-sample base=qa'
-  has "bash tests/caw-work.sh record <work>"
+  denied "$M" 'bash scripts/caw-work.sh record 2026-12-05-sample base=qa'
+  has "bash scripts/caw-work.sh record <work>"
   hasnt "aiwp-cmds.sh"
-  denied "$C" "bash $M/tests/caw-work.sh --session s-1 record 2026-12-05-sample tag=x"
-  denied "$M" 'bash tests/caw-work.sh record 2026-12-05-sample base scanner='
-  denied "$M" 'cd .work && bash ../tests/caw-work.sh --dry-run record 2026-12-05-sample heldfrom=x'
-  silent "$M" 'bash tests/caw-work.sh record 2026-12-05-sample'
-  silent "$M" 'bash tests/caw-work.sh record 2026-12-05-sample base kind'
-  asked "$M" 'AIWP_COMPONENTS=/tmp/x bash tests/caw-work.sh status'
+  denied "$C" "bash $M/scripts/caw-work.sh --session s-1 record 2026-12-05-sample tag=x"
+  denied "$M" 'bash scripts/caw-work.sh record 2026-12-05-sample base scanner='
+  denied "$M" 'cd .work && bash ../scripts/caw-work.sh --dry-run record 2026-12-05-sample heldfrom=x'
+  silent "$M" 'bash scripts/caw-work.sh record 2026-12-05-sample'
+  silent "$M" 'bash scripts/caw-work.sh record 2026-12-05-sample base kind'
+  asked "$M" 'AIWP_COMPONENTS=/tmp/x bash scripts/caw-work.sh status'
   has "AIWP_COMPONENTS"
-  has "tests/caw-guard.py session-env"
+  has "scripts/caw-guard.py session-env"
   asked "$M" 'export AIWP_COMPONENTS=/tmp/x'
   asked "$C" 'AIWP_SECRETS_CMD=true git push origin HEAD'
-  asked "$M" 'FLOW_SCRIPTS=/tmp/x bash tests/caw-work.sh status'
+  asked "$M" 'FLOW_SCRIPTS=/tmp/x bash scripts/caw-work.sh status'
   silent "$M" 'unset AIWP_COMPONENTS'
 }
 
@@ -650,46 +696,47 @@ test_record_write_denied() {
 test_orders() {
   local orders="$M/.history/merge-orders"
   rm -rf "$orders"
-  echo '{"session_id": "s-1", "prompt": "/caw-promote qa"}' | python3 -I -B "$M/tests/caw-order.py"
+  echo '{"session_id": "s-1", "prompt": "/caw-promote qa"}' | python3 -I -B "$M/scripts/caw-order.py"
   grep -qP '^order\t[0-9TZ:-]+\tqa$' "$orders/promote/s-1"; check "promote qa recorded" $?
-  echo '{"session_id": "s-1", "prompt": "/caw-bugfix main the login"}' | python3 -I -B "$M/tests/caw-order.py"
+  echo '{"session_id": "s-1", "prompt": "/caw-bugfix main the login"}' | python3 -I -B "$M/scripts/caw-order.py"
   grep -qP '\tmain$' "$orders/bugfix/s-1"; check "bugfix main recorded" $?
   # bugfix-flow BR-13, BR-14: /caw-bugfix --merge [<work>], the order that ends a fix, read by the product's own
   # order_target and order_work: merge, with the work it names; anything else after --merge is text.
-  echo '{"session_id": "s-1", "prompt": "/caw-bugfix --merge"}' | python3 -I -B "$M/tests/caw-order.py"
+  echo '{"session_id": "s-1", "prompt": "/caw-bugfix --merge"}' | python3 -I -B "$M/scripts/caw-order.py"
   [ "$(tail -n 1 "$orders/bugfix/s-1" | cut -f 3-)" = merge ]; check "bugfix --merge recorded as merge" $?
-  echo '{"session_id": "s-1", "prompt": "/caw-bugfix --merge 2026-12-14-login-null"}' | python3 -I -B "$M/tests/caw-order.py"
+  echo '{"session_id": "s-1", "prompt": "/caw-bugfix --merge 2026-12-14-login-null"}' |
+    python3 -I -B "$M/scripts/caw-order.py"
   [ "$(tail -n 1 "$orders/bugfix/s-1" | cut -f 3-)" = $'merge\t2026-12-14-login-null' ]
   check "bugfix --merge <work> recorded with its work" $?
   printf '%s\n' '{"session_id": "s-1", "prompt": "<command-message>caw-bugfix</command-message>\n<command-name>/caw-bugfix</command-name>\n<command-args>--merge 2026-12-14-login-null</command-args>"}' |
-    python3 -I -B "$M/tests/caw-order.py"
+    python3 -I -B "$M/scripts/caw-order.py"
   [ "$(tail -n 1 "$orders/bugfix/s-1" | cut -f 3-)" = $'merge\t2026-12-14-login-null' ]
   check "the expanded form too" $?
-  echo '{"session_id": "s-1", "prompt": "/caw-bugfix --merge the login"}' | python3 -I -B "$M/tests/caw-order.py"
+  echo '{"session_id": "s-1", "prompt": "/caw-bugfix --merge the login"}' | python3 -I -B "$M/scripts/caw-order.py"
   [ "$(tail -n 1 "$orders/bugfix/s-1" | cut -f 3-)" = text ]; check "bugfix --merge with other words: text" $?
-  echo '{"session_id": "s-1", "prompt": "/bugfix --merge"}' | python3 -I -B "$M/tests/caw-order.py"
+  echo '{"session_id": "s-1", "prompt": "/bugfix --merge"}' | python3 -I -B "$M/scripts/caw-order.py"
   [ "$(wc -l <"$orders/bugfix/s-1")" = 5 ]; check "the product's /bugfix --merge is no order here" $?
-  echo '{"session_id": "s-1", "prompt": "please run /promote qa"}' | python3 -I -B "$M/tests/caw-order.py"
+  echo '{"session_id": "s-1", "prompt": "please run /promote qa"}' | python3 -I -B "$M/scripts/caw-order.py"
   [ "$(wc -l <"$orders/promote/s-1")" = 1 ]; check "the product's /promote is no order here" $?
-  echo '{"session_id": "../x", "prompt": "/caw-promote qa"}' | python3 -I -B "$M/tests/caw-order.py"
+  echo '{"session_id": "../x", "prompt": "/caw-promote qa"}' | python3 -I -B "$M/scripts/caw-order.py"
   [ ! -e "$M/.history/x" ] && [ ! -e "$orders/x" ]; check "no path out of the session id" $?
-  OUT="$(echo 'not json' | python3 -I -B "$M/tests/caw-order.py" 2>&1)"
+  OUT="$(echo 'not json' | python3 -I -B "$M/scripts/caw-order.py" 2>&1)"
   RC=$?
   rc_is 0
-  mkdir -p "$C/tests/lib"
-  cp "$M/tests/caw-order.py" "$M/tests/caw-guard.py" "$C/tests/"
-  cp "$M/tests/lib/caw_common.py" "$C/tests/lib/"
+  mkdir -p "$C/scripts/lib"
+  cp "$M/scripts/caw-order.py" "$M/scripts/caw-guard.py" "$C/scripts/"
+  cp "$M/scripts/lib/caw_common.py" "$C/scripts/lib/"
   mkdir -p "$C/workspace/scripts"
   cp "$M"/workspace/scripts/*.py "$M"/workspace/scripts/*.json "$C/workspace/scripts/"
-  echo '{"session_id": "s-2", "prompt": "/caw-promote main"}' | python3 -I -B "$C/tests/caw-order.py"
+  echo '{"session_id": "s-2", "prompt": "/caw-promote main"}' | python3 -I -B "$C/scripts/caw-order.py"
   grep -qP '\tmain$' "$orders/promote/s-2"; check "a clone's session records in the main root" $?
   [ ! -e "$C/.history" ]; check "nothing in the clone" $?
   git -C "$C" checkout -q -- . 2>/dev/null
-  git -C "$C" clean -qfdx tests workspace
+  git -C "$C" clean -qfdx scripts workspace
 }
 
 # This repository's .claude/settings.json (read only) registers the guard: Bash and the writes through
-# tests/caw-guard.sh, the facade at every session start, the orders at every prompt, and denies an edit of the orders.
+# scripts/caw-guard.sh, the facade at every session start, the orders at every prompt, and denies an edit of the orders.
 test_settings_register_the_guard() {
   OUT="$(python3 -I -B -c '
 import json, sys
@@ -697,7 +744,7 @@ settings = json.load(open(sys.argv[1], encoding="utf-8"))
 hooks = settings["hooks"]
 def commands(event, matcher=None):
     return [h["command"] for e in hooks.get(event, []) if matcher is None or e.get("matcher") == matcher for h in e["hooks"]]
-root = "\"$CLAUDE_PROJECT_DIR/tests/"
+root = "\"$CLAUDE_PROJECT_DIR/scripts/"
 cached = "python3 -I -B \"$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" "
 need = [
     ("PreToolUse", "Bash", "bash " + root + "caw-guard.sh\" bash"),
@@ -717,7 +764,7 @@ for event, groups in hooks.items():
         for hook in group["hooks"]:
             if hook["command"].startswith("python3 ") and not hook["command"].startswith(cached):
                 print("not through run-cached.py: " + hook["command"])
-' "$HERE/../.claude/settings.json" 2>&1)"
+' "$ROOT/.claude/settings.json" 2>&1)"
   RC=$?
   rc_is 0
   [ -z "$OUT" ]; check "the settings register the guard" $?
@@ -741,7 +788,7 @@ test_cache_is_protected() {
   silent "$M" 'rm -rf .work/clones/2026-12-05-sample/tmp/x'
   # The guard of a work clone also holds the clone's own cache, by a path relative to it.
   OUT="$(python3 -I -c 'import json, sys; print(json.dumps({"tool_input": {"command": "rm -rf cache"}, "cwd": sys.argv[1]}))' "$C/.work" |
-    bash "$C/tests/caw-guard.sh" bash 2>&1)"
+    bash "$C/scripts/caw-guard.sh" bash 2>&1)"
   RC=$?
   rc_is 0
   has '"permissionDecision": "deny"'
@@ -756,7 +803,7 @@ test_cache_is_protected() {
 }
 
 # The decisions of a set of lines and writes, one per line: through the hooks (cached) or, with source, from the source
-# with no cache at all (python3 -I -B tests/caw-guard.py, as before the cache).
+# with no cache at all (python3 -I -B scripts/caw-guard.py, as before the cache).
 cache_decisions() { # [source]
   local item where line
   for item in "$C|git push origin HEAD:qa" "$C|git commit -m x" "$M|git push origin developer:qa" \
@@ -766,7 +813,7 @@ cache_decisions() { # [source]
     line="${item#*|}"
     if [ "${1:-}" = source ]; then
       OUT="$(python3 -I -c 'import json, sys; print(json.dumps({"tool_input": {"command": sys.argv[2]}, "cwd": sys.argv[1]}))' \
-        "$where" "$line" | python3 -I -B "$M/tests/caw-guard.py" bash 2>&1)"
+        "$where" "$line" | python3 -I -B "$M/scripts/caw-guard.py" bash 2>&1)"
     else
       bash_hook "$where" "$line"
     fi
@@ -775,16 +822,16 @@ cache_decisions() { # [source]
   for item in "$C/.git/hooks/pre-push" "$M/.work/cache/python/x.pyc" "$C/notes.md"; do
     if [ "${1:-}" = source ]; then
       OUT="$(python3 -I -c 'import json, sys; print(json.dumps({"tool_name": "Edit", "tool_input": {"file_path": sys.argv[1]}}))' \
-        "$item" | python3 -I -B "$M/tests/caw-guard.py" write 2>&1)"
+        "$item" | python3 -I -B "$M/scripts/caw-guard.py" write 2>&1)"
     else
       write_hook "$item"
     fi
     printf '%s\n' "$OUT"
   done
   # The facade's check, through Python: refused, then passed.
-  OUT="$(PATH="$M/tests/facade:$PATH" git -C "$C" push origin HEAD:qa 2>&1)"
+  OUT="$(PATH="$M/scripts/facade:$PATH" git -C "$C" push origin HEAD:qa 2>&1)"
   printf 'facade %s %s\n' "$?" "$(printf '%s' "$OUT" | head -c 60)"
-  OUT="$(PATH="$M/tests/facade:$PATH" git -C "$C" branch --list feat/sample 2>&1)"
+  OUT="$(PATH="$M/scripts/facade:$PATH" git -C "$C" branch --list feat/sample 2>&1)"
   printf 'facade %s %s\n' "$?" "$OUT"
 }
 
@@ -842,10 +889,10 @@ test_cache_never_changes_a_decision() {
   # A stale file: the source changed after the cache was written; the change decides.
   got="$(cache_decisions)"
   sed 's/A promotion or a fix of qa or main is the owner/A promotion (stale check) or a fix of qa or main is the owner/' \
-    "$M/tests/caw-guard.py" >"$BASE/caw-guard.py" && cat "$BASE/caw-guard.py" >"$M/tests/caw-guard.py"
-  touch -t 203001010000 "$M/tests/caw-guard.py"
+    "$M/scripts/caw-guard.py" >"$BASE/caw-guard.py" && cat "$BASE/caw-guard.py" >"$M/scripts/caw-guard.py"
+  touch -t 203001010000 "$M/scripts/caw-guard.py"
   bash_hook "$M" 'rm -rf .history/merge-orders'
-  git -C "$M" checkout -q -- tests/caw-guard.py
+  git -C "$M" checkout -q -- scripts/caw-guard.py
   has "(stale check)"
   rm -rf "$M/.work/cache"
 }
@@ -862,11 +909,17 @@ test_facade_writes_its_bytecode() {
 }
 
 # maintainer-layer-conflicts T-7, T-12, T-18: one rule of the main root of a work clone and of the product's commands
-# said as the maintenance's, tests/lib/caw_common.py, which the guard, the flow and the hooks read.
+# said as the maintenance's, scripts/lib/caw_common.py, which the guard, the flow and the hooks read.
 test_shared_helper() {
-  local common="$M/tests/lib/caw_common.py" odd="$M/.work/clones/sample/$CLONE"
+  local common="$M/scripts/lib/caw_common.py" odd="$M/.work/clones/sample/$CLONE"
   eq "the main root of the clone" "$M" "$(python3 -I -B "$common" main-root "$C")"
   eq "the main root of the root" "$M" "$(python3 -I -B "$common" main-root "$M")"
+  # A main root that predates the move to scripts/ holds tests/caw-work.sh (ENTRIES); with no entry, no main root.
+  mv "$M/scripts/caw-work.sh" "$M/tests/caw-work.sh"
+  eq "the main root of the clone, its entry at the old path" "$M" "$(python3 -I -B "$common" main-root "$C")"
+  mv "$M/tests/caw-work.sh" "$BASE/caw-work.away"
+  eq "no entry: the clone is its own root" "$C" "$(python3 -I -B "$common" main-root "$C")"
+  mv "$BASE/caw-work.away" "$M/scripts/caw-work.sh"
   eq "the orders folder of the clone: the product's, at the main root" "$M/.history/merge-orders" \
     "$(python3 -I -B "$common" merge-orders "$C")"
   mkdir -p "$odd"
@@ -894,11 +947,11 @@ test_shared_helper() {
   has "main-root <dir>"
 }
 
-# The name of a clone of this repository (tests/lib/caw_common.py CLONE_NAME) is the one the maintenance profile gives
+# The name of a clone of this repository (scripts/lib/caw_common.py CLONE_NAME) is the one the maintenance profile gives
 # the index (--self-repo) and the one the command gives the clone of this repository's root folder (clone-name).
 test_clone_name_matches_the_profile() {
-  local profile="$HERE/../components/scripts/aiwp-cmds/profiles/maintenance.json" named
-  named="$(python3 -I - "$HERE/lib/caw_common.py" "$profile" <<'PY'
+  local profile="$ROOT/components/scripts/aiwp-cmds/profiles/maintenance.json" named
+  named="$(python3 -I - "$SCRIPTS/lib/caw_common.py" "$profile" <<'PY'
 """Prints CLONE_NAME, the --self-repo of the profile and the clone-name of a folder named CLONE_NAME, one per line."""
 import importlib.util
 import json
@@ -922,42 +975,42 @@ PY
 }
 
 test_usage() {
-  OUT="$(python3 -I -B "$M/tests/caw-guard.py" --help 2>&1)"
+  OUT="$(python3 -I -B "$M/scripts/caw-guard.py" --help 2>&1)"
   RC=$?
   rc_is 0
-  has "Usage: python3 -I -B tests/caw-guard.py bash|write"
-  OUT="$(python3 -I -B "$M/tests/caw-guard.py" nope 2>&1)"
+  has "Usage: python3 -I -B scripts/caw-guard.py bash|write"
+  OUT="$(python3 -I -B "$M/scripts/caw-guard.py" nope 2>&1)"
   RC=$?
   rc_is 2
   # Input it cannot read is a failure to judge (1), not a usage error (2); the hook command asks on either.
-  OUT="$(echo 'not json' | python3 -I -B "$M/tests/caw-guard.py" bash 2>&1)"
+  OUT="$(echo 'not json' | python3 -I -B "$M/scripts/caw-guard.py" bash 2>&1)"
   RC=$?
   rc_is 1
   has "error: JSONDecodeError"
-  OUT="$(echo 'not json' | python3 -I -B "$M/tests/caw-guard.py" write 2>&1)"
+  OUT="$(echo 'not json' | python3 -I -B "$M/scripts/caw-guard.py" write 2>&1)"
   RC=$?
   rc_is 1
   # The hook command never passes in silence what it cannot judge: it asks.
-  OUT="$(echo 'not json' | bash "$M/tests/caw-guard.sh" bash 2>&1)"
+  OUT="$(echo 'not json' | bash "$M/scripts/caw-guard.sh" bash 2>&1)"
   RC=$?
   rc_is 0
   has '"permissionDecision":"ask"'
   # The hook command is the product's guard-bash.sh, sourced with the root guard's check and text.
-  has 'the root guard (tests/caw-guard.py) could not judge this call (error JSONDecodeError). '
+  has 'the root guard (scripts/caw-guard.py) could not judge this call (error JSONDecodeError). '
   has 'Confirm only if it moves no permanent branch or tag, skips no hook and writes nothing inside a .git folder.'
-  OUT="$(echo '{}' | bash "$M/tests/caw-guard.sh" write 2>&1)"
+  OUT="$(echo '{}' | bash "$M/scripts/caw-guard.sh" write 2>&1)"
   has '"permissionDecision":"ask"'
   mv "$M/workspace/scripts/guard-bash.sh" "$M/workspace/scripts/guard-bash.sh.away"
-  OUT="$(echo '{}' | bash "$M/tests/caw-guard.sh" bash 2>&1)"
+  OUT="$(echo '{}' | bash "$M/scripts/caw-guard.sh" bash 2>&1)"
   RC=$?
   mv "$M/workspace/scripts/guard-bash.sh.away" "$M/workspace/scripts/guard-bash.sh"
   rc_is 0
   has '"permissionDecision":"ask"'
   has 'workspace/scripts/guard-bash.sh is missing'
-  OUT="$(bash "$M/tests/caw-guard.sh" nope 2>&1)"
+  OUT="$(bash "$M/scripts/caw-guard.sh" nope 2>&1)"
   RC=$?
   rc_is 2
-  OUT="$(python3 -I -B "$M/tests/caw-order.py" --help 2>&1)"
+  OUT="$(python3 -I -B "$M/scripts/caw-order.py" --help 2>&1)"
   RC=$?
   rc_is 0
 }

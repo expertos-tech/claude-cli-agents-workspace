@@ -1,5 +1,5 @@
 """UserPromptSubmit hook of the maintenance: records the owner's /caw-promote and /caw-bugfix, the orders the scripts
-of the git flow read before they move qa, main or a tag (bash tests/caw-work.sh promote, bugfix, down; the product's
+of the git flow read before they move qa, main or a tag (bash scripts/caw-work.sh promote, bugfix, down; the product's
 workspace/scripts/lib/flow-order.sh). The product's workspace/scripts/session-title.py does the work: each prompt that
 runs /caw-promote or /caw-bugfix (typed, or expanded by Claude Code) appends "order<TAB><UTC time><TAB><target>" to
 .history/merge-orders/promote/<session id> or .history/merge-orders/bugfix/<session id> of the main root (the root
@@ -8,11 +8,11 @@ that holds a work clone, for a session started in one), <target> qa or main as t
 when it names one work (<yyyy-mm-dd>-<slug>); else "text". A /caw-bugfix qa or main only opens and works the fix.
 The words after the command are read by the product's own order_target and order_work, as for its /promote and
 /bugfix: only the command's name differs. Only the owner's prompt reaches this hook, so the model cannot give an
-order; the root guard (tests/caw-guard.py) refuses a line that writes those files or runs this script. It prints
+order; the root guard (scripts/caw-guard.py) refuses a line that writes those files or runs this script. It prints
 nothing and never fails the prompt.
 
-Usage: python3 -I -B tests/caw-order.py   (the hook JSON on stdin)
-       python3 -I -B tests/caw-order.py --help
+Usage: python3 -I -B scripts/caw-order.py   (the hook JSON on stdin)
+       python3 -I -B scripts/caw-order.py --help
 Exit: 0 always (a record that fails is silent: the scripts then refuse, naming the missing order); 2 usage error.
 """
 
@@ -51,7 +51,7 @@ def order_line(title, prompt, command, kind, stamp):
 def record(data, root=ROOT):
     """Appends the order of a prompt that runs /caw-promote or /caw-bugfix; returns True when it recorded one."""
     title = load('session_title', os.path.join(root, 'workspace', 'scripts', 'session-title.py'))
-    guard = load('caw_guard_roots', os.path.join(root, 'tests', 'caw-guard.py'))
+    guard = load('caw_guard_roots', os.path.join(root, 'scripts', 'caw-guard.py'))
     session_id = str(data.get('session_id') or '')
     if not title.SESSION_ID.fullmatch(session_id):
         return False

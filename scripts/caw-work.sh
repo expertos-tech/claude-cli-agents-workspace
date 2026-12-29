@@ -5,7 +5,7 @@
 # the unified command's (--help lists them). The entry flow is the product's, workspace/scripts/lib/aiwp-entry.sh of
 # this repository; only the profile and the routes of the old hooks differ.
 #
-# Usage: bash tests/caw-work.sh [--session <id>] [--dry-run] <command> [args] [--help]
+# Usage: bash scripts/caw-work.sh [--session <id>] [--dry-run] <command> [args] [--help]
 #
 # Environment: AIWP_COMPONENTS, the folder of the components (<repository root>/components/scripts), required.
 # The internal commands of the git hooks of a clone opened by the old command (_precommit, _prepush, _autopush) run
@@ -13,15 +13,15 @@
 # pushed already).
 #
 # Examples:
-#   bash tests/caw-work.sh open feat/add-export --request add-export
-#   bash tests/caw-work.sh run 2026-12-28-add-export --level 1 -- bash tests/test-caw-entry.sh
-#   bash tests/caw-work.sh index next
+#   bash scripts/caw-work.sh open feat/add-export --request add-export
+#   bash scripts/caw-work.sh run 2026-12-28-add-export --level 1 -- bash scripts/tests/test-caw-entry.sh
+#   bash scripts/caw-work.sh index next
 #
 # Exit: 2 for a usage error or components that cannot be found; else the unified command's code.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-hint="the session start writes it (tests/caw-guard.py session-env); in a terminal: export AIWP_COMPONENTS=<repository root>/components/scripts"
+hint="the session start writes it (scripts/caw-guard.py session-env); in a terminal: export AIWP_COMPONENTS=<repository root>/components/scripts"
 rel=aiwp-cmds/profiles/maintenance.json
 # The product's entry flow, from this checkout (its own code, not a location).
 # shellcheck source-path=SCRIPTDIR source=../workspace/scripts/lib/aiwp-entry.sh

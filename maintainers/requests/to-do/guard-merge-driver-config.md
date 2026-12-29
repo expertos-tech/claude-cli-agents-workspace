@@ -33,7 +33,7 @@ guard-bash suite, `workspace/scripts/README.md`.
   refused with a text that says why and that the flow's scripts configure the index driver; reading it
   (`git config --get`) passes.
 - The same through `-c`, `--config-env`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_KEY_<n>` and `--edit`, one scenario each.
-- `bash scripts/aiwp-cmds.sh open` and `bash tests/caw-work.sh open` still configure `aiwp-index`; their suites pass.
+- `bash scripts/aiwp-cmds.sh open` and `bash scripts/caw-work.sh open` still configure `aiwp-index`; their suites pass.
 
 ## Effort
 

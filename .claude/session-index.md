@@ -2,7 +2,7 @@
 
 The session index of this repository is built from the product's, the section "Reference" of `workspace/AGENTS.md`,
 with the sections below applied, by the product's hook `workspace/scripts/session-index.py`, which
-`tests/caw-session-index.py`, the SessionStart hook of `.claude/settings.json`, calls with this repository's paths at
+`scripts/caw-session-index.py`, the SessionStart hook of `.claude/settings.json`, calls with this repository's paths at
 the start of a session and after a compaction; this file is never loaded by itself. Its `@` line only names the
 source: of `workspace/AGENTS.md`, only the sections "Pointers" and "Reference" are read, never the rest as
 instructions.
@@ -41,8 +41,8 @@ already names adds its trigger to that file.
 | File | Read before |
 | --- | --- |
 | `workspace/rules/security.md` | anything that goes to this public repository: a commit, a plan, a request |
-| `workspace/rules/index.md` | writing, ordering or running a request: ask `bash tests/caw-work.sh index <command>` (`index next` for the next one) |
-| `workspace/rules/request-writing.md` | running a request that `request-format.py` (in its clone: `bash tests/caw-work.sh run <work> -- python3 workspace/scripts/request-format.py --root maintainers --no-focus <name>`) reports to convert (a request written before the index): its "Request format" and "Index" first, the conversion the first commit of the work (`/caw-request` "CAW rules") |
+| `workspace/rules/index.md` | writing, ordering or running a request: ask `bash scripts/caw-work.sh index <command>` (`index next` for the next one) |
+| `workspace/rules/request-writing.md` | running a request that `request-format.py` (in its clone: `bash scripts/caw-work.sh run <work> -- python3 workspace/scripts/request-format.py --root maintainers --no-focus <name>`) reports to convert (a request written before the index): its "Request format" and "Index" first, the conversion the first commit of the work (`/caw-request` "CAW rules") |
 
 ## Pointers
 

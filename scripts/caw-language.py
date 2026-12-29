@@ -14,7 +14,7 @@ to ask the person when neither does; no component answers that.
 A hook must never break a session start: a missing, unreadable or malformed settings file counts as "not set", a
 missing CLAUDE_PROJECT_DIR skips the local file, and any other failure prints nothing; it always exits 0, with
 nothing on stderr. Only a usage error of the flags exits 2.
-Usage: python3 -I -B tests/caw-language.py   (hook JSON on stdin, read and ignored)
+Usage: python3 -I -B scripts/caw-language.py   (hook JSON on stdin, read and ignored)
 """
 
 import argparse
@@ -27,7 +27,7 @@ USER_SETTINGS = 'settings.json'
 MAX_READ = 1_000_000
 
 CONTEXT = (
-    'Preferred language of communication (tests/caw-language.py): none is set, neither `language` in '
+    'Preferred language of communication (scripts/caw-language.py): none is set, neither `language` in '
     '`.claude/settings.local.json` of the repository root nor in the user settings (`~/.claude/settings.json`, or '
     '`$CLAUDE_CONFIG_DIR/settings.json`). In your first reply, before anything else, even before the task the person '
     'asked for, ask the person their preferred language of communication: its English name, such as `portuguese` or '
@@ -43,7 +43,7 @@ CONTEXT = (
 def parse_args(argv):
     """Parses the flags (only --help); argparse exits 2 on a usage error and 0 after --help."""
     parser = argparse.ArgumentParser(
-        prog='tests/caw-language.py',
+        prog='scripts/caw-language.py',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         description=(
             'SessionStart hook of the maintenance session: when no preferred language is set (the Claude Code\n'
@@ -56,8 +56,8 @@ def parse_args(argv):
         epilog=(
             'Exit codes: 0 always when run as the hook; 2 a usage error of the flags.\n\n'
             'Examples:\n'
-            '  python3 -I -B tests/caw-language.py < /dev/null\n'
-            '  CLAUDE_PROJECT_DIR="$PWD" python3 -I -B tests/caw-language.py < /dev/null'
+            '  python3 -I -B scripts/caw-language.py < /dev/null\n'
+            '  CLAUDE_PROJECT_DIR="$PWD" python3 -I -B scripts/caw-language.py < /dev/null'
         ),
     )
     return parser.parse_args(argv)

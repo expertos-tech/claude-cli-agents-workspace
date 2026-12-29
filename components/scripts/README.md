@@ -13,7 +13,7 @@ with `AIWP_COMPONENTS` naming this folder:
 | Side | Folder `AIWP_COMPONENTS` names | Entry |
 | --- | --- | --- |
 | The product, in an installation | `<installation>/scripts/components` | `scripts/aiwp-cmds.sh` |
-| The maintenance | `<repository root>/components/scripts` | `bash tests/caw-work.sh` |
+| The maintenance | `<repository root>/components/scripts` | `bash scripts/caw-work.sh` |
 
 This folder follows the rules of that repository; it has no rules, branches, versions or releases of its own. A change
 here is a product change there: it reaches every installation.

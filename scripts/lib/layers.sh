@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # Checks of the maintenance layers over the product (CLAUDE.md "Layout"), the session index and its hook included,
-# shared by tests/check.sh and tests/test-caw-layers.sh. Sourced, never run. Every function takes the repository root
-# as its first argument and reads only; it prints one line per problem, indented two spaces and naming the file, and
-# returns 1 when there is any.
+# shared by scripts/check.sh and scripts/tests/test-caw-layers.sh. Sourced, never run. Every function takes the
+# repository root as its first argument and reads only; it prints one line per problem, indented two spaces and naming
+# the file, and returns 1 when there is any.
 
 # Prints the body of the markdown file <file>: the file without its YAML frontmatter (a "---" first line up to the
 # next "---" line), so the first line of a body is never a frontmatter line.
@@ -170,11 +170,11 @@ check_agent_layers() {
 
 # Checks the session index of <repo>, .claude/session-index.md, a layer over the product's index: it must exist, the
 # first line of its body must be "@workspace/AGENTS.md", and it must hold the sections "Ignore from the product
-# index", "Mapping" and "CAW index" (tests/caw-session-index.py reads them).
+# index", "Mapping" and "CAW index" (scripts/caw-session-index.py reads them).
 check_session_index() {
   local repo="$1" label=".claude/session-index.md" body first bad=0
   if [ ! -f "$repo/$label" ]; then
-    echo "  $label: missing: the SessionStart hook tests/caw-session-index.py builds the index from it"
+    echo "  $label: missing: the SessionStart hook scripts/caw-session-index.py builds the index from it"
     return 1
   fi
   body="$(layer_body "$repo/$label")"
@@ -214,7 +214,7 @@ check_assisted_layer() {
 
 # The command of the SessionStart hook that builds the session index, exactly as .claude/settings.json registers it.
 # shellcheck disable=SC2016
-CAW_SESSION_HOOK='python3 -I -B "$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py" "$CLAUDE_PROJECT_DIR" "$CLAUDE_PROJECT_DIR/tests/caw-session-index.py"'
+CAW_SESSION_HOOK='python3 -I -B "$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py" "$CLAUDE_PROJECT_DIR" "$CLAUDE_PROJECT_DIR/scripts/caw-session-index.py"'
 
 # Checks that .claude/settings.json of <repo> registers the session index: a SessionStart entry whose matcher covers
 # startup, resume, clear and compact (no matcher, "" or "*" cover them all) runs the command $CAW_SESSION_HOOK.
@@ -248,7 +248,7 @@ needed = {"startup", "resume", "clear", "compact"}
 for matcher in found:
     if matcher in ("", "*") or (isinstance(matcher, str) and needed <= set(matcher.split("|"))):
         sys.exit(0)
-print("the SessionStart hook of tests/caw-session-index.py must match startup|resume|clear|compact: " + str(found[0]))
+print("the SessionStart hook of scripts/caw-session-index.py must match startup|resume|clear|compact: " + str(found[0]))
 sys.exit(1)
 ' "$repo/$label" "$CAW_SESSION_HOOK" 2>&1)" && return 0
   echo "  $label: ${msg:-the check of the SessionStart hook failed}"

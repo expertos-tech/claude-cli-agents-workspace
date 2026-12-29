@@ -19,7 +19,7 @@ workspace gives is never the name of another running session of the machine.
 These are the names and places of an installed workspace, the defaults of Profile (PROFILE). The maintenance of the
 product's repository runs this same code with a profile of its own (the fixed tag caw: caw-rq-<words>, caw-NN,
 caw-release-<environment>, its /caw-request, /caw-promote and /caw-bugfix, its maintainers/requests/, one store at its
-main root), set by its tests/caw-session-name.py before the first call.
+main root), set by its scripts/caw-session-name.py before the first call.
 
 Commands (the session is the one of CLAUDE_CODE_SESSION_ID, which Claude Code sets for the commands it runs; each
 name with the tag in front, as above):
@@ -51,8 +51,8 @@ name with the tag in front, as above):
                             running one first, else the one written last; the name the registry shows for a running
                             one), and "running", whether that session is in the registry (left out when the registry
                             cannot be read); a work whose request no session of the store names gets neither. The
-                            wrappers of index status run it (scripts/aiwp-cmds.sh, the maintenance's tests/caw-work.sh
-                            through tests/caw-session-name.py)
+                            wrappers of index status run it (scripts/aiwp-cmds.sh, the maintenance's scripts/caw-work.sh
+                            through scripts/caw-session-name.py)
 done and closed with --suffix take -02, -03... when a running session holds the name; without it, a held name records
 nothing and exits 3, so the skill asks the person first (close that session, or the suffix). A suffix a name takes, by
 any path (text, --suffix, the hook), becomes part of the session's words, so every next name keeps it:
@@ -111,7 +111,7 @@ ROOT = os.path.dirname(HERE)
 class Profile:
     """The names and the places of the side that names its sessions. One implementation serves an installed workspace
     (the defaults, PROFILE) and the maintenance of the product's repository, which loads these modules and sets its own
-    profile (its tests/caw-session-name.py); only these values differ between them.
+    profile (its scripts/caw-session-name.py); only these values differ between them.
     tag: what every name of a life begins with, <tag>-rq-<words> ('': no tag, rq-<words>); an installed workspace's is
     the one of its .claude/workspace-tag, which also gives its numbered and release names (tagged), the maintenance's
     is fixed;

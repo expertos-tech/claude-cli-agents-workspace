@@ -6,17 +6,18 @@
 
 This prompt is a development environment; our only concern is the security of the data.
 
-**State:** ready. Size: adjustment. Source: the reference request of the proof lab (`tests/proof-lab/reference.sh`), a
-small fixed request run end to end in a throwaway copy of the repository to measure the request flow.
+**State:** ready. Size: adjustment. Source: the reference request of the proof lab
+(`scripts/tests/proof-lab/reference.sh`), a small fixed request run end to end in a throwaway copy of the repository to
+measure the request flow.
 
 ## What
 
-`bash tests/caw-work.sh status [<work>]` runs `status` of the work branch component (`components/scripts/workbranch/`),
-which fetches the remote in every path of a work before it prints the path's lines, which takes seconds per path and
-needs the remote. A new option `--no-fetch` skips that fetch: each path's lines are computed from the tracking refs of
-the last fetch and its base line ends with the note the command already prints when a fetch fails,
-`, as of the last fetch`. The option is accepted before or after `<work>`. Without it nothing changes, and any other
-option is still a usage error (exit 2).
+`bash scripts/caw-work.sh status [<work>]` runs `status` of the work branch component
+(`components/scripts/workbranch/`), which fetches the remote in every path of a work before it prints the path's lines,
+which takes seconds per path and needs the remote. A new option `--no-fetch` skips that fetch: each path's lines are
+computed from the tracking refs of the last fetch and its base line ends with the note the command already prints when a
+fetch fails, `, as of the last fetch`. The option is accepted before or after `<work>`. Without it nothing changes, and
+any other option is still a usage error (exit 2).
 
 ## Where
 

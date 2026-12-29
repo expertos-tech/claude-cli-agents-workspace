@@ -68,12 +68,12 @@ with no product side says so.
 - BR-13: The container lint no longer dominates the phase 1 of a scripts merge: it still judges every changed file,
   and a finding still fails the merge. The product's lint first. Kept by: the container lint is 102 to 165 s of each
   phase 1 against a merge target of 90 s (the owner took it into part 3, 2026-12-21).
-- BR-14: `tests/test-caw-work.sh` drops the session's inherited git facade from its PATH, as `tests/test-caw-guard.sh`
+- BR-14: `tests/test-caw-work.sh` drops the session's inherited git facade from its PATH, as `scripts/tests/test-caw-guard.sh`
   does; the scenarios that test the facade still put the test repository's own. Its scenarios side by side are covered
   by `maintenance-speed-part-1-1` (BR-3). Its longest scenario is split, so none runs alone over 45 s
   (assumed decision). No product side. Kept by: the whole run, median 373 s and maximum 1,024 s against 170 s; one
   scenario up to 88 s, the floor of the parallel run.
-- BR-15: The `facade` mode of `tests/caw-guard.py` decides without loading the product's `guard-bash.py`, with the
+- BR-15: The `facade` mode of `scripts/caw-guard.py` decides without loading the product's `guard-bash.py`, with the
   same verdicts and texts. No product side: the product's facade check does not load it. Kept by: the facade check at
   51.0 ms against a target of 40 ms.
 
@@ -113,7 +113,7 @@ with no product side says so.
   (from a median of 373 s) with the same `ok: <n> tests` as a serial run, and no scenario alone takes over 45 s.
 - AC-16: Given the facade check, when measured as E-18 (median of 30 calls after 3 warm-ups), then it takes at most
   40 ms (from 51.0 ms), with the same verdicts.
-- AC-17: Given the reference request (`tests/proof-lab/reference.sh`) on a quiet machine, then it ends in at most
+- AC-17: Given the reference request (`scripts/tests/proof-lab/reference.sh`) on a quiet machine, then it ends in at most
   6 min (from 9 min 07 s).
 - AC-18: Given the planted defects laboratory after this request, then the proofs of the areas still catch 9 of 10.
 

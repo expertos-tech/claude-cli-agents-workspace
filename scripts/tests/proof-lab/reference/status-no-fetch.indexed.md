@@ -4,7 +4,7 @@
 
 This prompt is a development environment; our only concern is the security of the data.
 
-**What:** `bash tests/caw-work.sh status [<work>]` runs `status` of the work branch component
+**What:** `bash scripts/caw-work.sh status [<work>]` runs `status` of the work branch component
 (`components/scripts/workbranch/`), which fetches the remote in every path of a work before it prints the path's lines.
 A new option `--no-fetch` skips that fetch: each path's lines come from the tracking refs of the last fetch and its
 base line ends with the note the command already prints when a fetch fails, `, as of the last fetch`. The option is

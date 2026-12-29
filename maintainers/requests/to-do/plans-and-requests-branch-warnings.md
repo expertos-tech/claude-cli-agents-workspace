@@ -16,7 +16,7 @@ decisions and, where needed, into requests of their own.
   of the developer that the plan does not make. Plan D-1 says "the same flow as any task"; the review stays. Risk
   LOW. Suggested: accept.
 - W-3: the plan `maintainers/plans/commit-message-file.md` treats `/caw-commit` writing its message to
-  `.git/CAW_COMMIT_MSG`, which `tests/caw-work.sh run` refuses; `plans-and-requests-branch` already moves the message
+  `.git/CAW_COMMIT_MSG`, which `scripts/caw-work.sh run` refuses; `plans-and-requests-branch` already moves the message
   to the clone's `tmp/caw-commit-msg.txt`. Risk LOW: duplicated work or a conflict at the merge. Suggested: record
   in the plan's status line that this branch solves it.
 - W-4: gate phase 1 refuses when the checkout of `custom/` has any change not committed (another session's loose
@@ -29,8 +29,8 @@ decisions and, where needed, into requests of their own.
   warnings board, a loose request, and `/merge`'s move to `qa/`. BR-5 named only the two skills, the objective asks
   that no action leave work off the flow. Risk MEDIUM. Suggested: a request of its own.
 
-- W-7 (W-2 of the merge's board, answered `request`): the refusal messages of `bash tests/caw-work.sh start` for a
-  request not committed or committed only at the root (`tests/caw-work.sh`, about line 646) still say "Commit it
+- W-7 (W-2 of the merge's board, answered `request`): the refusal messages of `bash scripts/caw-work.sh start` for a
+  request not committed or committed only at the root (`scripts/caw-work.sh`, about line 646) still say "Commit it
   (/caw-commit)" and "take ... with /caw-merge", which both refuse at the root now. Reword them to the clone flow
   (`/caw-new-request` in a `docs/<slug>` clone, then `/caw-merge` from it) and say how to recover a commit stranded on
   the local `developer`, with a scenario in `tests/test-caw-work.sh`. Risk LOW.

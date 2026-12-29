@@ -1,4 +1,4 @@
-"""The owner's answer to the permission prompts of a headless reference run (tests/proof-lab/reference.sh).
+"""The owner's answer to the permission prompts of a headless reference run (scripts/tests/proof-lab/reference.sh).
 
 A minimal MCP server on stdio (JSON-RPC 2.0, one message per line) with one tool, `approve`, which Claude Code calls
 through --permission-prompt-tool for each call that would show a prompt: an `ask` rule of .claude/settings.json (the
@@ -10,10 +10,11 @@ never reaches a prompt.
 Each prompt is appended to the file named by PROOF_LAB_APPROVALS (one JSON object per line: time, tool, input,
 answer), so the record of the run says which prompts the owner would have seen.
 
-Usage: python3 -I tests/proof-lab/reference/approve.py   (started by Claude Code from --mcp-config; --help prints this)
+Usage: python3 -I scripts/tests/proof-lab/reference/approve.py
+       (started by Claude Code from --mcp-config; --help prints this)
 Exit codes: 0 when stdin closes; 2 a usage error.
 Example: claude -p "..." --mcp-config '{"mcpServers": {"prooflab": {"command": "python3", "args": ["-I",
-         "tests/proof-lab/reference/approve.py"]}}}' --permission-prompt-tool mcp__prooflab__approve
+         "scripts/tests/proof-lab/reference/approve.py"]}}}' --permission-prompt-tool mcp__prooflab__approve
 """
 
 import json

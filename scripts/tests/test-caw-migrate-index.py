@@ -1,10 +1,10 @@
-"""Scenarios of tests/caw-migrate-index.py, the one move of maintainers/ to the index: in-process, each on a throwaway
+"""Scenarios of scripts/caw-migrate-index.py, the one move of maintainers/ to the index: in-process, each on a throwaway
 git repository on developer holding an old-layout maintainers/ of invented requests and plans (acme, billing-api,
 invoice-export), its README templates and answers file, and a bare repository as its origin; never this repository's
 remote. The run is refused inside a Claude Code session, so the scenarios replace that test (in_session) and prove
 the refusal apart. Last, read only, the dry run of this checkout itself: no open question, no problem, check OK.
 
-Usage: python3 -I -B tests/test-caw-migrate-index.py [-v] [<TestClass.test_name>]
+Usage: python3 -I -B scripts/tests/test-caw-migrate-index.py [-v] [<TestClass.test_name>]
 Exit codes: 0 every scenario passed; 1 one failed.
 """
 
@@ -21,8 +21,10 @@ from pathlib import Path
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
-SPEC = importlib.util.spec_from_file_location('caw_migrate_index', HERE / 'caw-migrate-index.py')
+# The scripts folder (caw-migrate-index.py) and the repository root, one and two levels above this suite.
+SCRIPTS = HERE.parent
+ROOT = SCRIPTS.parent
+SPEC = importlib.util.spec_from_file_location('caw_migrate_index', SCRIPTS / 'caw-migrate-index.py')
 mig = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(mig)
 ix = mig.ix
@@ -312,12 +314,12 @@ class DryRun(Repo):
         self.assertIn('removed: maintainers/requests/to-do/invoice-export.md: **Project:** acme', lines)
         self.assertIn('removed: maintainers/requests/qa/billing-api-auth.md: Published in qa v0.2.0-rc.1', lines)
         self.assertIn('removed: maintainers/plans/planning/draft-thing.md: Criticality: low.', lines)
-        self.assertIn('readme: maintainers/requests/README.md from tests/caw-migrate-index/readmes/maintainers/'
+        self.assertIn('readme: maintainers/requests/README.md from scripts/caw-migrate-index/readmes/maintainers/'
                       'requests/README.md.in; sections it no longer has: Lifecycle; Pending; Recommended order; '
                       'Ready: the plan; Ready: findings of the reviews; Ideas; QA; Done', lines)  # fmt: skip
         self.assertIn('  +## The index', lines)
-        self.assertIn('readme: maintainers/archive/README.md from tests/caw-migrate-index/readmes/maintainers/archive/'
-                      'README.md.in; sections it no longer has: none', lines)  # fmt: skip
+        self.assertIn('readme: maintainers/archive/README.md from scripts/caw-migrate-index/readmes/maintainers/'
+                      'archive/README.md.in; sections it no longer has: none', lines)  # fmt: skip
         self.assertIn('check (scratch copy): OK', lines)
         self.assertTrue(lines[-1].startswith('summary: 10 requests, 2 plans, 3 archived or dropped; '), lines[-1])
         self.assertTrue(lines[-1].endswith('0 open questions, 0 problems; check OK; nothing written (dry run)'))

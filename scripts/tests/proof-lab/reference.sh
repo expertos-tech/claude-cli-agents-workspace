@@ -9,10 +9,10 @@ set -uo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: bash tests/proof-lab/reference.sh [options] [--help]
+Usage: bash scripts/tests/proof-lab/reference.sh [options] [--help]
 
-Runs the reference request (tests/proof-lab/reference/status-no-fetch.md) end to end, headless, in a throwaway copy
-of this repository, and records its time and cost in tmp/proof-lab/ref-<timestamp>/run.json. The steps:
+Runs the reference request (scripts/tests/proof-lab/reference/status-no-fetch.md) end to end, headless, in a throwaway
+copy of this repository, and records its time and cost in tmp/proof-lab/ref-<timestamp>/run.json. The steps:
   1. the lab, <lab>/ref-<timestamp>/: remote.git, a bare repository whose developer is the commit under test (--ref,
      default HEAD: what is not committed here is not part of it), with the main, qa and tags this repository knows
      of its origin (its tracking refs: no network), and claude-cli-agents-workspace/, a clone of it on developer.
@@ -34,7 +34,7 @@ of this repository, and records its time and cost in tmp/proof-lab/ref-<timestam
   8. the outcome read from the bare repository, the record run.json, then the lab deleted (the record stays).
 Each session runs with no permission prompt: --permission-mode, and the prompts that mode still shows (an ask rule of
 .claude/settings.json such as the push of developer by /caw-merge, an ask of the root guard) are answered allow by
-tests/proof-lab/reference/approve.py (--permission-prompt-tool), which records each one; the deny rules and the
+scripts/tests/proof-lab/reference/approve.py (--permission-prompt-tool), which records each one; the deny rules and the
 hooks of the copy still hold. One instruction is added to its system prompt: nobody answers, so wherever the
 procedure would ask the owner, take the recommended option and go on. Its environment loses the variables of the
 session that started this script, git over ssh is turned off (GIT_SSH_COMMAND) and gh gets an empty config folder,
@@ -71,9 +71,9 @@ answered and left the copy clean; --dry-run); 1 a step failed or ran out of time
 2 usage error.
 
 Examples:
-  bash tests/proof-lab/reference.sh --dry-run
-  bash tests/proof-lab/reference.sh --smoke --keep
-  bash tests/proof-lab/reference.sh --keep --max-budget-usd 40
+  bash scripts/tests/proof-lab/reference.sh --dry-run
+  bash scripts/tests/proof-lab/reference.sh --smoke --keep
+  bash scripts/tests/proof-lab/reference.sh --keep --max-budget-usd 40
 USAGE
 }
 
@@ -83,14 +83,14 @@ die() {
 }
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-repo="$(cd "$here/../.." && pwd)"
+repo="$(cd "$here/../../.." && pwd)"
 clone_name="claude-cli-agents-workspace"
 request_name="status-no-fetch.md"
 request_src="$here/reference/$request_name"
 request_indexed_src="$here/reference/${request_name%.md}.indexed.md"
 approver="$here/reference/approve.py"
 # shellcheck disable=SC2016 # backticks of Markdown, never expanded
-request_note='The reference request of the proof lab (`tests/proof-lab/reference.sh`): `status --no-fetch` in'
+request_note='The reference request of the proof lab (`scripts/tests/proof-lab/reference.sh`): `status --no-fetch` in'
 # shellcheck disable=SC2016 # backticks of Markdown, never expanded
 request_note+=' the work branch component (`components/scripts/workbranch/`), one test, one line of its help (effort'
 # shellcheck disable=SC2016 # backticks of Markdown, never expanded
@@ -103,10 +103,10 @@ session_vars=(CLAUDECODE CLAUDE_CODE_SESSION_ID CLAUDE_CODE_CHILD_SESSION CLAUDE
   CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN CLAUDE_CODE_CHILD_NOTES_DIR
   CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS CLAUDE_CODE_EXECPATH CLAUDE_CODE_PLUGIN_DIRS CLAUDE_PID CLAUDE_EFFORT
   CLAUDE_PROJECT_DIR CLAUDE_ENV_FILE AI_AGENT GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN)
-unattended="Unattended reference run (tests/proof-lab/reference.sh): this repository is a throwaway copy whose only \
-remote is a local bare repository, and the owner is not present: nobody answers a question. Wherever the procedure \
-would ask the owner something or stop for the owner's decision (AskUserQuestion, a confirmation, a warnings board, a \
-choice between options), do not ask and do not stop: take the recommended option (for a warning with no \
+unattended="Unattended reference run (scripts/tests/proof-lab/reference.sh): this repository is a throwaway copy whose \
+only remote is a local bare repository, and the owner is not present: nobody answers a question. Wherever the \
+procedure would ask the owner something or stop for the owner's decision (AskUserQuestion, a confirmation, a warnings \
+board, a choice between options), do not ask and do not stop: take the recommended option (for a warning with no \
 recommendation: accept), say in one line what was decided, and go on to the end of the procedure. A hard rule still \
 refuses. Never call AskUserQuestion."
 smoke_prompt="Smoke test of a headless session. Do exactly this and nothing else. 1. Run these two Bash commands at \
@@ -335,7 +335,7 @@ def main():
     own_numbers(steps)
     flag = {"yes": True, "no": False}
     record = {
-        "runner": "tests/proof-lab/reference.sh",
+        "runner": "scripts/tests/proof-lab/reference.sh",
         "mode": meta.get("mode"),
         "request": meta.get("request"),
         "started": meta.get("started"),
@@ -391,7 +391,7 @@ PY
 }
 
 # Adds the row of the reference request, Status pending, to the first pending table of the requests README that has
-# the columns Request and Status (the tables tests/caw-work.sh start reads).
+# the columns Request and Status (the tables scripts/caw-work.sh start reads).
 add_readme_row() {
   python3 -I - "$1" "$request_name" "$request_note" <<'PY'
 import sys
@@ -705,16 +705,19 @@ if [ "$dry" -eq 0 ]; then
   printf 'Pilot mode: `auto`.\n' >"$copy/.claude/pilot-mode.local.md" || die 1 "pilot-mode.local.md not written"
 fi
 note "the checks, with no model: the language hook prints nothing, the question format is root, git sees no new file"
-show env CLAUDE_PROJECT_DIR="$copy" python3 -I -B "$copy/tests/caw-language.py"
-show python3 -I -B "$copy/tests/caw-ask-question-format.py" show
+# The root hooks of the copy: in scripts/, or in tests/ for a --ref from before the move of the maintenance's scripts.
+hooks="scripts"
+[ -f "$copy/scripts/caw-language.py" ] || [ ! -f "$copy/tests/caw-language.py" ] || hooks="tests"
+show env CLAUDE_PROJECT_DIR="$copy" python3 -I -B "$copy/$hooks/caw-language.py"
+show python3 -I -B "$copy/$hooks/caw-ask-question-format.py" show
 show git -C "$copy" status --porcelain
 if [ "$dry" -eq 0 ]; then
-  if [ -f "$copy/tests/caw-language.py" ]; then
-    asked="$(CLAUDE_PROJECT_DIR="$copy" python3 -I -B "$copy/tests/caw-language.py" </dev/null 2>&1)"
+  if [ -f "$copy/$hooks/caw-language.py" ]; then
+    asked="$(CLAUDE_PROJECT_DIR="$copy" python3 -I -B "$copy/$hooks/caw-language.py" </dev/null 2>&1)"
     [ -z "$asked" ] || die 1 "the language hook still asks: $(printf '%s' "$asked" | head -c 200)"
   fi
-  if [ -f "$copy/tests/caw-ask-question-format.py" ]; then
-    chosen="$(python3 -I -B "$copy/tests/caw-ask-question-format.py" show 2>&1)"
+  if [ -f "$copy/$hooks/caw-ask-question-format.py" ]; then
+    chosen="$(python3 -I -B "$copy/$hooks/caw-ask-question-format.py" show 2>&1)"
     case "$chosen" in *root*) ;; *) die 1 "the question format is not root: $chosen" ;; esac
   fi
   [ -z "$(git -C "$copy" status --porcelain)" ] || die 1 "the copy has files git does not ignore: start would refuse"

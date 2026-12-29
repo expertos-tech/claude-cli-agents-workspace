@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # aiwp-entry.sh: the entry flow every caller of the unified work-branch command shares: the product's
-# scripts/aiwp-cmds.sh and the maintenance's tests/caw-work.sh source it from their own checkout. It checks
+# scripts/aiwp-cmds.sh and the maintenance's scripts/caw-work.sh source it from their own checkout. It checks
 # AIWP_COMPONENTS (given, never inferred), refuses a --profile given, prints the entry's help, runs the unified command
 # with the caller's profile as a child (the entry stays the top of the chain) and routes the internal commands of the
 # git hooks a clone opened before the switch still calls (_precommit, _prepush, _autopush) to workbranch's hook.

@@ -25,7 +25,7 @@
 # The check runs through scripts/run-cached.py, its bytecode kept in .work/cache/python/ of the workspace root (the
 # parent of scripts/); a cache it cannot use changes no decision.
 #
-# The maintenance's tests/facade/git sources this file, after setting facade_guard (its check), facade_label,
+# The maintenance's scripts/facade/git sources this file, after setting facade_guard (its check), facade_label,
 # facade_home (its folder), facade_skip (a pattern of other facade folders) and facade_root (the root of its cache);
 # run as git, they are never read.
 # Its options are git's (git --help passes through).
@@ -94,7 +94,7 @@ facade_folder() { # folder
   [ "$1" -ef "$own" ] || [ "$1" -ef "$here" ] || [ "$1" -ef "$home" ] && return 0
   case "${1%/}" in */scripts/facade) return 0 ;; esac
   [ -n "$extra" ] || return 1
-  # shellcheck disable=SC2254  # the pattern of the maintenance's facade folders, set by tests/facade/git
+  # shellcheck disable=SC2254  # the pattern of the maintenance's facade folders, set by scripts/facade/git
   case "${1%/}" in $extra) return 0 ;; esac
   return 1
 }

@@ -4,7 +4,7 @@
 CLAUDE.local.md
 # The default pilot mode of this clone, written by /caw-pilot and imported by CLAUDE.md "Pilot mode"
 /.claude/pilot-mode.local.md
-# Where this clone installs the decision format of AskUserQuestion (root or global), written by tests/caw-ask-question-format.py
+# Where this clone installs the decision format of AskUserQuestion (root or global), written by scripts/caw-ask-question-format.py
 /.claude/ask-question-format.local
 # Scratch only, deletable at any time with no loss: test installations (tmp/test-install/), rehearsals, proofs
 /tmp/

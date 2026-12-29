@@ -3,14 +3,14 @@
 English · [Português (Brasil)](../../i18n/pt-BR/maintainers/plans/README.md) · [Español](../../i18n/es/maintainers/plans/README.md)
 
 The designs behind the requests in `maintainers/requests/`. A plan says what to build and why; its request says what
-must be true when it is done. Read the plan before running its request: `bash tests/caw-work.sh index show <request>`
+must be true when it is done. Read the plan before running its request: `bash scripts/caw-work.sh index show <request>`
 names it, and `index show plan:<name>` gives its path, in the archive too.
 
 ## The index
 
 Each plan is a file in the folder of its status and an entry of `index.json`, which only the product's script writes
 (`workspace/rules/index.md`, with `maintainers/` for `custom/`); its status, criticality and priority live only
-there, never in a status line. Ask it, never this folder: `bash tests/caw-work.sh index list --kind plan`,
+there, never in a status line. Ask it, never this folder: `bash scripts/caw-work.sh index list --kind plan`,
 `index find <words>`, `index show plan:<name>`.
 
 | Status and folder | What it is | Moved there by |

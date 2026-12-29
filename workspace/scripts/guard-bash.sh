@@ -291,7 +291,7 @@ check=("$here/guard-bash.py" "$root")
 ask_what="guard-bash could not evaluate the command"
 ask_confirm="Confirm only if it does not write to projects/ or the core, does not change the permissions of the core, does not apply Terraform, does not delete a database, does not change the network of the machine and creates no Docker network."
 log_name="guard-bash"
-# The maintenance's tests/caw-guard.sh sources this file, with no arguments, after setting guard_root (the root of its
+# The maintenance's scripts/caw-guard.sh sources this file, with no arguments, after setting guard_root (the root of its
 # cache and usage log), guard_script and guard_arg (its check and the one argument it takes), guard_what and
 # guard_confirm (the text of the ask around its cause) and guard_log (its name in the usage log); run as the hook, they
 # are never read.

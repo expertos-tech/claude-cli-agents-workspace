@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """The local receiver of Claude Code OpenTelemetry of the maintenance (product-urgent-fixes BR-14).
 
-Usage: python3 -I -B tests/caw-telemetry.py [--root <dir>] start [--background] [--port <n>] [--max-body <bytes>]
+Usage: python3 -I -B scripts/caw-telemetry.py [--root <dir>] start [--background] [--port <n>] [--max-body <bytes>]
                                                               [--keep-days <n>] [--host 127.0.0.1]
-       python3 -I -B tests/caw-telemetry.py [--root <dir>] stop
-       python3 -I -B tests/caw-telemetry.py [--root <dir>] status
-       python3 -I -B tests/caw-telemetry.py [--root <dir>] env [--port <n>] [--json]
-       python3 -I -B tests/caw-telemetry.py --help
+       python3 -I -B scripts/caw-telemetry.py [--root <dir>] stop
+       python3 -I -B scripts/caw-telemetry.py [--root <dir>] status
+       python3 -I -B scripts/caw-telemetry.py [--root <dir>] env [--port <n>] [--json]
+       python3 -I -B scripts/caw-telemetry.py --help
 
 A receiver of OTLP over HTTP with JSON (OTEL_EXPORTER_OTLP_PROTOCOL=http/json) for the sessions of an installed
 workspace on this machine: POST /v1/logs (the events, claude_code.tool_result among them) and POST /v1/metrics. It
@@ -27,8 +27,8 @@ Where it writes: <root>/logs/telemetry/ (git-ignored by the root .gitignore), fo
   receiver.log         what a background receiver prints (its start line and errors, never a request body)
 The days older than --keep-days (30) are removed at the start and at the first record of each new day.
 
-<root> is --root, else the repository root above tests/; in a work clone (<main root>/.work/clones/<work>/<repo>, as
-tests/lib/caw_common.py tells it) the main root, so the telemetry outlives the clone.
+<root> is --root, else the repository root above scripts/; in a work clone (<main root>/.work/clones/<work>/<repo>, as
+scripts/lib/caw_common.py tells it) the main root, so the telemetry outlives the clone.
 
 start       Listens on 127.0.0.1:<port> (default 14318; 0 takes a free port, written to receiver.json) in the
             foreground until SIGINT or SIGTERM, or with --background as a detached process (start prints its pid
@@ -52,10 +52,10 @@ env         Prints the environment an installed workspace's session needs to sen
 
 Exit codes: 0 ok; 1 a failed check (already running, cannot listen, stop refused, status: not running); 2 usage
 error (a bind address other than 127.0.0.1, a bad number, a --root that is no folder).
-Examples: python3 -I -B tests/caw-telemetry.py start --background
-          python3 -I -B tests/caw-telemetry.py status
-          python3 -I -B tests/caw-telemetry.py env
-          python3 -I -B tests/caw-telemetry.py stop
+Examples: python3 -I -B scripts/caw-telemetry.py start --background
+          python3 -I -B scripts/caw-telemetry.py status
+          python3 -I -B scripts/caw-telemetry.py env
+          python3 -I -B scripts/caw-telemetry.py stop
 """
 
 import argparse
@@ -79,7 +79,7 @@ HOST = '127.0.0.1'
 PRODUCT_USAGE_LOG = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'workspace', 'scripts', 'usage-log.py'
 )
-# The shared helpers of the maintenance: the main root of a work clone (tests/lib/caw_common.py --help).
+# The shared helpers of the maintenance: the main root of a work clone (scripts/lib/caw_common.py --help).
 CAW_COMMON = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lib', 'caw_common.py')
 DEFAULT_PORT = 14318
 DEFAULT_MAX_BODY = 1048576
@@ -128,7 +128,7 @@ ENV_KEYS = (
 
 def find_main_root(root):
     """The main root of a work clone <main root>/.work/clones/<work>/claude-cli-agents-workspace (the one rule of the
-    maintenance, tests/lib/caw_common.py main_root_of_clone, of this script's tree), or None when root is no such
+    maintenance, scripts/lib/caw_common.py main_root_of_clone, of this script's tree), or None when root is no such
     clone."""
     spec = importlib.util.spec_from_file_location('caw_common', CAW_COMMON)
     common = importlib.util.module_from_spec(spec)
@@ -137,7 +137,7 @@ def find_main_root(root):
 
 
 def default_root():
-    """The repository root above tests/, or the main root when this script runs in a work clone."""
+    """The repository root above scripts/, or the main root when this script runs in a work clone."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     return find_main_root(root) or root
 
@@ -779,12 +779,12 @@ def bounded(low, high):
 def parser():
     """The argument parser of this script."""
     top = argparse.ArgumentParser(
-        prog='tests/caw-telemetry.py',
+        prog='scripts/caw-telemetry.py',
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
         usage=argparse.SUPPRESS,
     )
-    top.add_argument('--root', help='the repository root (default: above tests/, the main root in a work clone)')
+    top.add_argument('--root', help='the repository root (default: above scripts/, the main root in a work clone)')
     commands = top.add_subparsers(dest='command', required=True)
     start = commands.add_parser('start', help='listen on 127.0.0.1')
     start.add_argument('--background', action='store_true')

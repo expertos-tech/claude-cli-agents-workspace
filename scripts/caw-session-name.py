@@ -19,22 +19,22 @@ the main root (git-ignored), so a clone never gives a name the root or another c
 are every session of the machine (the product's rule).
 
 Only the names run here: the product hook's other jobs (the orders of /merge, /promote and /bugfix, the project
-warnings) never do; tests/caw-order.py records the owner's /caw-promote and /caw-bugfix.
+warnings) never do; scripts/caw-order.py records the owner's /caw-promote and /caw-bugfix.
 
-Usage: python3 -I -B tests/caw-session-name.py hook          (SessionStart and UserPromptSubmit: the hook JSON on stdin)
-       python3 -I -B tests/caw-session-name.py done [--suffix]
-       python3 -I -B tests/caw-session-name.py closed [--request <file>] [--suffix]
-       python3 -I -B tests/caw-session-name.py text [--kind rq|fix|plan|new-rq] <text>
-       python3 -I -B tests/caw-session-name.py summary <words>
-       python3 -I -B tests/caw-session-name.py works <json>
-       python3 -I -B tests/caw-session-name.py --help
+Usage: python3 -I -B scripts/caw-session-name.py hook    (SessionStart and UserPromptSubmit: the hook JSON on stdin)
+       python3 -I -B scripts/caw-session-name.py done [--suffix]
+       python3 -I -B scripts/caw-session-name.py closed [--request <file>] [--suffix]
+       python3 -I -B scripts/caw-session-name.py text [--kind rq|fix|plan|new-rq] <text>
+       python3 -I -B scripts/caw-session-name.py summary <words>
+       python3 -I -B scripts/caw-session-name.py works <json>
+       python3 -I -B scripts/caw-session-name.py --help
 hook: prints the hook JSON (the title, and one context line with the name), or nothing; exit 0 always: a failure
 leaves the name as it is and never blocks the prompt. done, closed, text, summary: the exit codes of the product's
 session-rename.py (0 recorded, 1 could not, 2 usage, 3 held by another running session: nothing recorded). works:
 read only, the open works of index status --works back, each with the session of its request in the one store and
-whether it runs (the product's session-rename.py works); tests/caw-work.sh index status runs it.
-Examples: python3 -I -B tests/caw-session-name.py done
-          python3 -I -B tests/caw-session-name.py closed --request session-names-maintenance.md
+whether it runs (the product's session-rename.py works); scripts/caw-work.sh index status runs it.
+Examples: python3 -I -B scripts/caw-session-name.py done
+          python3 -I -B scripts/caw-session-name.py closed --request session-names-maintenance.md
 """
 
 import importlib.util
@@ -59,8 +59,8 @@ def load(name, path):
 
 def store_root(root):
     """Returns the root whose .history/ keeps the store: the main root that holds <root> when it is a work clone
-    (tests/caw-session-index.py tells it), else <root>."""
-    index = load('caw_session_index_roots', os.path.join(root, 'tests', 'caw-session-index.py'))
+    (scripts/caw-session-index.py tells it), else <root>."""
+    index = load('caw_session_index_roots', os.path.join(root, 'scripts', 'caw-session-index.py'))
     return index.main_root_of_clone(root) or root
 
 
@@ -75,7 +75,7 @@ def profile(store, root):
         index_root='maintainers',
         request_places=('maintainers/requests', 'maintainers/requests/doing', '.work/requests', '.work/notes'),
         merged_places=('maintainers/requests', 'maintainers/requests/doing', 'maintainers/requests/qa'),
-        rename='python3 -I -B tests/caw-session-name.py',
+        rename='python3 -I -B scripts/caw-session-name.py',
         store=os.path.join(store_root(root), '.history', 'session-names'),
     )
 

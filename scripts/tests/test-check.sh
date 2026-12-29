@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Scenarios of tests/check.sh --validations, --merge and --list, in ONE throwaway tree shared by every scenario, in a
-# temporary folder removed on exit: a copy of tests/check.sh and its libraries, whose product gate
+# Scenarios of scripts/check.sh --validations, --merge and --list, in ONE throwaway tree shared by every scenario, in a
+# temporary folder removed on exit: a copy of scripts/check.sh and its libraries, whose product gate
 # (workspace/scripts/check-workspace.sh), outside lint (workspace/scripts/validate.sh), maintenance suites and
-# tests/proofs.py are stubs that log each call. This repository is never touched; --list also runs on it, read only.
+# scripts/proofs.py are stubs that log each call. This repository is never touched; --list also runs on it, read only.
 # The tests run through a list built at run time: SC2329 does not apply.
 # shellcheck disable=SC2329
 set -uo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: tests/test-check.sh [--only <test_name>] [--help]
+Usage: scripts/tests/test-check.sh [--only <test_name>] [--help]
 
-Runs the scenarios of the modes of tests/check.sh in one throwaway tree (a git repository with a branch "base" and
-one commit after it), where the product gate, validate.sh, the maintenance suites and tests/proofs.py are stubs that
+Runs the scenarios of the modes of scripts/check.sh in one throwaway tree (a git repository with a branch "base" and
+one commit after it), where the product gate, validate.sh, the maintenance suites and scripts/proofs.py are stubs that
 log their calls (the stubs fail on demand through STUB_* variables):
   --validations and --merge call no suite (the full run, by contrast, calls them all), the product gate with --floor
   --base <ref> and the options given, proofs.py unmapped --base <ref>, the outside lint on the changed files outside
@@ -33,8 +33,8 @@ Prints one FAIL line per failed assertion and "ok: <n> tests" at the end.
 Exit codes: 0 every test passed; 1 a test failed; 2 usage error.
 
 Examples:
-  bash tests/test-check.sh
-  bash tests/test-check.sh --only test_merge_calls_the_proof_check_with_the_base
+  bash scripts/tests/test-check.sh
+  bash scripts/tests/test-check.sh --only test_merge_calls_the_proof_check_with_the_base
 USAGE
 }
 
@@ -52,6 +52,9 @@ while [ "$#" -gt 0 ]; do
 done
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+# The scripts folder (check.sh, lib/) and the repository root, one and two levels above this suite.
+SCRIPTS="$(cd "$HERE/.." && pwd -P)"
+ROOT="$(cd "$HERE/../.." && pwd -P)"
 BASE="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$BASE"' EXIT
 T="$BASE/tree"
@@ -89,20 +92,28 @@ GROUPED='# Changelog
 
 - First.'
 
+# The path of the suite <name> in a tree: the review fixtures' judge stays in tests/, the others are in scripts/tests/.
+suite_path() {
+  case "$1" in
+    test-review-fixtures.sh) printf 'tests/%s\n' "$1" ;;
+    *) printf 'scripts/tests/%s\n' "$1" ;;
+  esac
+}
+
 # Builds the one throwaway tree: check.sh and its libraries copied, the stubs, the files caw-layers requires, a
 # commit on the branch "base" and one after it that changes docs/a.md (a changed path outside workspace/).
 build_tree() {
   local s
-  mkdir -p "$T/tests/lib" "$T/workspace/scripts" "$T/.claude" "$T/docs"
-  cp "$HERE/check.sh" "$T/tests/check.sh"
-  cp "$HERE/lib/layers.sh" "$T/tests/lib/"
+  mkdir -p "$T/scripts/lib" "$T/scripts/tests" "$T/tests" "$T/workspace/scripts" "$T/.claude" "$T/docs"
+  cp "$SCRIPTS/check.sh" "$T/scripts/check.sh"
+  cp "$SCRIPTS/lib/layers.sh" "$T/scripts/lib/"
   # The stubs expand STUB_LOG when they run, not here.
   # shellcheck disable=SC2016
   for s in $SUITES; do
     case "$s" in
       *.py) printf 'import os\nwith open(os.environ["STUB_LOG"], "a") as f:\n    f.write("suite %s\\n")\n' "$s" ;;
       *) printf '#!/usr/bin/env bash\necho "suite %s" >>"$STUB_LOG"\n' "$s" ;;
-    esac >"$T/tests/$s"
+    esac >"$T/$(suite_path "$s")"
   done
   cat >"$T/workspace/scripts/check-workspace.sh" <<'STUB'
 #!/usr/bin/env bash
@@ -114,7 +125,7 @@ STUB
 echo "validate $*" >>"$STUB_LOG"
 exit "${STUB_VALIDATE_RC:-0}"
 STUB
-  cat >"$T/tests/proofs.py" <<'STUB'
+  cat >"$T/scripts/proofs.py" <<'STUB'
 import os
 import sys
 
@@ -126,7 +137,7 @@ if sys.argv[1] == 'unmapped' and os.environ.get('STUB_UNMAPPED'):
 if sys.argv[1] == 'check':
     sys.exit(int(os.environ.get('STUB_CHECK_RC', '0')))
 STUB
-  # The session index and its hook, and the work folder's entries, as caw-layers requires them (tests/lib/layers.sh).
+  # The session index and its hook, and the work folder's entries, as caw-layers requires them (scripts/lib/layers.sh).
   printf '@workspace/AGENTS.md\n\n## Ignore from the product index\n\n## Mapping\n\n## CAW index\n' \
     >"$T/.claude/session-index.md"
   printf '/.work/\n' >"$T/.gitignore"
@@ -135,12 +146,12 @@ STUB
   "**/claude-cli-agents-workspace/.claude/worktrees/*/.work/**"],
  "permissions": {"allow": ["Edit(/.work/clones/**)"]},
  "hooks": {"SessionStart": [{"matcher": "startup|resume|clear|compact", "hooks": [
-  {"type": "command", "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/tests/caw-session-index.py\"", "timeout": 10}]}]}}
+  {"type": "command", "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/caw-session-index.py\"", "timeout": 10}]}]}}
 JSON
   printf '# A\n' >"$T/docs/a.md"
   # The version engine, real, and both changelogs in group form.
-  cp "$HERE/../workspace/scripts/flow-version.py" "$HERE/../workspace/scripts/git-flow.py" \
-    "$HERE/../workspace/scripts/git-flow.json" "$T/workspace/scripts/"
+  cp "$ROOT/workspace/scripts/flow-version.py" "$ROOT/workspace/scripts/git-flow.py" \
+    "$ROOT/workspace/scripts/git-flow.json" "$T/workspace/scripts/"
   printf '%s\n' "$GROUPED" >"$T/CHANGELOG.md"
   printf '%s\n' "$GROUPED" >"$T/workspace/CHANGELOG.md"
   tgit init -q
@@ -157,7 +168,7 @@ build_tree
 # set a STUB_* variable on the call; keeps its output in OUT and its status in RC.
 run() {
   : >"$STUB_LOG"
-  OUT="$(bash "$T/tests/check.sh" "$@" 2>&1)"
+  OUT="$(bash "$T/scripts/check.sh" "$@" 2>&1)"
   RC=$?
 }
 
@@ -217,7 +228,7 @@ test_merge_calls_the_proof_check_with_the_base() {
   # A work branch: no check of the area proofs; its tests are those execute-before-commit.sh names.
   run --merge --base base --no-cache --verbose
   status_is 0
-  has "== proofs (tests/proofs.json, the execution record)"
+  has "== proofs (scripts/proofs.json, the execution record)"
   has "SKIP proofs: a work branch"
   called "gate --floor --base base --no-cache --verbose"
   not_called "proofs check"
@@ -355,17 +366,17 @@ test_list() {
   status_is 2
   nothing_called
   # On this repository, read only: the real map.
-  OUT="$(bash "$HERE/check.sh" --list 2>&1)"
+  OUT="$(bash "$SCRIPTS/check.sh" --list 2>&1)"
   RC=$?
   status_is 0
-  has "check-modes: bash tests/test-check.sh"
+  has "check-modes: bash scripts/tests/test-check.sh"
 }
 
 test_usage() {
   OUT="$(bash "$HERE/test-check.sh" --help 2>&1)"
   RC=$?
   status_is 0
-  has "Usage: tests/test-check.sh"
+  has "Usage: scripts/tests/test-check.sh"
   OUT="$(bash "$HERE/test-check.sh" --bogus 2>&1)"
   RC=$?
   status_is 2

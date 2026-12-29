@@ -2,7 +2,7 @@
   "areas": [
     {
       "name": "git-flow",
-      "about": "The git flow of the maintenance and of the product: the promotions, the fixes and their ways down, the flow table and the flow guard with its facades. Its proofs are the unit tests of the flow guard and the suite of the root guard; the components that run the flow have theirs (the area components), and the flow lab (tests/flow-lab.sh open, mark, back, status, flow, order, close) is used by hand (.claude/rules/git.md \"Proofs\").",
+      "about": "The git flow of the maintenance and of the product: the promotions, the fixes and their ways down, the flow table and the flow guard with its facades. Its proofs are the unit tests of the flow guard and the suite of the root guard; the components that run the flow have theirs (the area components), and the flow lab (scripts/flow-lab.sh open, mark, back, status, flow, order, close) is used by hand (.claude/rules/git.md \"Proofs\").",
       "paths": [
         "workspace/scripts/git-flow.py",
         "workspace/scripts/git-flow.json",
@@ -10,7 +10,7 @@
         "workspace/scripts/guard_flow.py",
         "workspace/scripts/lib/flow-*.sh",
         "workspace/scripts/check-ledger.sh",
-        "tests/facade/",
+        "scripts/facade/",
         "workspace/scripts/facade/"
       ],
       "proofs": [
@@ -22,7 +22,7 @@
         },
         {
           "name": "root-guard",
-          "command": ["bash", "tests/test-caw-guard.sh"],
+          "command": ["bash", "scripts/tests/test-caw-guard.sh"],
           "accepts": "prefix",
           "about": "The scenarios of the root guard, its facade and the orders it reads."
         }
@@ -30,24 +30,25 @@
     },
     {
       "name": "work-clones",
-      "about": "The work in clones: tests/caw-work.sh, the maintenance's entry of the unified command (open, run, status, close, merged, step, index, the publications and the rest, with the maintenance profile), and workspace/scripts/lib/aiwp-entry.sh, the entry flow it shares with the product's scripts/aiwp-cmds.sh: AIWP_COMPONENTS required, the profile passed as it is, the internal calls of an older clone's hooks routed to their counterparts. Its proof is the suite of the entry, on stand-ins of the components; the command itself is the components' (the area components).",
+      "about": "The work in clones: scripts/caw-work.sh, the maintenance's entry of the unified command (open, run, status, close, merged, step, index, the publications and the rest, with the maintenance profile), and workspace/scripts/lib/aiwp-entry.sh, the entry flow it shares with the product's scripts/aiwp-cmds.sh: AIWP_COMPONENTS required, the profile passed as it is, the internal calls of an older clone's hooks routed to their counterparts; and tests/caw-work.sh, the stub at the entry's old path that forwards only those hook calls to scripts/caw-work.sh (until the request remove-tests-stubs). Its proof is the suite of the entry, on stand-ins of the components; the command itself is the components' (the area components).",
       "paths": [
+        "scripts/caw-work.sh",
         "tests/caw-work.sh",
-        "tests/test-caw-entry.sh",
+        "scripts/tests/test-caw-entry.sh",
         "workspace/scripts/lib/aiwp-entry.sh"
       ],
       "proofs": [
         {
           "name": "caw-entry",
-          "command": ["bash", "tests/test-caw-entry.sh"],
+          "command": ["bash", "scripts/tests/test-caw-entry.sh"],
           "accepts": "prefix",
-          "about": "The scenarios of tests/caw-work.sh, all of them or those of the change (--only <test>, a partial run as execute-before-commit.sh asks), on stand-ins of the components under the suite's temporary folder."
+          "about": "The scenarios of scripts/caw-work.sh, all of them or those of the change (--only <test>, a partial run as execute-before-commit.sh asks), on stand-ins of the components under the suite's temporary folder."
         }
       ]
     },
     {
       "name": "components",
-      "about": "The components of components/scripts/ (workbranch, index, publication, flow, flow-verdict, change-control, shell-line, run-record, session-env, repo-marks, aiwp-cmds with its two profiles), which both sides run: the product installed as scripts/components/, the maintenance through tests/caw-work.sh; and .gitattributes, the merge drivers of the index and of the migration records that the command's open configures in a clone. Each component's runner is its proof, run when the owner asks or the output of execute-before-commit.sh names it.",
+      "about": "The components of components/scripts/ (workbranch, index, publication, flow, flow-verdict, change-control, shell-line, run-record, session-env, repo-marks, aiwp-cmds with its two profiles), which both sides run: the product installed as scripts/components/, the maintenance through scripts/caw-work.sh; and .gitattributes, the merge drivers of the index and of the migration records that the command's open configures in a clone. Each component's runner is its proof, run when the owner asks or the output of execute-before-commit.sh names it.",
       "paths": [
         "components/scripts/",
         ".gitattributes"
@@ -135,33 +136,35 @@
     },
     {
       "name": "migrate-index",
-      "about": "The one move of maintainers/ to the index, run once by the owner: tests/caw-migrate-index.py, its answers and the READMEs it writes, judged on throwaway repositories with a bare origin, and its dry run of this checkout.",
+      "about": "The one move of maintainers/ to the index, run once by the owner: scripts/caw-migrate-index.py, its answers and the READMEs it writes, judged on throwaway repositories with a bare origin, and its dry run of this checkout.",
       "paths": [
-        "tests/lib/caw_common.py",
-        "tests/caw-migrate-index.py",
-        "tests/caw-migrate-index/",
-        "tests/test-caw-migrate-index.py"
+        "scripts/lib/caw_common.py",
+        "scripts/caw-migrate-index.py",
+        "scripts/caw-migrate-index/",
+        "scripts/tests/test-caw-migrate-index.py"
       ],
       "proofs": [
         {
           "name": "caw-migrate-index",
-          "command": ["python3", "tests/test-caw-migrate-index.py"],
+          "command": ["python3", "scripts/tests/test-caw-migrate-index.py"],
           "accepts": "prefix",
-          "about": "The scenarios of tests/caw-migrate-index.py, all of them."
+          "about": "The scenarios of scripts/caw-migrate-index.py, all of them."
         }
       ]
     },
     {
       "name": "root-guard",
-      "about": "The root guard of the maintenance: the hook command before each Bash call and each write, the session environment with the git facade first on the PATH, the orders of /caw-promote and /caw-bugfix, the product logic it reads, and their registration in .claude/settings.json.",
+      "about": "The root guard of the maintenance: the hook command before each Bash call and each write, the session environment with the git facade first on the PATH, the orders of /caw-promote and /caw-bugfix, the product logic it reads, and their registration in .claude/settings.json; and tests/caw-guard.sh and tests/facade/git, the stubs at their old paths (until the request remove-tests-stubs).",
       "paths": [
-        "tests/lib/caw_common.py",
-        "tests/caw-guard.py",
-        "tests/lib/root-verdict.json",
+        "scripts/lib/caw_common.py",
+        "scripts/caw-guard.py",
+        "scripts/lib/root-verdict.json",
+        "scripts/caw-guard.sh",
         "tests/caw-guard.sh",
-        "tests/caw-order.py",
-        "tests/facade/",
-        "tests/test-caw-guard.sh",
+        "scripts/caw-order.py",
+        "scripts/facade/",
+        "tests/facade/git",
+        "scripts/tests/test-caw-guard.sh",
         "workspace/scripts/guard-bash.py",
         "workspace/scripts/guard_flow.py",
         "workspace/scripts/run-cached.py",
@@ -170,7 +173,7 @@
       "proofs": [
         {
           "name": "root-guard",
-          "command": ["bash", "tests/test-caw-guard.sh"],
+          "command": ["bash", "scripts/tests/test-caw-guard.sh"],
           "accepts": "prefix",
           "about": "The scenarios of the root guard in a throwaway repository, and its registration in .claude/settings.json."
         }
@@ -180,9 +183,9 @@
       "name": "hook-session-index",
       "about": "The SessionStart hook that builds the session index: the maintenance's wrapper over the product's hook workspace/scripts/session-index.py, the files it reads (workspace/AGENTS.md \"Pointers\" and \"Reference\", .claude/session-index.md, the layers of .claude/rules/) and its registration.",
       "paths": [
-        "tests/lib/caw_common.py",
-        "tests/caw-session-index.py",
-        "tests/test-caw-session-index.sh",
+        "scripts/lib/caw_common.py",
+        "scripts/caw-session-index.py",
+        "scripts/tests/test-caw-session-index.sh",
         "workspace/scripts/session-index.py",
         "workspace/AGENTS.md",
         ".claude/session-index.md",
@@ -192,9 +195,9 @@
       "proofs": [
         {
           "name": "caw-session-index",
-          "command": ["bash", "tests/test-caw-session-index.sh"],
+          "command": ["bash", "scripts/tests/test-caw-session-index.sh"],
           "accepts": "prefix",
-          "about": "The scenarios of tests/caw-session-index.py, through the product's hook, on this tree, read only, and on throwaway copies."
+          "about": "The scenarios of scripts/caw-session-index.py, through the product's hook, on this tree, read only, and on throwaway copies."
         }
       ]
     },
@@ -202,16 +205,16 @@
       "name": "hook-language",
       "about": "The SessionStart hook that asks for the preferred language when none is set, and its registration.",
       "paths": [
-        "tests/caw-language.py",
-        "tests/test-caw-language.sh",
+        "scripts/caw-language.py",
+        "scripts/tests/test-caw-language.sh",
         ".claude/settings.json"
       ],
       "proofs": [
         {
           "name": "caw-language",
-          "command": ["bash", "tests/test-caw-language.sh"],
+          "command": ["bash", "scripts/tests/test-caw-language.sh"],
           "accepts": "prefix",
-          "about": "The scenarios of tests/caw-language.py on throwaway folders, never the real settings."
+          "about": "The scenarios of scripts/caw-language.py on throwaway folders, never the real settings."
         }
       ]
     },
@@ -219,18 +222,18 @@
       "name": "hook-ask-question-format",
       "about": "The once-per-clone choice of root or global for the decision format of AskUserQuestion, the product hook it runs, and their registration.",
       "paths": [
-        "tests/lib/caw_common.py",
-        "tests/caw-ask-question-format.py",
-        "tests/test-caw-ask-question-format.py",
+        "scripts/lib/caw_common.py",
+        "scripts/caw-ask-question-format.py",
+        "scripts/tests/test-caw-ask-question-format.py",
         "workspace/scripts/ask-question-format.py",
         ".claude/settings.json"
       ],
       "proofs": [
         {
           "name": "caw-ask-question-format",
-          "command": ["python3", "tests/test-caw-ask-question-format.py"],
+          "command": ["python3", "scripts/tests/test-caw-ask-question-format.py"],
           "accepts": "prefix",
-          "about": "The scenarios of tests/caw-ask-question-format.py on throwaway folders, never the real user settings."
+          "about": "The scenarios of scripts/caw-ask-question-format.py on throwaway folders, never the real user settings."
         }
       ]
     },
@@ -238,9 +241,9 @@
       "name": "hook-session-name",
       "about": "The session names of the maintenance: the product's naming run with this repository's profile, and its registration.",
       "paths": [
-        "tests/lib/caw_common.py",
-        "tests/caw-session-name.py",
-        "tests/test-caw-session-name.py",
+        "scripts/lib/caw_common.py",
+        "scripts/caw-session-name.py",
+        "scripts/tests/test-caw-session-name.py",
         "workspace/scripts/session-title.py",
         "workspace/scripts/session-rename.py",
         "workspace/scripts/workspace-tag.py",
@@ -249,9 +252,9 @@
       "proofs": [
         {
           "name": "caw-session-name",
-          "command": ["python3", "tests/test-caw-session-name.py"],
+          "command": ["python3", "scripts/tests/test-caw-session-name.py"],
           "accepts": "prefix",
-          "about": "The scenarios of tests/caw-session-name.py on throwaway copies of a root and a clone with a fake registry."
+          "about": "The scenarios of scripts/caw-session-name.py on throwaway copies of a root and a clone with a fake registry."
         }
       ]
     },
@@ -259,14 +262,14 @@
       "name": "layers",
       "about": "The check of the maintenance layers (skills, rules, agents, the session index, the boxes) and of the work folder; the layers themselves are judged by that check among the validations, with no proof of their own.",
       "paths": [
-        "tests/lib/layers.sh",
-        "tests/test-caw-layers.sh",
+        "scripts/lib/layers.sh",
+        "scripts/tests/test-caw-layers.sh",
         ".gitignore"
       ],
       "proofs": [
         {
           "name": "caw-layers",
-          "command": ["bash", "tests/test-caw-layers.sh"],
+          "command": ["bash", "scripts/tests/test-caw-layers.sh"],
           "accepts": "prefix",
           "about": "The scenarios of the layers check on throwaway trees."
         }
@@ -318,25 +321,25 @@
       "proofs": [
         {
           "name": "product-gate",
-          "command": ["bash", "tests/check.sh", "--part", "product", "--base", "origin/developer", "--i18n-pending"],
+          "command": ["bash", "scripts/check.sh", "--part", "product", "--base", "origin/developer", "--i18n-pending"],
           "about": "The product gate on workspace/ with the suites of what changed."
         }
       ]
     },
     {
       "name": "telemetry-receiver",
-      "about": "The local receiver of Claude Code OpenTelemetry of the maintenance: tests/caw-telemetry.py (start, stop, status, env), listening only on 127.0.0.1, keeping an allow-list of metadata in the git-ignored logs/telemetry/ for 30 days.",
+      "about": "The local receiver of Claude Code OpenTelemetry of the maintenance: scripts/caw-telemetry.py (start, stop, status, env), listening only on 127.0.0.1, keeping an allow-list of metadata in the git-ignored logs/telemetry/ for 30 days.",
       "paths": [
-        "tests/lib/caw_common.py",
-        "tests/caw-telemetry.py",
-        "tests/test-caw-telemetry.py"
+        "scripts/lib/caw_common.py",
+        "scripts/caw-telemetry.py",
+        "scripts/tests/test-caw-telemetry.py"
       ],
       "proofs": [
         {
           "name": "caw-telemetry",
-          "command": ["python3", "tests/test-caw-telemetry.py"],
+          "command": ["python3", "scripts/tests/test-caw-telemetry.py"],
           "accepts": "prefix",
-          "about": "The scenarios of tests/caw-telemetry.py on throwaway roots, each receiver on a free port of 127.0.0.1: what it stores and drops, the loopback bind, the body limit, the retention, stop and status, env."
+          "about": "The scenarios of scripts/caw-telemetry.py on throwaway roots, each receiver on a free port of 127.0.0.1: what it stores and drops, the loopback bind, the body limit, the retention, stop and status, env."
         }
       ]
     },
@@ -365,41 +368,41 @@
     },
     {
       "name": "gate",
-      "about": "The gate of the repository and its map of proofs: tests/check.sh, this file and its reader, and the planted-defects lab. Its proofs are the unit tests of the reader, the scenarios of the modes of tests/check.sh and the planted defects judged by the check of the area proofs (tests/check.sh --merge --proofs); compare the run with the baseline (defects.py compare).",
+      "about": "The gate of the repository and its map of proofs: scripts/check.sh, this file and its reader, and the planted-defects lab. Its proofs are the unit tests of the reader, the scenarios of the modes of scripts/check.sh and the planted defects judged by the check of the area proofs (scripts/check.sh --merge --proofs); compare the run with the baseline (defects.py compare).",
       "paths": [
-        "tests/lib/caw_common.py",
-        "tests/check.sh",
-        "tests/test-check.sh",
-        "tests/proofs.json",
-        "tests/proofs.py",
-        "tests/test-proofs.py",
-        "tests/proof-lab/"
+        "scripts/lib/caw_common.py",
+        "scripts/check.sh",
+        "scripts/tests/test-check.sh",
+        "scripts/proofs.json",
+        "scripts/proofs.py",
+        "scripts/tests/test-proofs.py",
+        "scripts/tests/proof-lab/"
       ],
       "proofs": [
         {
           "name": "proofs-unit",
-          "command": ["python3", "tests/test-proofs.py"],
+          "command": ["python3", "scripts/tests/test-proofs.py"],
           "accepts": "prefix",
-          "about": "The scenarios of tests/proofs.py on throwaway trees."
+          "about": "The scenarios of scripts/proofs.py on throwaway trees."
         },
         {
           "name": "planted-defects",
-          "command": ["python3", "tests/proof-lab/defects.py", "run", "--name", "merge", "--defect-alone", "--expect-caught", "--proof", "bash tests/check.sh --merge --proofs --base origin/developer --i18n-pending", "--jobs", "4"],
+          "command": ["python3", "scripts/tests/proof-lab/defects.py", "run", "--name", "merge", "--defect-alone", "--expect-caught", "--proof", "bash scripts/check.sh --merge --proofs --base origin/developer --i18n-pending", "--jobs", "4"],
           "accepts": "prefix",
           "refuses": ["--proof", "--jobs"],
-          "about": "The ten planted defects of tests/proof-lab/, each judged by the check of the area proofs (tests/check.sh --merge --proofs) in a throwaway copy as a branch whose only change is the defect (--defect-alone): the validations plus the proofs of the area it changes. The rule defect is the control (\"control\": true), which a proof of scripts misses; --expect-caught fails the run when any of the other nine is not caught. Four defects run at a time (--jobs 4), so the run lasts about as long as its slowest defect, within 15 minutes (workspace/rules/quality.md \"Test levels\"); one at a time it passes them. More options may follow, --only <defect> among them (a partial run, as execute-before-commit.sh asks), but not another --proof or another --jobs."
+          "about": "The ten planted defects of scripts/tests/proof-lab/, each judged by the check of the area proofs (scripts/check.sh --merge --proofs) in a throwaway copy as a branch whose only change is the defect (--defect-alone): the validations plus the proofs of the area it changes. The rule defect is the control (\"control\": true), which a proof of scripts misses; --expect-caught fails the run when any of the other nine is not caught. Four defects run at a time (--jobs 4), so the run lasts about as long as its slowest defect, within 15 minutes (workspace/rules/quality.md \"Test levels\"); one at a time it passes them. More options may follow, --only <defect> among them (a partial run, as execute-before-commit.sh asks), but not another --proof or another --jobs."
         },
         {
           "name": "check-modes",
-          "command": ["bash", "tests/test-check.sh"],
+          "command": ["bash", "scripts/tests/test-check.sh"],
           "accepts": "prefix",
-          "about": "The scenarios of tests/check.sh --validations, --merge and --list in one throwaway tree whose product gate, lint, suites and proofs.py are stubs that log their calls."
+          "about": "The scenarios of scripts/check.sh --validations, --merge and --list in one throwaway tree whose product gate, lint, suites and proofs.py are stubs that log their calls."
         }
       ]
     }
   ],
   "no_proof": {
-    "about": "Rules, skills, agents, documents and records (the migration records of a fix among them): no suite proves them. The validations of the merge (lint, the layers, the translations) and the review judge them. Also the flow lab, tests/flow-lab.sh, used by hand (open, mark, back, status, flow, order, close).",
+    "about": "Rules, skills, agents, documents and records (the migration records of a fix among them): no suite proves them. The validations of the merge (lint, the layers, the translations) and the review judge them. Also the flow lab, scripts/flow-lab.sh, used by hand (open, mark, back, status, flow, order, close).",
     "paths": [
       "CLAUDE.md",
       "README.md",
@@ -409,7 +412,7 @@
       "i18n/",
       "maintainers/",
       "migration/",
-      "tests/flow-lab.sh",
+      "scripts/flow-lab.sh",
       ".claude/*.md",
       ".claude/agents/*.md",
       ".claude/rules/*.md",

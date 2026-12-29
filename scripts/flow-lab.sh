@@ -3,7 +3,7 @@
 # changes git, the flow or its rules proves it by hand. A root on developer, a local bare remote with developer, qa and
 # main, and a work clone, running the flow scripts of the branch under change; return points kept by git's own
 # commands. It writes only under .work/clones/<work>/agent-flow-lab/ of the main root, which close of
-# tests/caw-work.sh removes with the work. It never pushes anywhere but the lab's own bare remote, and never touches
+# scripts/caw-work.sh removes with the work. It never pushes anywhere but the lab's own bare remote, and never touches
 # this repository's refs.
 # The point names are kebab-case; the stubs' text is meant for the lab, not this script: SC2016 does not apply.
 # shellcheck disable=SC2016
@@ -11,21 +11,22 @@ set -uo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: bash tests/flow-lab.sh <command> <work> [args] [--help]
+Usage: bash scripts/flow-lab.sh <command> <work> [args] [--help]
 
 The flow lab of a work: .work/clones/<work>/agent-flow-lab/ of the main root (the root whose .work/clones/<work> holds
 the calling clone; run inside a work clone, <work> must be that clone's own work), one folder holding:
   root/         the lab's root repository on developer, origin the bare remote below; its first commit is the working
-                tree of the branch under change (the tree of the folder this script is in: tracked and untracked
-                files, git-ignored ones aside), so the lab runs the flow scripts being changed. tests/check.sh,
-                tests/test-install.sh and every tests/test-*.sh there are stubs that record their call in
-                proof.log and pass (they fail while proof.fail exists): a plan of the proof stays cheap. The
-                Unreleased of CHANGELOG.md and workspace/CHANGELOG.md is emptied there and their sections above
-                [0.1.0] left out, so the versions a promotion in the lab writes come from the lab's own groups alone.
+                tree of the branch under change (the tree of the repository this script is in: tracked and
+                untracked files, git-ignored ones aside), so the lab runs the flow scripts being changed.
+                scripts/check.sh, every scripts/tests/test-*.sh and test-*.py and every tests/test-*.sh
+                (tests/test-install.sh among them) there are stubs that record their call in proof.log and pass
+                (they fail while proof.fail exists): a plan of the proof stays cheap. The Unreleased of
+                CHANGELOG.md and workspace/CHANGELOG.md is emptied there and their sections above [0.1.0] left
+                out, so the versions a promotion in the lab writes come from the lab's own groups alone.
   remote.git/   the local bare remote: developer, qa and main at that first commit, the product's v0.1.0 on it (the
                 maintenance has no vm tag yet: its first is vm0.2.0, as in this repository).
   root/.work/clones/<day>-lab-change/root
-                the work clone, opened by the lab root's own tests/caw-work.sh open feat/lab-change (the unified
+                the work clone, opened by the lab root's own scripts/caw-work.sh open feat/lab-change (the unified
                 command with the maintenance profile and the lab root's components), its hooks set; named, as the
                 command names the clone of a root, after the root's folder.
   home/, proof.log, lab.log, bin/ (a docker stub, only when Docker is not reachable at open).
@@ -33,7 +34,7 @@ the calling clone; run inside a work clone, <work> must be that clone's own work
                 an installed workspace a proof made in the lab, the bare remotes of its repositories and the HOME of
                 its install, when there: mark and back keep and restore them too (below).
 Every command runs in a sandbox: HOME is home/, no global or system git config, the git facades of a session left out
-of PATH (the lab root's own tests/facade first for what the session would run), CLAUDECODE=1 with the session
+of PATH (the lab root's own scripts/facade first for what the session would run), CLAUDECODE=1 with the session
 flow-lab, AIWP_GH=false, AIWP_COMPONENTS the lab root's components/scripts and FLOW_SCRIPTS its workspace/scripts
 (exported by this script, never on a command line).
 
@@ -63,31 +64,31 @@ Commands:
         Prints one line per repository.
   status <work>
         The points marked, then one line per repository: the root, the remote, the work clone, and any other clone
-        with the branch of its record (bash tests/caw-work.sh --dry-run record <work>; a release path: release).
-  flow <work> -- <args of tests/caw-work.sh>
-        Runs the lab root's tests/caw-work.sh with those arguments, from the lab root, in the sandbox, as the session
+        with the branch of its record (bash scripts/caw-work.sh --dry-run record <work>; a release path: release).
+  flow <work> -- <args of scripts/caw-work.sh>
+        Runs the lab root's scripts/caw-work.sh with those arguments, from the lab root, in the sandbox, as the session
         would (for a step by hand: publishing again after back).
   order <work> promote|bugfix qa|main | bugfix --merge [<fix work>]
-        Records the owner's order in the lab root, as tests/caw-order.py would for /caw-promote or /caw-bugfix
+        Records the owner's order in the lab root, as scripts/caw-order.py would for /caw-promote or /caw-bugfix
         (--merge: the order that versions, publishes, takes down and closes a fix).
   close <work>
         Removes the lab (read-only files included). Nothing to remove: says so.
 
-The code laid over: at the end of back, each script of tests/, workspace/scripts/ and components/scripts/ (*.sh, *.py,
-*.json, the facades) of the branch under change that differs from the lab root's copy is copied over it, marked
-skip-worktree (git update-index) or, when new, excluded in the root's .git/info/exclude: the lab runs the fixed code
-with nothing left uncommitted at its root. Prints "code: N file(s) ..." when there is any.
+The code laid over: at the end of back, each script of scripts/, tests/, workspace/scripts/ and components/scripts/
+(*.sh, *.py, *.json, the facades, the stubs aside) of the branch under change that differs from the lab root's copy is
+copied over it, marked skip-worktree (git update-index) or, when new, excluded in the root's .git/info/exclude: the lab
+runs the fixed code with nothing left uncommitted at its root. Prints "code: N file(s) ..." when there is any.
 
-Exit codes: 0 ok; 1 a failed step, a refusal of this script (flow: the exit code of tests/caw-work.sh); 2 usage error.
+Exit codes: 0 ok; 1 a failed step, a refusal of this script (flow: the exit code of scripts/caw-work.sh); 2 usage error.
 
 Examples:
-  bash tests/flow-lab.sh open 2026-12-06-request-speed
-  bash tests/flow-lab.sh mark 2026-12-06-request-speed before-publish
-  bash tests/flow-lab.sh order 2026-12-06-request-speed promote qa
-  bash tests/flow-lab.sh flow 2026-12-06-request-speed -- promote qa 2026-12-07-promote-qa <sha>
-  bash tests/flow-lab.sh back 2026-12-06-request-speed before-publish
-  bash tests/flow-lab.sh status 2026-12-06-request-speed
-  bash tests/flow-lab.sh close 2026-12-06-request-speed
+  bash scripts/flow-lab.sh open 2026-12-06-request-speed
+  bash scripts/flow-lab.sh mark 2026-12-06-request-speed before-publish
+  bash scripts/flow-lab.sh order 2026-12-06-request-speed promote qa
+  bash scripts/flow-lab.sh flow 2026-12-06-request-speed -- promote qa 2026-12-07-promote-qa <sha>
+  bash scripts/flow-lab.sh back 2026-12-06-request-speed before-publish
+  bash scripts/flow-lab.sh status 2026-12-06-request-speed
+  bash scripts/flow-lab.sh close 2026-12-06-request-speed
 USAGE
 }
 
@@ -104,13 +105,15 @@ LAB_BRANCH=feat/lab-change
 # The tree of the branch under change: the repository this script is in.
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 # The main root: the root whose .work/clones/<work>/ holds SELF as a work clone (the one rule of
-# tests/lib/caw_common.py: the shape tests/caw-work.sh open makes), else SELF itself.
-MAIN="$(python3 -I -B "$SELF/tests/lib/caw_common.py" main-root "$SELF")" ||
-  die 1 "the main root cannot be told (tests/lib/caw_common.py, above)"
+# scripts/lib/caw_common.py: the shape scripts/caw-work.sh open makes), else SELF itself.
+MAIN="$(python3 -I -B "$SELF/scripts/lib/caw_common.py" main-root "$SELF")" ||
+  die 1 "the main root cannot be told (scripts/lib/caw_common.py, above)"
 OWN_WORK=""
 [ "$MAIN" = "$SELF" ] || OWN_WORK="$(basename "$(dirname "$SELF")")"
 
-# The git facades of a session leave PATH: the lab puts its own root's facade first where the session would have it.
+# The git facades of a session leave PATH (the root's scripts/facade, its stub tests/facade in a session started
+# before the move, the product's scripts/facade): the lab puts its own root's facade first where the session would
+# have it.
 kept=""
 IFS=: read -r -a path_entries <<<"${PATH:-}"
 for entry in ${path_entries[@]+"${path_entries[@]}"}; do
@@ -154,12 +157,14 @@ lab_env() {
 # Validates <work> and sets LAB, LR, RM.
 resolve() {
   local work="$1"
-  # The product's work-name pattern (workspace/scripts/guard-bash.py WORK_NAME, through tests/lib/caw_common.py).
-  python3 -I -B "$SELF/tests/lib/caw_common.py" work-name "$work" || die 2 "<work> must be <yyyy-mm-dd>-<kebab-slug>: $work"
+  # The product's work-name pattern (workspace/scripts/guard-bash.py WORK_NAME, through scripts/lib/caw_common.py).
+  python3 -I -B "$SELF/scripts/lib/caw_common.py" work-name "$work" ||
+    die 2 "<work> must be <yyyy-mm-dd>-<kebab-slug>: $work"
   if [ -n "$OWN_WORK" ] && [ "$work" != "$OWN_WORK" ]; then
-    die 2 "this clone is of the work $OWN_WORK: its lab is bash tests/flow-lab.sh <command> $OWN_WORK"
+    die 2 "this clone is of the work $OWN_WORK: its lab is bash scripts/flow-lab.sh <command> $OWN_WORK"
   fi
-  [ -d "$MAIN/.work/clones/$work" ] || die 1 "no work .work/clones/$work at $MAIN: open the work first (bash tests/caw-work.sh open)"
+  [ -d "$MAIN/.work/clones/$work" ] ||
+    die 1 "no work .work/clones/$work at $MAIN: open the work first (bash scripts/caw-work.sh open)"
   LAB="$MAIN/.work/clones/$work/agent-flow-lab"
   LR="$LAB/root"
   RM="$LAB/remote.git"
@@ -168,7 +173,7 @@ resolve() {
 }
 
 need_lab() {
-  [ -d "$LR/.git" ] && [ -d "$RM" ] || die 1 "no lab at ${LAB#"$MAIN"/}: bash tests/flow-lab.sh open <work>"
+  [ -d "$LR/.git" ] && [ -d "$RM" ] || die 1 "no lab at ${LAB#"$MAIN"/}: bash scripts/flow-lab.sh open <work>"
   lab_env
 }
 
@@ -176,25 +181,25 @@ log() { [ -z "$LAB" ] || [ ! -d "$LAB" ] || printf '%s\n' "$*" >>"$LAB/lab.log";
 
 # --- Running commands as the session would --------------------------------------------------------------------------
 
-# The lab root's tests/caw-work.sh, from the lab root, its facade first on PATH. Output in OUT, exit code in RC.
+# The lab root's scripts/caw-work.sh, from the lab root, its facade first on PATH. Output in OUT, exit code in RC.
 cw() {
-  LASTCMD="bash tests/caw-work.sh $*"
-  OUT="$(cd "$LR" && PATH="$LR/tests/facade:$PATH" bash "$LR/tests/caw-work.sh" "$@" 2>&1)"
+  LASTCMD="bash scripts/caw-work.sh $*"
+  OUT="$(cd "$LR" && PATH="$LR/scripts/facade:$PATH" bash "$LR/scripts/caw-work.sh" "$@" 2>&1)"
   RC=$?
   log "\$ $LASTCMD  [exit $RC]" "$OUT"
 }
 
 
 # The owner's order of the session flow-lab: <kind> <target>, recorded by the lab root's own UserPromptSubmit hook
-# (tests/caw-order.py, through the product's session-title.py: under a lock, never through a link) from the prompt
+# (scripts/caw-order.py, through the product's session-title.py: under a lock, never through a link) from the prompt
 # /caw-<kind> <target>, as the owner's typing would; a record that did not grow fails.
 write_order() {
   local file before after
-  file="$(python3 -I -B "$LR/tests/lib/caw_common.py" merge-orders "$LR")/$1/flow-lab"
+  file="$(python3 -I -B "$LR/scripts/lib/caw_common.py" merge-orders "$LR")/$1/flow-lab"
   before="$({ wc -l <"$file"; } 2>/dev/null || echo 0)"
-  LASTCMD="tests/caw-order.py < /caw-$1 $2"
+  LASTCMD="scripts/caw-order.py < /caw-$1 $2"
   OUT="$(printf '{"session_id": "flow-lab", "hook_event_name": "UserPromptSubmit", "prompt": "/caw-%s %s"}' "$1" "$2" |
-    (cd "$LR" && python3 -I -B "$LR/tests/caw-order.py") 2>&1)"
+    (cd "$LR" && python3 -I -B "$LR/scripts/caw-order.py") 2>&1)"
   RC=$?
   after="$({ wc -l <"$file"; } 2>/dev/null || echo 0)"
   [ "$RC" -eq 0 ] && [ "$after" -gt "$before" ] || fail "the order /caw-$1 $2 was not recorded in ${file#"$LAB"/}"
@@ -202,9 +207,9 @@ write_order() {
 
 remote_sha() { git -C "$RM" rev-parse -q --verify "$1^{commit}" 2>/dev/null || echo none; }
 # The record of a work of the lab (key=value lines, branch first), read through the lab root's command with nothing
-# written: bash tests/caw-work.sh --dry-run record <work> [<key>...].
+# written: bash scripts/caw-work.sh --dry-run record <work> [<key>...].
 lab_record() { # work [key...]
-  (cd "$LR" && bash "$LR/tests/caw-work.sh" --dry-run record "$@" 2>/dev/null)
+  (cd "$LR" && bash "$LR/scripts/caw-work.sh" --dry-run record "$@" 2>/dev/null)
 }
 
 # --- Checks -----------------------------------------------------------------------------------------------------------
@@ -457,10 +462,11 @@ sync_code() {
   local list f sha tracked n=0 rel="" ex="$LR/.git/info/exclude"
   drop_exclude_block
   list="$(mktemp)"
-  git -C "$SELF" ls-files -z -co --exclude-standard -- tests workspace/scripts components/scripts | tr '\0' '\n' | while IFS= read -r f; do
+  git -C "$SELF" ls-files -z -co --exclude-standard -- scripts tests workspace/scripts components/scripts |
+    tr '\0' '\n' | while IFS= read -r f; do
     case "$f" in
-      tests/check.sh | tests/test-install.sh | tests/test-*.sh) continue ;;
-      *.sh | *.py | *.json | tests/facade/* | workspace/scripts/facade/*) ;;
+      scripts/check.sh | scripts/tests/test-*.sh | scripts/tests/test-*.py | tests/test-*.sh) continue ;;
+      *.sh | *.py | *.json | scripts/facade/* | tests/facade/* | workspace/scripts/facade/*) ;;
       *) continue ;;
     esac
     [ ! -f "$SELF/$f" ] || printf '%s\n' "$f"
@@ -501,7 +507,8 @@ strip_exclude() {
 cmd_back() {
   local p="$1" P="refs/flow-lab/$1" state manifest c n path head w keep bad=0 batch nclones=0 nws
   [[ "$p" =~ $POINT_RE ]] || die 2 "<point> must be kebab-case: $p"
-  state="$(git -C "$LR" rev-parse -q --verify "$P/state")" || die 1 "no point $p in the lab (bash tests/flow-lab.sh status <work> lists them)"
+  state="$(git -C "$LR" rev-parse -q --verify "$P/state")" ||
+    die 1 "no point $p in the lab (bash scripts/flow-lab.sh status <work> lists them)"
   manifest="$(git -C "$LR" show "$state:manifest")" || die 1 "the point $p has no manifest"
   # The root.
   strip_exclude
@@ -593,16 +600,35 @@ cmd_open() {
   done >"$list"
   (cd "$SELF" && tar --null -T "$list" -cf -) | tar -xf - -C "$LR" || { rm -f "$list"; die 1 "could not copy the tree of $SELF"; }
   rm -f "$list"
-  for f in "$LR"/tests/check.sh "$LR"/tests/test-install.sh "$LR"/tests/test-*.sh; do
+  # The stubs: scripts/check.sh, the suites of scripts/tests/ (a Python stand-in for a *.py) and those of tests/.
+  for f in "$LR"/scripts/check.sh "$LR"/scripts/tests/test-*.sh "$LR"/scripts/tests/test-*.py "$LR"/tests/test-*.sh; do
     [ -f "$f" ] || continue
     name="${f#"$LR"/}"
-    cat >"$f" <<STUB
+    case "$f" in
+      *.py)
+        cat >"$f" <<STUB
+"""The flow lab stand-in of $name (scripts/flow-lab.sh): it records its call and passes, failing only while
+proof.fail exists, so a plan of the proof stays cheap."""
+import datetime
+import os
+import sys
+
+with open('$LAB/proof.log', 'a', encoding='utf-8') as log:
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    log.write(stamp + '\t$name\t' + ' '.join(sys.argv[1:]) + '\n')
+sys.exit(1 if os.path.exists('$LAB/proof.fail') else 0)
+STUB
+        ;;
+      *)
+        cat >"$f" <<STUB
 #!/usr/bin/env bash
-# The flow lab stand-in of $name (tests/flow-lab.sh): it records its call and passes, failing only while
+# The flow lab stand-in of $name (scripts/flow-lab.sh): it records its call and passes, failing only while
 # proof.fail exists, so a plan of the proof stays cheap.
 printf '%s\t%s\t%s\n' "\$(date -u +%Y-%m-%dT%H:%M:%SZ)" '$name' "\$*" >>'$LAB/proof.log'
 [ ! -e '$LAB/proof.fail' ]
 STUB
+        ;;
+    esac
     chmod 755 "$f"
   done
   for f in "$LR/CHANGELOG.md" "$LR/workspace/CHANGELOG.md"; do
@@ -678,7 +704,7 @@ case "$COMMAND" in
   *) echo "error: unknown command: $COMMAND" >&2; usage >&2; exit 2 ;;
 esac
 case "${1:-}" in --help | -h) usage; exit 0 ;; esac
-[ $# -ge 1 ] || die 2 "usage: bash tests/flow-lab.sh $COMMAND <work> ..."
+[ $# -ge 1 ] || die 2 "usage: bash scripts/flow-lab.sh $COMMAND <work> ..."
 WORK="$1"
 shift
 resolve "$WORK"
@@ -703,7 +729,7 @@ case "$COMMAND" in
     cmd_status
     ;;
   flow)
-    [ "${1:-}" = -- ] && [ $# -ge 2 ] || die 2 "usage: flow <work> -- <args of tests/caw-work.sh>"
+    [ "${1:-}" = -- ] && [ $# -ge 2 ] || die 2 "usage: flow <work> -- <args of scripts/caw-work.sh>"
     shift
     need_lab
     cw "$@"

@@ -11,16 +11,16 @@ The sections below win where they differ; its `paths:` do not limit it here.
 - Hard rules, the row of a database or Grafana's data: this repository has none.
 - Secrets, the bullet on automatic detection (gitleaks in a clone's pre-push hook, the gate, `guard-bash` in
   `custom/`): no product hook runs here. A work clone's hooks run the secret scan of what leaves (the component's
-  pre-push), and `tests/check.sh` runs the product gate on `workspace/`.
+  pre-push), and `scripts/check.sh` runs the product gate on `workspace/`.
 
 ## Mapping
 
 | Product | Here |
 | --- | --- |
 | the human | the owner |
-| the validators (the hooks, the gate, the reviews, the checks of the scripts) | the hooks of a work clone, `tests/caw-work.sh`, `tests/check.sh`, the reviews |
+| the validators (the hooks, the gate, the reviews, the checks of the scripts) | the hooks of a work clone, `scripts/caw-work.sh`, `scripts/check.sh`, the reviews |
 | `/merge` typed by the human | the push of `developer` by `/caw-merge`, which the owner types |
-| `/promote`, `/bugfix` typed by the human | `/caw-promote qa\|main`, `/caw-bugfix qa\|main` and `/caw-bugfix --merge [<work>]` typed by the owner (recorded by `tests/caw-order.py`); a `/caw-bugfix qa\|main` only opens and works a fix, and under `/caw-promote` or `/caw-bugfix --merge` their pushes and tags ask nothing; the GitHub release only when the owner asks |
+| `/promote`, `/bugfix` typed by the human | `/caw-promote qa\|main`, `/caw-bugfix qa\|main` and `/caw-bugfix --merge [<work>]` typed by the owner (recorded by `scripts/caw-order.py`); a `/caw-bugfix qa\|main` only opens and works a fix, and under `/caw-promote` or `/caw-bugfix --merge` their pushes and tags ask nothing; the GitHub release only when the owner asks |
 | the warnings board of a wave or of `/merge`, `/new-request` | the warnings board of a stage (`process.md` step 6) or of `/caw-merge`, `/caw-new-request` |
 | the `deny` rules of `rules/agents/settings.json` | the `deny` rules of `.claude/settings.json`, which also cover the other secret files (`~/.ssh`, cloud credentials) |
 
@@ -34,8 +34,8 @@ The closed list is the product's, with these rows over its rows of the same subj
 
 | Hard rule | Why |
 | --- | --- |
-| Deleting a remote repository, or rewriting or deleting published history (a force push of any branch; deleting `developer`, `qa`, `main` or a tag on the remote; a moved tag). Not this: deleting a request's own work branch on the remote when the owner chooses to start it over (`bash tests/caw-work.sh close <work> --discard --start-over`), guarded by a lease on the sha the clone last pushed and never `developer`, `qa`, `main` or a tag; the request authorizes it; nor the deletion of a merged fix or way-down branch by `bash tests/caw-work.sh bugfix` | Clones, releases and installations depend on it, and it cannot be undone |
-| `developer` moved outside `/caw-merge`, or `qa`, `main` or a version tag outside `/caw-promote` and `/caw-bugfix` (`bash tests/caw-work.sh promote`, `prove`, `bugfix`, which also move `developer` by a promotion to `qa` and a way down; a work branch pushes only itself). No other exception: every move of the index of `maintainers/` is a commit of a work branch, entering `developer` by `/caw-merge` (`.claude/rules/git.md` "Remote") | The merge is where the owner sees what enters |
+| Deleting a remote repository, or rewriting or deleting published history (a force push of any branch; deleting `developer`, `qa`, `main` or a tag on the remote; a moved tag). Not this: deleting a request's own work branch on the remote when the owner chooses to start it over (`bash scripts/caw-work.sh close <work> --discard --start-over`), guarded by a lease on the sha the clone last pushed and never `developer`, `qa`, `main` or a tag; the request authorizes it; nor the deletion of a merged fix or way-down branch by `bash scripts/caw-work.sh bugfix` | Clones, releases and installations depend on it, and it cannot be undone |
+| `developer` moved outside `/caw-merge`, or `qa`, `main` or a version tag outside `/caw-promote` and `/caw-bugfix` (`bash scripts/caw-work.sh promote`, `prove`, `bugfix`, which also move `developer` by a promotion to `qa` and a way down; a work branch pushes only itself). No other exception: every move of the index of `maintainers/` is a commit of a work branch, entering `developer` by `/caw-merge` (`.claude/rules/git.md` "Remote") | The merge is where the owner sees what enters |
 | A product hard rule removed or weakened with no plan the owner decided (`product.md`) | The product's protections are code here |
 
 ### What never goes in

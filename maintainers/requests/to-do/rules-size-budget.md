@@ -3,13 +3,13 @@
 **Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** the numbers are
 stale: `workspace/AGENTS.md` is now about 2,300 words (not 1,300) and the always-loaded set holds no uppercase
 MUST/NEVER (the rules with `paths:` load on demand), so measure again and keep only a word budget for `AGENTS.md` and
-`.claude/assisted.md`; the check belongs in `check-workspace.sh` with `tests/check.sh` calling it; decide whether it
+`.claude/assisted.md`; the check belongs in `check-workspace.sh` with `scripts/check.sh` calling it; decide whether it
 folds into `final-review`.
 
 This is a development environment; the only concern is data security.
 
 **Where it runs:** at the repository root, where the project is maintained, with the product in `workspace/`
-(`AGENTS.md`, `rules/`, `tests/check.sh`). It changes the same texts as `final-review` (the last of round 0
+(`AGENTS.md`, `rules/`, `scripts/check.sh`). It changes the same texts as `final-review` (the last of round 0
 of `maintainers/requests/README.md`), so it fits **round 0, merged into `final-review`** as an extra rule and criterion,
 or right after it (decision 1). Running it earlier would be undone by `rules`, `import-from-fork` and the other
 requests, which all add text.
@@ -30,7 +30,7 @@ check in the suite.
 - BR-2: reaching the budget moves text, never drops protection: a rule that a hook or script already enforces keeps
   one short line pointing to it ("prefer a hook or a tested script to more text", README "Get involved"); a topic rule
   moves to a `paths:` rule; examples and reasons move to `docs/`.
-- BR-3: a check in `tests/check.sh` counts words and MUST/NEVER of the always-loaded set and fails above the budget,
+- BR-3: a check in `scripts/check.sh` counts words and MUST/NEVER of the always-loaded set and fails above the budget,
   printing the numbers; a change that must exceed it updates the budget in the same commit, with the reason in the
   commit body.
 - BR-4: the measurement report's "context of the first call" indicator is the way to confirm the effect; no new
@@ -41,7 +41,7 @@ check in the suite.
 
 - AC-1: Given the repository after the change, then the check reports the always-loaded words and MUST/NEVER, both
   within the budget, and the suite passes.
-- AC-2: Given a commit that adds 200 words to `AGENTS.md` without raising the budget, then `tests/check.sh` fails with
+- AC-2: Given a commit that adds 200 words to `AGENTS.md` without raising the budget, then `scripts/check.sh` fails with
   the numbers.
 - AC-3: Given every rule removed from the always-loaded set, then it is still enforced by a hook or script, or present
   in a `paths:` rule (listed in the report of the change).

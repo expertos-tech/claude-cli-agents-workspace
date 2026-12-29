@@ -1,10 +1,10 @@
-"""Scenarios of tests/caw-session-name.py, the session names of the maintenance (request session-names-maintenance):
+"""Scenarios of scripts/caw-session-name.py, the session names of the maintenance (request session-names-maintenance):
 the product's naming run with this repository's profile, at the root and in a work clone, on throwaway copies (a main
-root holding tests/caw-work.sh and a clone of it under .work/clones/, each with the wrappers, tests/lib/caw_common.py
-and the product scripts they load) and a fake Claude Code registry; never the real store, registry or settings,
-which it only reads (.claude/settings.json).
+root holding scripts/caw-work.sh and a clone of it under .work/clones/, each with the wrappers,
+scripts/lib/caw_common.py and the product scripts they load) and a fake Claude Code registry; never the real store,
+registry or settings, which it only reads (.claude/settings.json).
 
-Usage: python3 -I -B tests/test-caw-session-name.py [-v] [<TestClass.test_name>...]
+Usage: python3 -I -B scripts/tests/test-caw-session-name.py [-v] [<TestClass.test_name>...]
 Exit: 0 every test passed; 1 a test failed; 2 usage error (unittest's).
 """
 
@@ -17,11 +17,11 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-REPO = os.path.dirname(HERE)
+REPO = os.path.dirname(os.path.dirname(HERE))
 FILES = (
-    'tests/caw-session-name.py',
-    'tests/caw-session-index.py',
-    'tests/lib/caw_common.py',
+    'scripts/caw-session-name.py',
+    'scripts/caw-session-index.py',
+    'scripts/lib/caw_common.py',
     'workspace/scripts/guard-bash.py',
     'workspace/scripts/guard_flow.py',
     'workspace/scripts/session-title.py',
@@ -45,7 +45,7 @@ class MaintenanceNamesTests(unittest.TestCase):
                 os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
                 shutil.copy(os.path.join(REPO, rel), os.path.join(root, rel))
             self.write(root, 'CLAUDE.md', '# CLAUDE.md\n')
-        self.write(self.main, 'tests/caw-work.sh', '# the marker of a main root (tests/lib/caw_common.py)\n')
+        self.write(self.main, 'scripts/caw-work.sh', '# the marker of a main root (scripts/lib/caw_common.py)\n')
         self.config = os.path.join(base, 'config')
         os.makedirs(os.path.join(self.config, 'sessions'))
         self.pids = {}
@@ -78,7 +78,7 @@ class MaintenanceNamesTests(unittest.TestCase):
         if session_id:
             env['CLAUDE_CODE_SESSION_ID'] = session_id
         return subprocess.run(
-            [sys.executable, '-I', '-B', os.path.join(root, 'tests', 'caw-session-name.py'), *argv],
+            [sys.executable, '-I', '-B', os.path.join(root, 'scripts', 'caw-session-name.py'), *argv],
             input=stdin,
             capture_output=True,
             text=True,
@@ -190,7 +190,7 @@ class MaintenanceNamesTests(unittest.TestCase):
         line names the wrapper's summary; summary through the wrapper renames it at the next firing, once."""
         output = self.fire(self.main, 'r1', '/caw-request The login fails on Safari')['hookSpecificOutput']
         self.assertEqual(output['sessionTitle'], 'caw-rq-login-fails')
-        self.assertIn("python3 -I -B tests/caw-session-name.py summary '<the words>'", output['additionalContext'])
+        self.assertIn("python3 -I -B scripts/caw-session-name.py summary '<the words>'", output['additionalContext'])
         done = self.run_wrapper(self.clone, ['summary', 'corrigir login safari'], session_id='r1')
         self.assertEqual((done.returncode, done.stderr), (0, ''))
         self.assertEqual(self.stored(self.main, 'r1')['wanted'], 'caw-rq-corrigir-login-safari')
@@ -261,7 +261,7 @@ class MaintenanceNamesTests(unittest.TestCase):
         self.session('y', 'caw-rq-login-sso', self.main)
         self.session('z', 'caw-rq-sso-login', self.clone)
         note = self.fire(self.main, 'r2', '/caw-request login.md')['hookSpecificOutput']['additionalContext']
-        self.assertIn("`python3 -I -B tests/caw-session-name.py text --kind rq '<the answer>'`", note)
+        self.assertIn("`python3 -I -B scripts/caw-session-name.py text --kind rq '<the answer>'`", note)
 
     def test_a_plan_written_in_a_clone_names_the_session_to_its_merge(self):
         """AC-6, BR-6 of session-names-plans: text --kind plan then closed, run from a work clone, record
@@ -334,7 +334,7 @@ class MaintenanceNamesTests(unittest.TestCase):
             settings = json.load(handle)
         command = (
             'python3 -I -B "$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py" "$CLAUDE_PROJECT_DIR" '
-            '"$CLAUDE_PROJECT_DIR/tests/caw-session-name.py" hook'
+            '"$CLAUDE_PROJECT_DIR/scripts/caw-session-name.py" hook'
         )
 
         def matchers(event):
@@ -346,7 +346,7 @@ class MaintenanceNamesTests(unittest.TestCase):
         self.assertEqual(matchers('UserPromptSubmit'), [''])
         allow = settings['permissions']['allow']
         for verb in ('done*', 'closed*', 'text *', 'summary *'):
-            self.assertIn(f'Bash(python3 -I -B tests/caw-session-name.py {verb})', allow)
+            self.assertIn(f'Bash(python3 -I -B scripts/caw-session-name.py {verb})', allow)
 
 
 if __name__ == '__main__':

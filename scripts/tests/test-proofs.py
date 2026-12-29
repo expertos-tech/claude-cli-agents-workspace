@@ -1,6 +1,6 @@
-"""Scenarios of tests/proofs.py, in-process, on throwaway trees (a map and a git repository of their own); one case on
-the real map of this repository. Also the judge of tests/proof-lab/defects.py run --expect-caught, with made-up
-results. Run: python3 -I -B tests/test-proofs.py
+"""Scenarios of scripts/proofs.py, in-process, on throwaway trees (a map and a git repository of their own); one case on
+the real map of this repository. Also the judge of scripts/tests/proof-lab/defects.py run --expect-caught, with made-up
+results. Run: python3 -I -B scripts/tests/test-proofs.py
 """
 
 import contextlib
@@ -15,7 +15,10 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SPEC = importlib.util.spec_from_file_location('proofs_under_test', os.path.join(HERE, 'proofs.py'))
+# The scripts folder (proofs.py) and the repository root, one and two levels above this suite.
+SCRIPTS = os.path.dirname(HERE)
+ROOT = os.path.dirname(SCRIPTS)
+SPEC = importlib.util.spec_from_file_location('proofs_under_test', os.path.join(SCRIPTS, 'proofs.py'))
 proofs = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(proofs)
 
@@ -24,7 +27,7 @@ MAP = {
         {
             'name': 'flow',
             'about': 'The flow.',
-            'paths': ['tests/lib/sample.sh', 'workspace/scripts/flow-*.py', 'tests/facade/'],
+            'paths': ['scripts/lib/sample.sh', 'workspace/scripts/flow-*.py', 'scripts/facade/'],
             'proofs': [
                 {
                     'name': 'replay',
@@ -33,14 +36,16 @@ MAP = {
                     'refuses': ['--from', '--allow-suites'],
                     'about': 'The chain once.',
                 },
-                {'name': 'guard', 'command': ['bash', 'tests/test-caw-guard.sh'], 'about': 'The guard.'},
+                {'name': 'guard', 'command': ['bash', 'scripts/tests/test-caw-guard.sh'], 'about': 'The guard.'},
             ],
         },
         {
             'name': 'guard',
             'about': 'The root guard.',
-            'paths': ['tests/facade/', 'tests/caw-guard.sh'],
-            'proofs': [{'name': 'guard', 'command': ['bash', 'tests/test-caw-guard.sh'], 'about': 'The guard.'}],
+            'paths': ['scripts/facade/', 'scripts/caw-guard.sh'],
+            'proofs': [
+                {'name': 'guard', 'command': ['bash', 'scripts/tests/test-caw-guard.sh'], 'about': 'The guard.'}
+            ],
         },
     ],
     'no_proof': {'about': 'Documents.', 'paths': ['docs/', '.claude/*.md', 'README.md']},
@@ -57,8 +62,8 @@ def run(root, *argv):
 
 def make_tree(folder, files, data=MAP):
     """Writes the map and the files (empty) under folder, then commits them in a git repository of its own."""
-    os.makedirs(os.path.join(folder, 'tests'), exist_ok=True)
-    with open(os.path.join(folder, 'tests', 'proofs.json'), 'w', encoding='utf-8') as handle:
+    os.makedirs(os.path.join(folder, 'scripts'), exist_ok=True)
+    with open(os.path.join(folder, 'scripts', 'proofs.json'), 'w', encoding='utf-8') as handle:
         json.dump(data, handle)
     for name in files:
         path = os.path.join(folder, name)
@@ -75,8 +80,8 @@ class Match(unittest.TestCase):
 
     def test_folder_pattern_covers_paths_under_it(self):
         """A pattern ending in / covers every path under it, never a sibling with the same prefix."""
-        self.assertTrue(proofs.covers('tests/facade/', 'tests/facade/git'))
-        self.assertFalse(proofs.covers('tests/facade/', 'tests/facade-old/git'))
+        self.assertTrue(proofs.covers('scripts/facade/', 'scripts/facade/git'))
+        self.assertFalse(proofs.covers('scripts/facade/', 'tests/facade-old/git'))
 
     def test_star_stays_in_one_folder(self):
         """* and ? never cross /; **/ is any number of folders, none included; ** elsewhere crosses /; [ is plain."""
@@ -95,13 +100,13 @@ class Match(unittest.TestCase):
 
     def test_path_in_several_areas(self):
         """A path of two areas names both, in the order of the map."""
-        self.assertEqual(proofs.classify(MAP, 'tests/facade/git'), ['flow', 'guard'])
+        self.assertEqual(proofs.classify(MAP, 'scripts/facade/git'), ['flow', 'guard'])
 
     def test_area_wins_over_no_proof(self):
         """A path in an area and in no_proof is in the area only."""
         data = json.loads(json.dumps(MAP))
         data['no_proof']['paths'].append('tests/')
-        self.assertEqual(proofs.classify(data, 'tests/caw-guard.sh'), ['guard'])
+        self.assertEqual(proofs.classify(data, 'scripts/caw-guard.sh'), ['guard'])
 
     def test_no_proof_and_unmapped(self):
         """A document is no-proof; a path of nothing is unmapped; ./ is ignored."""
@@ -115,8 +120,8 @@ class Accepts(unittest.TestCase):
     def test_exact_only_without_prefix(self):
         """Without accepts, more words do not count."""
         proof = MAP['areas'][0]['proofs'][1]
-        self.assertTrue(proofs.proof_matches(proof, ['bash', 'tests/test-caw-guard.sh']))
-        self.assertFalse(proofs.proof_matches(proof, ['bash', 'tests/test-caw-guard.sh', '--only', 'x']))
+        self.assertTrue(proofs.proof_matches(proof, ['bash', 'scripts/tests/test-caw-guard.sh']))
+        self.assertFalse(proofs.proof_matches(proof, ['bash', 'scripts/tests/test-caw-guard.sh', '--only', 'x']))
 
     def test_prefix_accepts_more_words(self):
         """With accepts prefix, the command followed by more words counts; a shorter or other one does not."""
@@ -163,25 +168,25 @@ class Commands(unittest.TestCase):
     def test_unmapped_empty_on_a_mapped_tree(self):
         """Every tracked file mapped (the map itself in no_proof here): nothing printed, exit 0."""
         data = json.loads(json.dumps(MAP))
-        data['no_proof']['paths'].append('tests/proofs.json')
-        make_tree(self.root, ['tests/lib/sample.sh', 'docs/a.md', 'README.md'], data)
+        data['no_proof']['paths'].append('scripts/proofs.json')
+        make_tree(self.root, ['scripts/lib/sample.sh', 'docs/a.md', 'README.md'], data)
         self.assertEqual(run(self.root, 'unmapped'), (0, '', ''))
 
     def test_unmapped_names_each_file(self):
         """A tracked file of nothing is printed, exit 1; an untracked one is not."""
-        make_tree(self.root, ['tests/lib/sample.sh', 'tools/new.sh'])
+        make_tree(self.root, ['scripts/lib/sample.sh', 'tools/new.sh'])
         with open(os.path.join(self.root, 'loose.txt'), 'w', encoding='utf-8') as handle:
             handle.write('x\n')
         code, out, _ = run(self.root, 'unmapped')
         self.assertEqual(code, 1)
-        self.assertEqual(out.split(), ['tests/proofs.json', 'tools/new.sh'])
+        self.assertEqual(out.split(), ['scripts/proofs.json', 'tools/new.sh'])
 
     def test_areas_lines_and_exit(self):
         """One line per path; exit 1 when one is unmapped, 0 otherwise."""
         make_tree(self.root, [])
         self.assertEqual(
-            run(self.root, 'areas', 'docs/a.md', 'tests/facade/git'),
-            (0, 'docs/a.md: no-proof\ntests/facade/git: flow, guard\n', ''),
+            run(self.root, 'areas', 'docs/a.md', 'scripts/facade/git'),
+            (0, 'docs/a.md: no-proof\nscripts/facade/git: flow, guard\n', ''),
         )
         code, out, _ = run(self.root, 'areas', 'x/y')
         self.assertEqual((code, out), (1, 'x/y: unmapped\n'))
@@ -193,9 +198,9 @@ class Commands(unittest.TestCase):
         self.assertEqual(code, 0)
         for piece in (
             'flow\n',
-            'paths: tests/lib/sample.sh',
+            'paths: scripts/lib/sample.sh',
             'replay: bash tests/lab.sh replay ... (more words after it count), but not --from, --allow-suites',
-            'guard: bash tests/test-caw-guard.sh\n',
+            'guard: bash scripts/tests/test-caw-guard.sh\n',
             'no proof\n',
             'paths: docs/, .claude/*.md',
         ):
@@ -206,7 +211,7 @@ class Commands(unittest.TestCase):
     def test_bad_map_fails(self):
         """A map that is not JSON, or misses a field, or has a wrong accepts: exit 1 with the field named."""
         make_tree(self.root, [])
-        path = os.path.join(self.root, 'tests', 'proofs.json')
+        path = os.path.join(self.root, 'scripts', 'proofs.json')
         with open(path, 'w', encoding='utf-8') as handle:
             handle.write('{')
         self.assertEqual(run(self.root, 'list')[0], 1)
@@ -243,7 +248,7 @@ CHECK_MAP = {
         {
             'name': 'flow',
             'about': 'The flow.',
-            'paths': ['tests/lib/sample.sh', 'tests/facade/'],
+            'paths': ['scripts/lib/sample.sh', 'scripts/facade/'],
             'proofs': [
                 {
                     'name': 'replay',
@@ -257,7 +262,7 @@ CHECK_MAP = {
         {
             'name': 'guard',
             'about': 'The guard.',
-            'paths': ['tests/facade/', 'tests/guard.sh'],
+            'paths': ['scripts/facade/', 'tests/guard.sh'],
             'proofs': [{'name': 'unit', 'command': ['python3', 'tests/ok.py'], 'about': 'The units, shared.'}],
         },
         {
@@ -269,7 +274,7 @@ CHECK_MAP = {
     ],
     'no_proof': {
         'about': 'Documents and the scaffolding of the scenarios.',
-        'paths': ['docs/', 'README.md', 'tests/proofs.json', 'tests/ok.py', 'tests/bad.py', 'workspace/'],
+        'paths': ['docs/', 'README.md', 'scripts/proofs.json', 'tests/ok.py', 'tests/bad.py', 'workspace/'],
     },
 }
 GIT_ENV = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
@@ -285,8 +290,8 @@ def git(folder, *args):
 
 class Check(unittest.TestCase):
     """check: the proofs of the difference read from a fabricated execution record of a work clone laid out as
-    <main>/.work/clones/<work>/claude-cli-agents-workspace (the main root holding tests/caw-work.sh, the shape
-    tests/lib/caw_common.py tells), on a git repository of its own whose branch base is the merge base."""
+    <main>/.work/clones/<work>/claude-cli-agents-workspace (the main root holding scripts/caw-work.sh, the shape
+    scripts/lib/caw_common.py tells), on a git repository of its own whose branch base is the merge base."""
 
     def setUp(self):
         """A main root, a work clone in it with the map, two proof scripts, a first commit and the branch base."""
@@ -294,14 +299,14 @@ class Check(unittest.TestCase):
         self.main = os.path.realpath(self.tmp.name)
         self.clone = os.path.join(self.main, '.work', 'clones', '2026-12-07-w', 'claude-cli-agents-workspace')
         os.makedirs(os.path.join(self.clone, 'tests'))
-        os.makedirs(os.path.join(self.main, 'tests'))
-        with open(os.path.join(self.main, 'tests', 'caw-work.sh'), 'w', encoding='utf-8') as handle:
+        os.makedirs(os.path.join(self.main, 'scripts'))
+        with open(os.path.join(self.main, 'scripts', 'caw-work.sh'), 'w', encoding='utf-8') as handle:
             handle.write('# the marker of a main root\n')
         git(self.main, 'init', '-q', self.clone)
-        self.write('tests/proofs.json', json.dumps(CHECK_MAP))
+        self.write('scripts/proofs.json', json.dumps(CHECK_MAP))
         self.write('tests/ok.py', 'import sys\nsys.exit(0)\n')
         self.write('tests/bad.py', 'import sys\nsys.exit(1)\n')
-        for name in ('tests/lib/sample.sh', 'tests/guard.sh', 'tests/broken.sh', 'docs/a.md'):
+        for name in ('scripts/lib/sample.sh', 'tests/guard.sh', 'tests/broken.sh', 'docs/a.md'):
             self.write(name, 'start\n')
         with open(os.path.join(self.clone, '.git', 'info', 'exclude'), 'a', encoding='utf-8') as handle:
             handle.write('/.work-branch-hash\n')
@@ -356,14 +361,14 @@ class Check(unittest.TestCase):
         return code, out
 
     def test_the_main_root_and_the_identity_are_the_shared_ones(self):
-        """T-7, T-10 of maintainer-layer-conflicts: the main root is the shape tests/caw-work.sh open makes
-        (tests/lib/caw_common.py: the product's work-name pattern, the marker tests/caw-work.sh); the identity is read
-        by the product's run-record.py, whose id has its length (12), not a wider copy."""
+        """T-7, T-10 of maintainer-layer-conflicts: the main root is the shape scripts/caw-work.sh open makes
+        (scripts/lib/caw_common.py: the product's work-name pattern, the marker scripts/caw-work.sh); the identity is
+        read by the product's run-record.py, whose id has its length (12), not a wider copy."""
         self.assertEqual(proofs.find_main_root(self.clone), self.main)
         odd = os.path.join(self.main, '.work', 'clones', 'w', 'claude-cli-agents-workspace')
         os.makedirs(odd)
         self.assertIsNone(proofs.find_main_root(odd))
-        os.remove(os.path.join(self.main, 'tests', 'caw-work.sh'))
+        os.remove(os.path.join(self.main, 'scripts', 'caw-work.sh'))
         self.assertIsNone(proofs.find_main_root(self.clone))
         self.assertIsNone(proofs.read_identity(self.clone))
         self.record()
@@ -376,7 +381,7 @@ class Check(unittest.TestCase):
     def test_recorded_pass_on_the_area_last_commit_counts_and_a_later_document_asks_nothing(self):
         """AC-3: passes recorded on the commit that changed the area count; a later commit of a document only asks
         nothing new. The replay counts with more words after it (accepts prefix)."""
-        area = self.commit('flow', 'tests/lib/sample.sh')
+        area = self.commit('flow', 'scripts/lib/sample.sh')
         self.record(
             (['python3', 'tests/ok.py', 'replay', 'w'], area, 'pass', False),
             (['python3', 'tests/ok.py'], area, 'pass', False),
@@ -391,12 +396,12 @@ class Check(unittest.TestCase):
 
     def test_a_later_commit_in_the_area_asks_again(self):
         """AC-3: a commit of the area after the recorded pass makes the proof missing, naming that commit."""
-        first = self.commit('flow', 'tests/lib/sample.sh')
+        first = self.commit('flow', 'scripts/lib/sample.sh')
         self.record(
             (['python3', 'tests/ok.py', 'replay'], first, 'pass', False),
             (['python3', 'tests/ok.py'], first, 'pass', False),
         )
-        later = self.commit('flow again', 'tests/lib/sample.sh')
+        later = self.commit('flow again', 'scripts/lib/sample.sh')
         code, out = self.check('--dry-run')
         self.assertEqual(code, 1, out)
         self.assertIn(
@@ -440,7 +445,7 @@ class Check(unittest.TestCase):
         the pass does not count, and check still reports the proof missing."""
         self.write('tests/ok.py', "open('docs/a.md', 'w').write('written while it ran\\n')\n")
         self.commit('guard', 'tests/guard.sh')
-        recorder = os.path.join(os.path.dirname(HERE), 'workspace', 'scripts', 'run-record.py')
+        recorder = os.path.join(ROOT, 'workspace', 'scripts', 'run-record.py')
         for level in (['--level', '1'], []):
             git(self.clone, 'checkout', '-q', '--', 'docs/a.md')
             done = subprocess.run(
@@ -479,11 +484,11 @@ class Check(unittest.TestCase):
     def test_missing_proofs_run_once_and_are_recorded(self):
         """A missing proof runs there, through the execution record; a command two areas call runs once; the next
         check reads the record and runs nothing."""
-        recorder = os.path.join(os.path.dirname(HERE), 'workspace', 'scripts', 'run-record.py')
+        recorder = os.path.join(ROOT, 'workspace', 'scripts', 'run-record.py')
         os.makedirs(os.path.join(self.clone, 'workspace', 'scripts'))
         with open(recorder, encoding='utf-8') as source:
             self.write('workspace/scripts/run-record.py', source.read())
-        head = self.commit('facade', 'tests/facade/git')
+        head = self.commit('facade', 'scripts/facade/git')
         code, out = self.check()
         self.assertEqual(code, 0, out)
         self.assertEqual(out.count('running: python3 tests/ok.py\n'), 1, out)
@@ -506,20 +511,20 @@ class Check(unittest.TestCase):
 
     def test_run_proof_init_takes_the_base_from_the_record(self):
         """aiwp-cmds-switch BR-6: a clone with no identity gets one whose base is its record's, read through the
-        clone's own bash tests/caw-work.sh --dry-run record <work> base (nothing written); a command that fails or a
+        clone's own bash scripts/caw-work.sh --dry-run record <work> base (nothing written); a command that fails or a
         clone with none gives no base."""
-        recorder = os.path.join(os.path.dirname(HERE), 'workspace', 'scripts', 'run-record.py')
+        recorder = os.path.join(ROOT, 'workspace', 'scripts', 'run-record.py')
         os.makedirs(os.path.join(self.clone, 'workspace', 'scripts'))
         with open(recorder, encoding='utf-8') as source:
             self.write('workspace/scripts/run-record.py', source.read())
         said = os.path.join(self.main, 'record-args.txt')
         self.assertEqual(proofs.recorded_base(self.clone), '')
-        self.write('tests/caw-work.sh', f'printf "%s\\n" "$*" >>"{said}"\nprintf "base=base\\n"\n')
+        self.write('scripts/caw-work.sh', f'printf "%s\\n" "$*" >>"{said}"\nprintf "base=base\\n"\n')
         self.assertEqual(proofs.run_proof(self.clone, self.main, ['python3', 'tests/ok.py'], 0), 0)
         with open(said, encoding='utf-8') as handle:
             self.assertEqual(handle.read(), '--dry-run record 2026-12-07-w base\n')
         self.assertEqual(proofs.read_identity(self.clone)['base'], 'base')
-        self.write('tests/caw-work.sh', 'echo "error: AIWP_COMPONENTS is not set" >&2\nexit 2\n')
+        self.write('scripts/caw-work.sh', 'echo "error: AIWP_COMPONENTS is not set" >&2\nexit 2\n')
         self.assertEqual(proofs.recorded_base(self.clone), '')
 
     def test_a_failing_proof_fails_the_check(self):
@@ -552,7 +557,7 @@ class Check(unittest.TestCase):
         """A clean merge changed nothing: it asks no proof again. A merge whose tree differs from git's own merge (a
         resolved conflict, an edit in the merge) changed those paths: only their area asks again, naming the merge,
         and a pass on the merge counts."""
-        area = self.commit('flow', 'tests/lib/sample.sh')
+        area = self.commit('flow', 'scripts/lib/sample.sh')
         units = (['python3', 'tests/ok.py'], area, 'pass', False)
         self.record((['python3', 'tests/ok.py', 'replay'], area, 'pass', False), units)
         git(self.clone, 'checkout', '-q', '-b', 'side', 'base')
@@ -566,7 +571,7 @@ class Check(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn(f'proof flow/replay: recorded pass on {area[:12]}', out)
         git(self.clone, 'checkout', '-q', '-b', 'side2', 'side')
-        self.commit('side flow', 'tests/lib/sample.sh')
+        self.commit('side flow', 'scripts/lib/sample.sh')
         git(self.clone, 'checkout', '-q', '-')
         done = subprocess.run(
             ['git', '-C', self.clone, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'merge', '-q', 'side2'],
@@ -574,10 +579,10 @@ class Check(unittest.TestCase):
             env=GIT_ENV,
             check=False,
         )
-        self.assertEqual(done.returncode, 1, 'the merge of tests/lib/sample.sh conflicts')
-        merge = self.commit('resolved', 'tests/lib/sample.sh')
+        self.assertEqual(done.returncode, 1, 'the merge of scripts/lib/sample.sh conflicts')
+        merge = self.commit('resolved', 'scripts/lib/sample.sh')
         commits = proofs.branch_commits(self.clone, git(self.clone, 'rev-parse', 'base'))
-        self.assertEqual(commits[0], (merge, ['tests/lib/sample.sh']))
+        self.assertEqual(commits[0], (merge, ['scripts/lib/sample.sh']))
         # What git merge-tree cannot judge (here three parents) changed what differs from the first parent.
         side = git(self.clone, 'rev-parse', 'side')
         self.assertEqual(proofs.merge_changes(self.clone, clean, [area, side, side]), ['docs/a.md', 'tests/guard.sh'])
@@ -595,7 +600,7 @@ class Check(unittest.TestCase):
     def test_only_the_area_touched_again_asks(self):
         """Two areas proven on one commit, a later commit in one of them: that one asks again, the other's pass still
         counts. An area no commit changed needs a pass on HEAD."""
-        first = self.commit('both', 'tests/lib/sample.sh', 'tests/guard.sh')
+        first = self.commit('both', 'scripts/lib/sample.sh', 'tests/guard.sh')
         self.record(
             (['python3', 'tests/ok.py', 'replay'], first, 'pass', False),
             (['python3', 'tests/ok.py'], first, 'pass', False),
@@ -748,7 +753,7 @@ class ExpectCaught(unittest.TestCase):
                     self.assertIn(f'NOT CAUGHT, expected caught: {other}', printed.getvalue())
 
     def test_real_set_has_the_rule_defect_as_its_one_control(self):
-        """The defects of tests/proof-lab/defects/: the rule defect is the one control."""
+        """The defects of scripts/tests/proof-lab/defects/: the rule defect is the one control."""
         controls = [d['id'] for d in defects.load_defects() if d['control']]
         self.assertEqual(controls, ['08-rule-contradiction'])
 
@@ -758,7 +763,7 @@ class RealMap(unittest.TestCase):
 
     def test_real_map_maps_every_tracked_file(self):
         """unmapped on the repository prints nothing."""
-        root = os.path.dirname(HERE)
+        root = ROOT
         data = proofs.load(root)
         missing = [p for p in proofs.tracked(root) if proofs.classify(data, p) == ['unmapped']]
         self.assertEqual(missing, [])
@@ -768,19 +773,21 @@ class RealMap(unittest.TestCase):
         guard; the maintenance's entry proven by its suite, the components by their runners, the flow lab with no
         proof; what the review and the session index read is in their areas; the other rules, skills and agents need
         no proof."""
-        data = proofs.load(os.path.dirname(HERE))
+        data = proofs.load(ROOT)
         flow = next(a for a in data['areas'] if a['name'] == 'git-flow')
         self.assertEqual(
             [p['command'] for p in flow['proofs']],
             [
                 ['python3', '-m', 'unittest', 'discover', '-s', 'workspace/scripts/tests', '-p', 'test_guard_flow.py'],
-                ['bash', 'tests/test-caw-guard.sh'],
+                ['bash', 'scripts/tests/test-caw-guard.sh'],
             ],
         )
         work = next(p for a in data['areas'] if a['name'] == 'work-clones' for p in a['proofs'])
-        self.assertTrue(proofs.proof_matches(work, ['bash', 'tests/test-caw-entry.sh']))
+        self.assertTrue(proofs.proof_matches(work, ['bash', 'scripts/tests/test-caw-entry.sh']))
         self.assertTrue(
-            proofs.proof_matches(work, ['bash', 'tests/test-caw-entry.sh', '--only', 'test_help_names_the_variable'])
+            proofs.proof_matches(
+                work, ['bash', 'scripts/tests/test-caw-entry.sh', '--only', 'test_help_names_the_variable']
+            )
         )
         components = next(a for a in data['areas'] if a['name'] == 'components')
         flow_runner = next(p for p in components['proofs'] if p['name'] == 'flow')
@@ -798,8 +805,11 @@ class RealMap(unittest.TestCase):
             ('workspace/scripts/lib/flow-merge.sh', ['git-flow', 'product-scripts']),
             ('workspace/scripts/check-ledger.sh', ['git-flow', 'product-scripts']),
             ('workspace/scripts/lib/aiwp-entry.sh', ['work-clones', 'product-scripts']),
+            ('scripts/caw-work.sh', ['work-clones']),
             ('tests/caw-work.sh', ['work-clones']),
-            ('tests/flow-lab.sh', ['no-proof']),
+            ('tests/caw-guard.sh', ['root-guard']),
+            ('tests/facade/git', ['root-guard']),
+            ('scripts/flow-lab.sh', ['no-proof']),
             ('components/scripts/aiwp-cmds/profiles/maintenance.json', ['components']),
             ('.gitattributes', ['components']),
             ('workspace/scripts/run-cached.py', ['root-guard', 'installer', 'product-scripts']),

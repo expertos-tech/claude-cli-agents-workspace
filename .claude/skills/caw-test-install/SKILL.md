@@ -17,12 +17,12 @@ Never copy `workspace/` by hand to fake an installation: always go through `inst
    answers as `workspace/rules/skills/docker-deploy/SKILL.md` step 4 says: 1,
    `python3 -I workspace/scripts/docker-network.py fix`, then the guard again; 2, stop: nothing is published now.
 1. Run `bash tests/test-install.sh` (in the background if it may pass 3 minutes) where the change is: in a work clone,
-   from the root, `bash tests/caw-work.sh run <work> -- bash tests/test-install.sh`, so it tests the clone's tree and
+   from the root, `bash scripts/caw-work.sh run <work> -- bash tests/test-install.sh`, so it tests the clone's tree and
    the installation lands in the clone's `tmp/test-install/`. Never a hook-free copy of the branch: the clone's
    pre-push lets the snapshot reach its throwaway repository (a local folder inside the clone's own `tmp/`) and still
    refuses `developer`, `qa` or `main` to `origin`, a tag and a force push
-   (`bash tests/caw-work.sh --help`, "Git hooks of a path"). In a terminal outside a session, first
-   `export AIWP_COMPONENTS=<repository root>/components/scripts` (`bash tests/caw-work.sh` refuses without it; a
+   (`bash scripts/caw-work.sh --help`, "Git hooks of a path"). In a terminal outside a session, first
+   `export AIWP_COMPONENTS=<repository root>/components/scripts` (`bash scripts/caw-work.sh` refuses without it; a
    session has it from its start).
    It snapshots the current tree (commits and working changes, git-ignored files left out) into a throwaway bare
    repository tagged `v<workspace/VERSION>`, and runs `install.sh` with a temporary HOME and data folder, no terminal

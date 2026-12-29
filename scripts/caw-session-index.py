@@ -9,13 +9,13 @@ product index", "Mapping", "CAW index" and "Pointers") and the layer .claude/rul
 workspace/rules/<name>.md.
 
 The line of its own: in a work clone (<root>/.work/clones/<work>/claude-cli-agents-workspace, the shape
-tests/lib/caw_common.py tells) the context ends with the pilot mode line, read from the main root's
+scripts/lib/caw_common.py tells) the context ends with the pilot mode line, read from the main root's
 .claude/pilot-mode.local.md (missing, a link or another value: assisted): Claude Code skips the import of CLAUDE.md
-"Pilot mode" in a session started there. main_root_of_clone() also serves tests/caw-session-name.py.
+"Pilot mode" in a session started there. main_root_of_clone() also serves scripts/caw-session-name.py.
 
 A hook must never break a session start: any failure still exits 0 with a context that says why and points at both
 files. Only a usage error of the flags exits 2.
-Usage: python3 -I -B tests/caw-session-index.py [--root <dir>]   (hook JSON on stdin)
+Usage: python3 -I -B scripts/caw-session-index.py [--root <dir>]   (hook JSON on stdin)
 """
 
 import importlib.util
@@ -55,7 +55,7 @@ def product_hook():
 def profile(hook):
     """Returns this repository's Profile of the product hook <hook>."""
     return hook.Profile(
-        script='tests/caw-session-index.py',
+        script='scripts/caw-session-index.py',
         index='workspace/AGENTS.md',
         prefix='workspace/',
         configured=False,
@@ -67,7 +67,7 @@ def profile(hook):
 
 def main_root_of_clone(root):
     """Returns the repository root that holds <root> when <root> is a work clone, else None: the one rule of
-    tests/lib/caw_common.py."""
+    scripts/lib/caw_common.py."""
     spec = importlib.util.spec_from_file_location('caw_common', COMMON)
     common = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(common)
