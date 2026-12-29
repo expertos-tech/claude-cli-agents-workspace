@@ -626,8 +626,8 @@
     {
       "kind": "plan",
       "name": "maintenance-scripts-folder",
-      "path": "maintainers/plans/planning/maintenance-scripts-folder.md",
-      "status": "planning",
+      "path": "maintainers/plans/promoted/maintenance-scripts-folder.md",
+      "status": "promoted",
       "summary": "Pasta scripts/ do mantenedor: mover de tests/ o que não é teste, replace dos caminhos e prova em dry-run, sem correções",
       "keywords": [
         "pasta scripts",
@@ -640,18 +640,25 @@
         "scripts operacionais"
       ],
       "created": "2026-12-08",
-      "since": "2026-12-08",
+      "since": "2026-12-29",
       "history": [
         {
           "at": "2026-12-08T22:29:53Z",
           "event": "status",
           "from": null,
           "to": "planning"
+        },
+        {
+          "at": "2026-12-29T14:32:32Z",
+          "event": "status",
+          "from": "planning",
+          "to": "promoted"
         }
       ],
       "subject": "rules",
       "criticality": "low",
-      "priority": "low"
+      "priority": "low",
+      "request": "aiwp-cmds-switch"
     },
     {
       "kind": "plan",
