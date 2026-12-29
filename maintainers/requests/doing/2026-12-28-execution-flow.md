@@ -62,3 +62,7 @@ The same TypeScript test with every check taken out still passed, 62 tests with 
 **In the flow (`/merge`, whole proof with lint, build and tests):** an API in TypeScript 32 s, 7 errors, 1 survived; a
 library of components 83 s, 8 errors, 2 survived; an API in .NET 104 s, 9 errors, 6 survived. The survivors of the
 first two change nothing, and were put there on purpose; those of the third are reserved words no test names.
+
+**Wired into the product (2026-12-29), with the switch of `developer` already in the branch:** `workspace/scripts/flow.sh`, the hooks, the permissions and the three short skills; the long text of each is `procedure.md`, beside it, which the maintenance follows until it has a side file.
+
+**Proven with every hook of the product on, in a throwaway workspace set up by the product itself:** a real session ran a request of the index from `/request` to the end of `/merge` in 8 minutes, with no call of the flow released. What it showed was corrected: a repository named with the folder of the projects in front, a test tried by hand, a review that read the change with `git`.

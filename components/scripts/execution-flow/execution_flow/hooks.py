@@ -175,6 +175,10 @@ def bash(side, given):
         )
     if side.config['data'] + '/' in line or side.data + '/' in line:
         return deny(f'The files of the flow are for its program: {side.entry} where shows it.')
+    whole = side.path(side.entry.split()[-1])
+    if re.search(rf'(^|[\s"\'=]){re.escape(whole)}\b', line):
+        # the permission is of the short form: by its whole path the command would ask the person
+        return deny(f'Call it as {side.entry}, from {side.root}: cd there first, in a call of its own.')
     line = bare(line)
     name = os.path.basename(side.config['command'][-1])
     called = re.search(rf'{re.escape(name)}["\']?\s+(?P<words>[^|;&]*)', line)

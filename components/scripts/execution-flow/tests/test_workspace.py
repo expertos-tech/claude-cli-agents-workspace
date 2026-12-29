@@ -164,6 +164,14 @@ class Hooks(Workspace):
                 self.at('implement')
                 self.assertFalse(self.denied('bash', command=line))
 
+    def test_the_short_command_by_its_whole_path(self):
+        """Refused with the form the permission knows; the same name in another folder is another command."""
+        self.at('commit')
+        whole = f'bash {self.side.root}/scripts/flow.sh run abc123-0 commit -- git add a'
+        self.assertTrue(self.denied('bash', command=whole))
+        self.assertFalse(self.denied('bash', command='bash scripts/flow.sh run abc123-0 commit -- git add a'))
+        self.assertFalse(self.denied('bash', command='bash /other/scripts/flow.sh where'))
+
     def test_a_release_opens_the_development_and_never_the_merge(self):
         """The gate stays closed, and the release stays the person's."""
         self.at('test')

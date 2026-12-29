@@ -263,7 +263,7 @@ def ending_of(side, run):
     values = {
         'title': '; '.join(as_list(data['delivered'])),
         'commits': '; '.join(as_list(data['commits'])),
-        'requests': '; '.join(f'{name}, now in dev' for name in moved),
+        'requests': '; '.join(f'{name} → dev' for name in moved),
         'open': '; '.join(as_list(data.get('open', []))),
         'next': data['next'],
     }
