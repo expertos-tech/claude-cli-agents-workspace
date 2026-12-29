@@ -30,8 +30,8 @@ Inputs:
                            test -- {inside}" (execution_flow/test_runners.py); a test with none is said, never run
   --change-control <file>  its entry, called as it is; --base and --config are given to it
 
-Exit: list: 0, "too-long" over 15 minutes, for the person to decide; run: the one of the test; passed, barred: 0 all, 1 not
-all; left: 0 none, 1 some; 2 a usage error or change-control failed.
+Exit: list: 0, "too-long" over 15 minutes, for the person to decide; run: the one of the test; passed, barred: 0 all, 1
+not all; left: 0 none, 1 some; 2 a usage error or change-control failed.
 
 Example:
   flow-tests.py list --repo . --data .work/flow --change-control ../change-control/change-control.py
