@@ -496,3 +496,69 @@ work, in the step that touches it.
   `test_version_programs`.
 - Next step must know: the commands are `bash scripts/caw-work.sh ...`, `bash scripts/check.sh ...`; the session at
   the root keeps `tests/` paths until it restarts after the merge.
+
+## Execution — 2026-12-29, merged into developer
+
+Done, by step:
+
+- step1, the components ready to be used inside this repository (high): `424edf5d`, `0b637c71`, `7acd18f8`:
+  `change-control.py` refuses a folder that is not the top of its work tree; every runner of `components/scripts/`
+  writes only in a `--tmp` folder outside it, made the git ceiling; no bytecode inside the folder.
+- step2, the unified command brought to today's commands (high): `d7c600cf`, `2b2ae91a`, `843da42c`, `9711aeeb`,
+  `0e8c8fc3`: the type repositories of `custom/` (POCs and tools) in `open` and `promote main`, read code to code
+  from `a4aa4f50`.
+- step3, the product on the unified command (high): `fbbdca53` to `a677e1b2` (15 commits): `scripts/aiwp-cmds.sh` a
+  thin entry over the components with the product profile; the components installed as `scripts/components/`,
+  `AIWP_COMPONENTS` set by `setup-claude.sh`; the gate, hooks and scripts on the record `branch.<name>.*`; the flow
+  guard on the record; the company-terms check out of the product, one textual rule in its place; `aiwp-legacy.py`.
+- step4, the maintenance, only what differs (high): `d7111b3e` to `dabe733f` (9 commits): the maintenance's entry over
+  the product's `lib/aiwp-entry.sh`; the root guard on the product's verdicts and `command_owned`; the company-terms
+  scan out of the maintenance; its copies through `caw_common` and the record.
+- step5, the old code out (high): `615551f2`, `6f01ab97`, `57b64a46`, `f404acf0`, `c2634333`, `007fb11f`: the old
+  flow scripts of the product, the maintenance's old command and flow library with their suites, the flow lab's
+  rehearsal and the parity harness deleted; a record moved off a work branch pushes nothing (`f404acf0`); the
+  git-flow groups and gate tests that test live scripts adapted.
+- step6, the maintenance's scripts in `scripts/` (high): `7ee8f4a4`, `9b374c9b`, `c8f8f65c`, `9a71ffbf`, `32fa12fd`,
+  `369aec8c`: the maintenance's own scripts in `scripts/`, their tests in `scripts/tests/`; stubs at the old paths for
+  the sessions and clones opened before the merge, removed by the request `remove-tests-stubs` (to-do).
+- The changelogs: `0f3ee6c3`.
+
+Decisions taken while running (the owner):
+
+- 2026-12-28: target `both`, no rule specific to the maintenance; BR-15, the rule of the tests; the request runs
+  alone, only the final merge shown.
+- 2026-12-29: the 192 maintenance scenarios of the parity re-recorded (all passed, 69 of the product too) before any
+  deletion; what is old is deleted; the maintenance's code that is not in the components goes to `scripts/` with its
+  tests in `scripts/tests/`; the root's global variable stays in the plan `components-as-base`.
+- Each step's plan (`tmp/step3-plan.md` to `tmp/step6-plan.md`, git-ignored); step5 Q1 as recommended (the git-flow
+  groups that test live scripts adapted).
+
+Deviations: step5 and step6 were added by the owner's decisions of 2026-12-29; the order hook's rename and its stub
+were committed by the owner in a terminal, since the root guard refuses a session line naming it.
+
+Acceptance criteria:
+
+- AC-1: proven: the parity re-recorded with each side's profile before step5 (192 maintenance and 69 product
+  scenarios passed, runner rounds 13 to 15), and each step's tests of what it changed.
+- AC-2: proven for the hooks and records of an older clone: `test-caw-entry.sh` (the old hooks routed),
+  `test-aiwp-cmds-switch.sh`, `test_aiwp_legacy.py`, the old record read as fallback; a promotion, fix or way-down work
+  of the old command is not migrated (precondition, "After updating").
+- AC-3: proven: the scan is gone from both sides (step3 and step4 tests, the flow lab's pushes with the secret scan
+  only); `test_bug_report.py` keeps a term while removing a secret.
+- AC-4: proven by reading: `workspace/rules/security.md` "Warnings" case 1, `.claude/rules/security.md` refers to it.
+- AC-5: proven: the search of step5 (every hit explained) and step6's search of old paths.
+- AC-6: proven: `test-aiwp-gate.sh` by name on a work of the new command.
+- AC-7: proven at step1: every suite of the components, run with `--tmp` outside the folder.
+- AC-8: proven at step2: the 13 scenarios at `a4aa4f50`, then the full re-recording before step5.
+- AC-9: proven in the owner's terminal at step4 (the test installation, `result: PASS`) and by `test-aiwp.sh`,
+  `test-setup-claude.sh`; an updated installation not run.
+- AC-10: proven by `test_command_profiles.py` and the parity with the maintenance profile; the maintenance's `caw-*`
+  scripts hold only its difference.
+
+Checks: each step's tests by name, recorded (`run-record.py show`); the merge ran no test again, since every one passed
+on code unchanged since (BR-15); the validations of `/caw-merge` on the merged commit.
+
+Warnings: none in any step or at this merge.
+
+Left: the request `remove-tests-stubs`; the parity lab and the runner's parity modes can be removed; restart every
+session open at the merge.

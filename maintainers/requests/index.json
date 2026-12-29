@@ -513,8 +513,8 @@
     {
       "kind": "request",
       "name": "aiwp-cmds-switch",
-      "path": "maintainers/requests/doing/aiwp-cmds-switch.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/aiwp-cmds-switch.md",
+      "status": "dev",
       "summary": "the product, then the maintenance, on the unified aiwp-cmds.sh of components/scripts: the components ready for use, the command brought to today's commands, the installation's copy with AIWP_COMPONENTS, the product validated, then the maintenance's difference only; the company-terms validation out, a textual rule in",
       "keywords": [
         "aiwp-cmds",
@@ -528,7 +528,7 @@
         "no copy"
       ],
       "created": "2026-12-22",
-      "since": "2026-12-28",
+      "since": "2026-12-29",
       "history": [
         {
           "at": "2026-12-22T02:01:27Z",
@@ -631,6 +631,12 @@
           "from": "doing",
           "to": "done",
           "step": "step6"
+        },
+        {
+          "at": "2026-12-29T19:33:14Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "tools",
@@ -646,6 +652,12 @@
         }
       ],
       "plan": "aiwp-cmds-unified-inventory",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "0f3ee6c398ce9ef6b145bbc74f9ccfd431a7a9e2"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
