@@ -154,6 +154,8 @@ def main():
     parser.add_argument('words', nargs=argparse.REMAINDER)
     options = parser.parse_args()
     side, words = Side(options.root, options.side), options.words
+    # a terminal of the person has no environment of a session: the scripts of the workspace find the components here
+    os.environ.setdefault('AIWP_COMPONENTS', os.path.dirname(HERE))
     inside = {'start': start, 'run': run_script, 'test': test, '_test': run_test, 'diff': diff, '_actions': actions}
     try:
         if options.command in inside:

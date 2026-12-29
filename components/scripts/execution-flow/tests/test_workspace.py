@@ -18,7 +18,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, '..'), HERE]
 
 from cases import cases  # noqa: E402
-from execution_flow import commit_message, contradictions, hooks, next_request, release, request_actions  # noqa: E402
+from execution_flow import commit_message, contradictions, flow, hooks, next_request, release, request_actions  # noqa: E402
+from execution_flow.machine import Machine, Refused  # noqa: E402
 from execution_flow.side import Side, SideError  # noqa: E402
 from execution_flow.store import Store  # noqa: E402
 from execution_flow.tests_of import label, unlabel  # noqa: E402
@@ -246,6 +247,18 @@ class Barred(Workspace):
                 self.assertIn(why, said)
                 if barred == 'a':
                     self.assertEqual(asked.call_args.args[2], ['b'])
+
+    def test_the_person_runs_it_by_the_command_that_records(self):
+        """Only the barred one; then the list is made again, and the pass is out of it."""
+        for skill in ('request', 'merge'):
+            path = os.path.join(HERE, '..', 'flows', f'{skill}.json')
+            data = {'clones': ['x'], 'tests': ['a', 'b'], 'barred': 'a'}
+            self.at('ask-barred', flow=path, data=data, token='abc123-1')
+            machine = Machine(Store(self.side.data))
+            with self.subTest(skill=skill):
+                self.assertTrue(machine.check('abc123-1', 'run-test', 'a'))
+                self.assertRaises(Refused, machine.check, 'abc123-1', 'run-test', 'b')
+                self.assertEqual(flow.load(path)['states']['ask-barred']['results']['run-again'], 'list-tests')
 
     def test_what_the_person_goes_on_without_leaves_the_list(self):
         """And it is said among what did not run."""

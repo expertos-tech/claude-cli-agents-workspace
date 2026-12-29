@@ -71,8 +71,9 @@
     },
     "ask-barred": {
       "who": "person",
-      "do": "Show each barred test and the line of the protection: it proved nothing, and nothing enters with a test left to prove. run-again: the person removed what barred it, or ran it in a terminal with the same command. defect: it is the code, to fix.",
-      "results": { "run-again": "@back", "defect": "fix" },
+      "do": "Show each barred test and the line of the protection: it proved nothing, and nothing enters with a test left to prove. run-again: the person removed what barred it, or ran it in a terminal, outside the session, with the command of run-test, which records it: give that command whole, never the bare test, whose pass nobody records. The list is made again, and what passed there is out of it. defect: it is the code, to fix.",
+      "allows": { "run-test": "barred" },
+      "results": { "run-again": "list-tests", "defect": "fix" },
       "needs": { "defect": ["failures", "message"] }
     },
     "check": {

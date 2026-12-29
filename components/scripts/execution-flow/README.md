@@ -58,7 +58,7 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/flows/rules.json` | The rules a request may contradict |
 | `./execution-flow/test-execution-flow.sh` | Its tests (`--tmp <dir>`, then the names of the ones to run) |
 | `./execution-flow/tests/cases.json` | The tables of cases of the tests |
-| `./execution-flow/tests/simulation/` | A throwaway workspace to prove a flow with an agent that has no context (`build.sh --help`), and one on the real scripts of the product (`build-workspace.sh --help`) |
+| `./execution-flow/tests/simulation/` | A throwaway workspace to prove a flow with an agent that has no context (`build.sh --help`), one on the real scripts of the product (`build-workspace.sh --help`), and a simulated terminal, which runs a real session and answers its question box and its permission requests from a JSON (`terminal.py --help`, `answers.json`) |
 
 ## On a workspace
 
@@ -81,7 +81,8 @@ a command works in the background: Claude Code calls the session back when it en
   commit exists: once pushed, it stays in the history.
 - A test a protection kept from running (a hook, a guard, a permission) is `barred`, never failed: the session names it
   with the line that says so, the program checks that line in what the test printed, and the person decides. In
-  `/request` they may go on with no proof of it; the merge asks for it again and enters nothing without it.
+  `/request` they may go on with no proof of it; the merge asks for it again and enters nothing without it. A run of
+  the person in a terminal counts only by `test <token> "<the test>"`, which records it.
 - How one test file of a project runs, when change-control does not know it (TypeScript, C#), is asked once of the
   session, checked to name one file and never the suite, and kept in `<data>/runners.json`.
 - Who reviews reads the change with `diff <token>`, which only reads: no `git` has to be allowed for that.
