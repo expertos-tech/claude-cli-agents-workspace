@@ -125,7 +125,7 @@ def run_prove(side, words):
     run = Store(side.data).read(words[0].partition('-')[0])
     found = tests_of.prove(side, run['data']['clones'], tests_of_step(run), lambda clone: through(side, run, clone))
     for item in found['passed']:
-        print(f'PASSED {item["test"]} ({item["seconds"]:.0f} s)')
+        print(f'{"BROKE" if "broken" in item else "PASSED"} {item["test"]} ({item["seconds"]:.0f} s)')
     if found['waiting']:
         print(f'NOT STARTED {len(found["waiting"])}: what they need did not pass')
     for line in found['not-mutated']:

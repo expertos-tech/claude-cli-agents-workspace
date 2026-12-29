@@ -26,7 +26,7 @@ import shlex
 from .ledger import BUILD
 from .mutation import is_source
 
-PLACE = re.compile(r'\{(files|path|manifest|name|root|id|project|mutate|tests)\}')
+PLACE = re.compile(r'\{(files|path|manifest|name|root|id)\}')
 EACH = re.compile(r'(--[\w-]+) \{path\}')
 TOOL = 'tool:'
 

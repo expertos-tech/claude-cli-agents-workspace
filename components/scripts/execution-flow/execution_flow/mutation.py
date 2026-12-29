@@ -5,7 +5,9 @@ time, and one that no test fails with survived. The tool of each kind of project
                   project itself gets no dependency
   run, report     the command, and the JSON it writes (the mutation testing report schema, which Stryker writes)
   leaves          a folder of the project the command works in, removed after it
-  changed         how it takes the lines: "lines" (a.ts:5-9, in the file made of options) or "characters" (-m, for .NET)
+  config, options the file it reads, and what is always in it. No path with a pattern goes in the command itself: a
+                  protection of the workspace could not tell where it leads
+  changed         how it takes the lines: "lines" (a.ts:5-9, StrykerJS) or "characters" ({30..81}, Stryker.NET)
   mostLines       how many changed lines it takes, the first ones: the others are said
 
 A survivor needs an answer: a better test, seen when it runs again, or why it does not matter, kept by its id.
@@ -114,52 +116,60 @@ def items_of(known, tests, lines, read):
         tool, root = kind['mutation'], os.path.dirname(manifest)
         files, over = _cut(files, tool['mostLines'])
         left += over
-        named = [
-            f'{_named(os.path.relpath(path, root or "."))}:{first}-{last}'
-            for path in files
-            for first, last in ranges(files[path])
-        ]
+        named = _lines(files, root) if tool['changed'] == 'lines' else _spans(files, project, read)
         seed = json.dumps([number, named, sorted(its_tests), project])
-        name = hashlib.sha256(seed.encode()).hexdigest()[:10]
-        values = {'id': name, 'project': os.path.basename(project)}
-        if tool['changed'] == 'characters':
-            values['mutate'] = ' '.join(_spans(path, project, files[path], read(path)) for path in files)
+        name_of = hashlib.sha256(seed.encode()).hexdigest()[:10]
         install = known.command(kind, tool['install'], manifest, [])
         if install is None:
             missing.add('tool:' + kind['tool'])
             continue
-        each = kind['test'][number].get('names', '')
-        values['tests'] = '|'.join(known.fill(each, manifest, [test]) for test in sorted(its_tests))
         makes = os.path.join(root, tool['makes'])
         installs[install] = {'step': 'install', 'test': install, 'paths': [manifest], 'makes': makes, 'after': []}
+        kept = {
+            name: os.path.join(root, tool[name].replace('{id}', name_of)) for name in ('config', 'report', 'leaves')
+        }
+        command = known.command(kind, tool['run'], manifest, sorted(its_tests), {'id': name_of})
         item = {
             'step': 'mutation',
-            'test': known.command(kind, tool['run'], manifest, sorted(its_tests), values),
+            'test': command,
             'paths': sorted({*files, *its_tests}),
             'after': [install],
             'root': root,
-            'report': os.path.join(root, tool['report'].replace('{id}', name)),
-            'leaves': os.path.join(root, tool['leaves']),
         }
-        if 'options' in tool:
-            command = known.fill(kind['test'][number]['run'], manifest, sorted(its_tests))
-            item['config'] = os.path.join(root, tool['config'].replace('{id}', name))
-            item['options'] = {
-                **tool['options'],
-                'mutate': named,
-                'commandRunner': {'command': command},
-                'jsonReporter': {'fileName': tool['report'].replace('{id}', name)},
-                'tempDirName': tool['leaves'],
+        line, inside = kind['test'][number], {name: os.path.relpath(path, root or '.') for name, path in kept.items()}
+        if tool['changed'] == 'lines':
+            more = {
+                'commandRunner': {'command': known.fill(line['run'], manifest, sorted(its_tests))},
+                'jsonReporter': {'fileName': inside['report']},
+                'tempDirName': inside['leaves'],
             }
+        else:
+            each = (known.fill(line['names'], manifest, [test]) for test in sorted(its_tests))
+            more = {'project': os.path.basename(project), 'test-case-filter': '|'.join(each)}
+        options = {**tool['options'], 'mutate': named, **more}
+        item.update(kept, options=options if tool['changed'] == 'lines' else {'stryker-config': options})
         items.append(item)
     return [*installs.values(), *items], missing, left
 
 
-def _spans(path, project, numbers, text):
-    """The option with the changed lines of a file, as .NET takes them."""
-    spans = (f'{{{"..".join(map(str, characters(text, first, last)))}}}' for first, last in ranges(numbers))
-    inside = os.path.relpath(path, os.path.dirname(project) or '.')
-    return f"-m '**/{_named(inside)}{''.join(spans)}'"
+def _lines(files, root):
+    """The changed lines of these files, by number."""
+    return [
+        f'{_named(os.path.relpath(path, root or "."))}:{first}-{last}'
+        for path in files
+        for first, last in ranges(files[path])
+    ]
+
+
+def _spans(files, project, read):
+    """The changed lines of these files, by where they start and end, in characters."""
+    found = []
+    for path in files:
+        text = read(path)
+        spans = (f'{{{"..".join(map(str, characters(text, first, last)))}}}' for first, last in ranges(files[path]))
+        inside = _named(os.path.relpath(path, os.path.dirname(project) or '.'))
+        found.append(f'**/{inside}{"".join(spans)}')
+    return found
 
 
 def prepare(repo, item):
@@ -168,14 +178,13 @@ def prepare(repo, item):
     report = os.path.join(repo, item['report'])
     if os.path.exists(report):
         os.remove(report)
-    if 'options' not in item:
-        return
     path = os.path.join(repo, item['config'])
     os.makedirs(os.path.join(os.path.dirname(path), 'bin'), exist_ok=True)
     with open(path, 'w', encoding='utf-8') as file:
         json.dump(item['options'], file, indent=2)
     # Stryker ends its tests by ps, which a small image does not have
-    shutil.copy(os.path.join(HERE, 'mutation-ps.sh'), os.path.join(os.path.dirname(path), 'bin', 'ps'))
+    for name, there in (('mutation-ps.sh', 'bin/ps'), ('mutation-run.mjs', 'run.mjs')):
+        shutil.copy(os.path.join(HERE, name), os.path.join(os.path.dirname(path), there))
 
 
 def clean(repo, item):

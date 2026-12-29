@@ -57,5 +57,5 @@ This prompt is a development environment; our only concern is the security of th
 The same TypeScript test with every check taken out still passed, 62 tests with 100% of coverage, and caught 27%. In C#, a rule whose list of reserved words the test reads from the code itself lost 14 of its words with no test failing.
 
 **In the flow (`/merge`, whole proof with lint, build and tests):** an API in TypeScript 32 s, 7 errors, 1 survived; a
-library of components 83 s, 8 errors, 2 survived; an API in .NET 104 s, 9 errors, 6 survived. Each survivor was one put
-there on purpose.
+library of components 83 s, 8 errors, 2 survived; an API in .NET 104 s, 9 errors, 6 survived. The survivors of the
+first two change nothing, and were put there on purpose; those of the third are reserved words no test names.

@@ -45,7 +45,7 @@
           "mostLines": 100,
           "makes": "node_modules/.cache/mutation/node_modules/.package-lock.json",
           "install": "npm install --prefix node_modules/.cache/mutation --no-audit --no-fund --ignore-scripts @stryker-mutator/core@10.3.0",
-          "run": "sh -c 'PATH=\"$PATH:$PWD/node_modules/.cache/mutation/bin\" exec node node_modules/.cache/mutation/node_modules/@stryker-mutator/core/bin/stryker.js run node_modules/.cache/mutation/{id}.json'",
+          "run": "node node_modules/.cache/mutation/run.mjs run node_modules/.cache/mutation/{id}.json",
           "config": "node_modules/.cache/mutation/{id}.json",
           "report": "node_modules/.cache/mutation/{id}.report.json",
           "leaves": ".flow-mutation",
@@ -83,9 +83,11 @@
           "mostLines": 400,
           "makes": "obj/mutation/tool/dotnet-stryker",
           "install": "dotnet tool install dotnet-stryker --version 5.2.0 --tool-path obj/mutation/tool",
-          "run": "obj/mutation/tool/dotnet-stryker --project {project} {mutate} --test-case-filter '{tests}' -r json --concurrency 4 -O obj/mutation/out --skip-version-check",
+          "run": "obj/mutation/tool/dotnet-stryker -f obj/mutation/{id}.json -O obj/mutation/out --skip-version-check",
+          "config": "obj/mutation/{id}.json",
           "report": "obj/mutation/out/reports/mutation-report.json",
-          "leaves": "obj/mutation/out/logs"
+          "leaves": "obj/mutation/out/logs",
+          "options": {"reporters": ["json"], "concurrency": 4}
         }
       },
       {

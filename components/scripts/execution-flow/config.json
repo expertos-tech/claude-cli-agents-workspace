@@ -38,7 +38,7 @@
     "suites": ["unittest discover", "\\btest[-_]\\*", "\\bpytest\\b", "--only\\b"],
     "notBuilt": ["(^|/)CHANGELOG\\.md$", "(^|/)docs/"],
     "ranNothing": ["No test matches the given testcase filter", "\\[no test files\\]", "^No test files found"],
-    "refusals": ["^git: refused: ", "^NOT A VALID FLOW: ", "\\bhook error\\b.*\\b(deny|denied|refused)\\b"],
+    "refusals": ["^(\\S+: )?refused: ", "^NOT A VALID FLOW: ", "\\bhook error\\b.*\\b(deny|denied|refused)\\b"],
     "notWrong": ["^json: (\\S*/)?([tj]sconfig[^/]*|\\.vscode/[^/]*|devcontainer)\\.json:", "^markdown link: .*link to missing /"],
     "linesOfFailure": ["(?i:\\b(error|expected|received|actual|assert\\w*)\\b)", "[✖✕×]", "\\w*(Error|Exception)\\b", "^(FAIL|not ok)\\b", "\\[FAIL\\]$"],
     "hints": [

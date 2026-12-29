@@ -277,7 +277,7 @@
       { "api/package.json": "{ \"vitest\": \"5\" }" },
       { "api/src/price[1].ts": ["api/src/price.test.ts", "api/src/tax.test.ts"] },
       { "api/src/price[1].ts": [4, 5, 9] },
-      ["N api npm install --prefix node_modules/.cache/mutation", "N api sh -c 'PATH="],
+      ["N api npm install --prefix node_modules/.cache/mutation", "N api node node_modules/.cache/mutation/run.mjs run node_modules/.cache/mutation/"],
       { "mutate": ["src/price?1?.ts:4-5", "src/price?1?.ts:9-9"], "commandRunner": { "command": "npx vitest run --coverage.enabled=false src/price.test.ts src/tax.test.ts" } },
       []
     ],
@@ -285,7 +285,7 @@
       { "package.json": "{ \"@angular/build\": \"22\" }" },
       { "src/a.ts": ["src/a.spec.ts", "src/b.spec.ts"] },
       { "src/a.ts": [1] },
-      ["N . npm install", "N . sh -c"],
+      ["N . npm install", "N . node node_modules/.cache/mutation/run.mjs"],
       { "commandRunner": { "command": "npx ng test --no-watch --no-coverage --include src/a.spec.ts --include src/b.spec.ts" } },
       []
     ],
@@ -293,8 +293,8 @@
       { "src/Billing/Billing.csproj": "", "tests/Billing.Tests/Billing.Tests.csproj": "", "src/Billing/Price.cs": "a\r\nbb\r\nc\r\n" },
       { "src/Billing/Price.cs": ["tests/Billing.Tests/PriceTests.cs", "tests/Billing.Tests/TaxTests.cs"] },
       { "src/Billing/Price.cs": [2] },
-      ["D tests/Billing.Tests dotnet tool install dotnet-stryker", "D tests/Billing.Tests obj/mutation/tool/dotnet-stryker --project Billing.csproj -m '**/Price.cs{3..7}' --test-case-filter 'FullyQualifiedName~.PriceTests.|FullyQualifiedName~.TaxTests.'"],
-      {},
+      ["D tests/Billing.Tests dotnet tool install dotnet-stryker", "D tests/Billing.Tests obj/mutation/tool/dotnet-stryker -f obj/mutation/"],
+      { "stryker-config": { "reporters": ["json"], "concurrency": 4, "mutate": ["**/Price.cs{3..7}"], "project": "Billing.csproj", "test-case-filter": "FullyQualifiedName~.PriceTests.|FullyQualifiedName~.TaxTests." } },
       []
     ],
     "a language with no tool": [
