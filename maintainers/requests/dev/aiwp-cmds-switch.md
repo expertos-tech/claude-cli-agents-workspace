@@ -522,6 +522,10 @@ Done, by step:
   `369aec8c`: the maintenance's own scripts in `scripts/`, their tests in `scripts/tests/`; stubs at the old paths for
   the sessions and clones opened before the merge, removed by the request `remove-tests-stubs` (to-do).
 - The changelogs: `0f3ee6c3`.
+- The merge (`4175fb06`): the first validations of the merge failed on four of the product's unit tests in the
+  container that judges a copy of `workspace/` alone (two migration tests and the manifest check needed the components
+  beside it, one guard test expected the refusal's old text) and on the deleted old paths in no area of the map of
+  proofs: fixed, each test then run by name.
 
 Decisions taken while running (the owner):
 
@@ -555,8 +559,9 @@ Acceptance criteria:
 - AC-10: proven by `test_command_profiles.py` and the parity with the maintenance profile; the maintenance's `caw-*`
   scripts hold only its difference.
 
-Checks: each step's tests by name, recorded (`run-record.py show`); the merge ran no test again, since every one passed
-on code unchanged since (BR-15); the validations of `/caw-merge` on the merged commit.
+Checks: each step's tests by name, recorded (`run-record.py show`); the merge ran again only the four tests its fix
+changed and the real map of proofs (BR-15); the validations of `/caw-merge`
+(`bash scripts/check.sh --merge --base origin/developer --i18n-pending`) on the merged commit.
 
 Warnings: none in any step or at this merge.
 
