@@ -137,7 +137,7 @@ def prove(options):
         elif 'broken' in said:
             found['not-mutated'].append(f'{", ".join(item["paths"])}: the tool broke: {said["broken"]}')
         if not options.json:
-            print(f'{kind.upper():<8}{test}', flush=True)
+            print(f'{kind.upper():<9}{test}', flush=True)
     return found
 
 
