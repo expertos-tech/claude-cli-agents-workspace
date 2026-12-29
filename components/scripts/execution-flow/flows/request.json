@@ -230,7 +230,8 @@
     },
     "review": {
       "who": "ai",
-      "do": "Have the range reviewed by one reviewer agent with no context: give it the range, the rules and the criteria of the step, never your conclusion.",
+      "do": "Have the range reviewed by one reviewer agent with no context: give it the range, the rules and the criteria of the step, never your conclusion. It reads the change with the command of read-diff.",
+      "allows": { "read-diff": null },
       "results": { "approved": "warnings", "blocker": "fix" },
       "needs": { "blocker": ["findings"] }
     },

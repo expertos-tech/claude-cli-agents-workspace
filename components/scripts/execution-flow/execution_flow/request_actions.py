@@ -366,6 +366,7 @@ def commands(side):
         'write-draft': f'{side.config["drafts"]}/<yyyy-mm-dd>-<words>.md',
         'write-clone': 'any file of the clones',
         'write-request': 'the file of the request',
+        'read-diff': f'{side.entry} diff {{token}} [<path>]...',
         'run-test': f'{side.entry} test {{token}} "<test>"',
         'commit': commit_message.commands(side.entry, side.config['commit']),
         'commit-request': f'{side.entry} run {{token}} commit-request -- bash -c "{publish}"',

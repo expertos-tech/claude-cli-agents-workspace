@@ -11,6 +11,7 @@ Commands of a session:
   again <token>                                       once more a step of the program that failed
   run <token> commit|commit-request -- <command>      git add or git commit, when the step authorizes it
   test <token> "<test>" [<argument>]...               a test of the list
+  diff <token> [<path>]...                            what the work changed, from its base: only read
   ask <token>|all "<what is wrong>"                   asks the person to release a flow that is wrong
 Command of the hooks: hook prompt|session|stop|write|bash (execution_flow/hooks.py, hooks.json)
 Command of the person, in a terminal of their own:
@@ -31,7 +32,7 @@ sys.path.insert(0, HERE)
 
 from execution_flow import commit_message  # noqa: E402
 from execution_flow.config import section  # noqa: E402
-from execution_flow.side import Side, SideError, quoted  # noqa: E402
+from execution_flow.side import Side, SideError, git, quoted  # noqa: E402
 
 PYTHON = [sys.executable, '-I', '-B']
 
@@ -116,6 +117,22 @@ def run_test(side, words):
     go('flow-tests.py', 'run', *line, '--', *shlex.split(command), *words[2:])
 
 
+def diff(side, words):
+    """What the clones of a run changed, from the base of the step or of the merge, for who reviews it."""
+    from execution_flow.store import Store
+
+    run = Store(side.data).read(words[0].partition('-')[0])
+    if run is None or not run['data'].get('clones'):
+        raise SideError(f'{words[0]}: no flow with a clone has this token')
+    for clone, base in actions_of(run['skill']).bases(side, run).items():
+        start = git(clone, 'merge-base', base, 'HEAD')
+        print(f'{side.name_of(clone)}: {start}..')
+        print(git(clone, 'diff', '--no-ext-diff', '--no-textconv', '--stat', '--patch', start, '--', *words[1:]))
+        new = git(clone, 'ls-files', '--others', '--exclude-standard', '--', *words[1:])
+        if new:
+            print(f'New files, not added yet:\n{new}')
+
+
 def actions(side, words):
     """What the machine asks: act <state>, proof <name>, commands."""
     program, kind = actions_of(words[0]), words[1]
@@ -137,7 +154,7 @@ def main():
     parser.add_argument('words', nargs=argparse.REMAINDER)
     options = parser.parse_args()
     side, words = Side(options.root, options.side), options.words
-    inside = {'start': start, 'run': run_script, 'test': test, '_test': run_test, '_actions': actions}
+    inside = {'start': start, 'run': run_script, 'test': test, '_test': run_test, 'diff': diff, '_actions': actions}
     try:
         if options.command in inside:
             return inside[options.command](side, words) or 0

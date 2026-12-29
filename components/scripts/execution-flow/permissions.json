@@ -15,7 +15,8 @@
     "Bash(tail *)",
     "Bash(wc *)",
     "Edit(/.work/clones/**)",
-    "Edit(/.work/requests/**)"
+    "Edit(/.work/requests/**)",
+    "Edit(/custom/requests/**)"
   ],
   "deny": ["Bash(bash scripts/flow.sh free)", "Bash(bash scripts/flow.sh free *)"]
 }

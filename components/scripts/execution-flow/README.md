@@ -84,6 +84,7 @@ a command works in the background: Claude Code calls the session back when it en
   `/request` they may go on with no proof of it; the merge asks for it again and enters nothing without it.
 - How one test file of a project runs, when change-control does not know it (TypeScript, C#), is asked once of the
   session, checked to name one file and never the suite, and kept in `<data>/runners.json`.
+- Who reviews reads the change with `diff <token>`, which only reads: no `git` has to be allowed for that.
 - The next request offered is of the same group of projects, `project-groups.json` in the custom layer
   (`{"billing": ["billing-api", "billing-web"]}`), never of another subject.
 

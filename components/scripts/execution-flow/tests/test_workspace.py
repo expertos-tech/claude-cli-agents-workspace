@@ -4,7 +4,9 @@ group, and what the hooks answer at each step.
 Run by ../test-execution-flow.sh, or by name: python3 -m unittest test_workspace.Hooks (from this folder).
 """
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import sys
@@ -194,6 +196,25 @@ class Run(Workspace):
                     with self.assertRaises(SideError):
                         command.run_script(self.side, ['abc123-0', action, '--', *line])
                     go.assert_not_called()
+
+
+class Diff(Workspace):
+    """What the reviewer reads."""
+
+    def test_the_change_from_its_base_with_the_new_files(self):
+        """Of the clone of the run; a token of no run shows nothing."""
+        self.at('review')
+        answers = {'merge-base': 'abc', 'diff': 'the patch', 'ls-files': 'new.py'}
+        command, shown = program(), io.StringIO()
+        with (
+            mock.patch.object(command, 'git', side_effect=lambda _clone, name, *_rest: answers[name]) as git,
+            mock.patch.object(request_actions, 'bases', return_value={self.clone: 'origin/developer'}),
+            contextlib.redirect_stdout(shown),
+        ):
+            command.diff(self.side, ['abc123-0', 'a.py'])
+        self.assertEqual(shown.getvalue(), 'w/billing-api: abc..\nthe patch\nNew files, not added yet:\nnew.py\n')
+        self.assertEqual([call.args[-1] for call in git.call_args_list], ['HEAD', 'a.py', 'a.py'])
+        self.assertRaises(SideError, command.diff, self.side, ['ffffff-0'])
 
 
 class Correction(Workspace):

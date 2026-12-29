@@ -95,10 +95,14 @@ def bring_base(side, run):
     return result('updated')
 
 
+def bases(side, run):
+    """Where the change of each clone starts: the branch it goes into."""
+    return {clone: target(side, clone) for clone in run['data']['clones']}
+
+
 def list_tests(side, run):
     """The tests of all the work not proven yet."""
-    clones = run['data']['clones']
-    verdict, data = list_all(side, clones, {clone: target(side, clone) for clone in clones})
+    verdict, data = list_all(side, run['data']['clones'], bases(side, run))
     return result(verdict, **data)
 
 
@@ -238,6 +242,7 @@ def commands(side):
     return {
         'write-clone': 'any file of the clones',
         'write-request': 'the file of the request',
+        'read-diff': f'{side.entry} diff {{token}} [<path>]...',
         'run-test': f'{side.entry} test {{token}} "<test>"',
         'commit': commit_message.commands(side.entry, side.config['commit']),
     }
