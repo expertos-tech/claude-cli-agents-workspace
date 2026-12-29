@@ -83,9 +83,9 @@ every suite whatever changed): every step below, the suites included. The steps 
      caw-migrate-index: tests/test-caw-migrate-index.py, the scenarios of tests/caw-migrate-index.py (the one move of
      maintainers/ to the index, run once by the owner) on throwaway repositories with a bare origin, and its dry run
      of this checkout, read only: the committed answers leave no open question and the result passes the check.
-  4. caw-work: tests/test-caw-work.sh, the scenarios of tests/caw-work.sh (work clones under .work/clones/, their
-     git hooks, and the git flow: promote, bugfix, down), in a throwaway repository with a local remote; it never
-     touches this repository.
+  4. caw-entry: tests/test-caw-entry.sh, the tests of tests/caw-work.sh, the maintenance's entry over the unified
+     command (its refusals, its help, the maintenance profile passed as it is, the routes of a clone's git hooks), on
+     stub components in a throwaway folder; it makes no repository and never touches this one.
      caw-guard: tests/test-caw-guard.sh, the scenarios of the root guard (tests/caw-guard.py and its hook command
      tests/caw-guard.sh, the facade tests/facade/git, the orders of tests/caw-order.py) in a throwaway repository,
      and that .claude/settings.json registers them.
@@ -302,11 +302,11 @@ maintenance_suites() {
       "(python3 -I -B tests/test-caw-migrate-index.py)"
     failed=1
   fi
-  if caw_out="$(bash "$repo/tests/test-caw-work.sh" 2>&1)"; then
-    echo "PASS caw-work"
+  if caw_out="$(bash "$repo/tests/test-caw-entry.sh" 2>&1)"; then
+    echo "PASS caw-entry"
   else
     printf '%s\n' "$caw_out"
-    echo "FAIL caw-work: the scenarios of tests/caw-work.sh above failed (bash tests/test-caw-work.sh)"
+    echo "FAIL caw-entry: the tests of the entry tests/caw-work.sh above failed (bash tests/test-caw-entry.sh)"
     failed=1
   fi
   if guard_out="$(bash "$repo/tests/test-caw-guard.sh" 2>&1)"; then

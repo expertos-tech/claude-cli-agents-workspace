@@ -1,6 +1,6 @@
 """The folder the tests of aiwp-cmds write their throwaway folders in: TMPDIR, which whoever runs them gives, required,
 with no fallback, an existing folder outside the components' folder (the folder above ./aiwp-cmds/) and under no
-.work/clones/ folder (the parity harness takes a commit there for one of a work's). Imported first by
+.work/clones/ folder (a work clone's hooks take a commit made there, and push it). Imported first by
 every module of these tests that writes a folder; it holds no test, and its name does not start with test_, so
 discovery never takes it for tests. Anything else stops the run with exit 2, naming TMPDIR. git stops at that folder
 (GIT_CEILING_DIRECTORIES), so a folder of the tests is no repository even when TMPDIR lies in a git work tree."""
@@ -25,8 +25,8 @@ def scratch(holder):
         sys.exit(2)
     if f'{os.sep}.work{os.sep}clones{os.sep}' in real + os.sep:
         print(
-            f'usage: TMPDIR={given}: under a .work/clones/ folder, where the parity harness takes every commit,'
-            ' merge, push and rebase for one of a work (parity/suite.py, GIT)',
+            f'usage: TMPDIR={given}: under a .work/clones/ folder, where the hooks of a work clone take a commit'
+            ' made there for one of the work, and push it',
             file=sys.stderr,
         )
         sys.exit(2)

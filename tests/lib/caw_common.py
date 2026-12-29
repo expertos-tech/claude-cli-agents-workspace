@@ -5,19 +5,18 @@ name of a clone, the owner's orders folder and the product's command names said 
   <main>/.work/clones/<work>/claude-cli-agents-workspace, <work> of the product's work-name pattern
   (workspace/scripts/guard-bash.py WORK_NAME), the main root holding tests/caw-work.sh. tests/caw-guard.py,
   tests/caw-session-index.py (and through it tests/caw-session-name.py), tests/caw-ask-question-format.py,
-  tests/caw-telemetry.py and tests/proofs.py import it; tests/lib/flow.sh and tests/flow-lab.sh run the command
-  main-root, tests/flow-lab.sh the command work-name for the <work> it is given.
+  tests/caw-telemetry.py and tests/proofs.py import it; tests/flow-lab.sh runs the command main-root, and the command
+  work-name for the <work> it is given.
 - The name of a clone: CLONE_NAME, the folder of a clone of this repository and its name in the index of
   maintainers/ (the "repos" of a delivered request, tests/caw-migrate-index.py; the --self-repo of the maintenance
   profile, components/scripts/aiwp-cmds/profiles/maintenance.json); and the name the unified command gives the clone
   of a given root (clone_name: the profile clones the root itself, "repository": "root", into a folder named as the
-  root's own folder, workbranch's path_name), which tests/flow-lab.sh asks for the clones of its lab root (the command
-  clone-name).
+  root's own folder, workbranch's path_name), printed by the command clone-name.
 - The orders folder of the owner's /caw-promote and /caw-bugfix: the product's MERGE_ORDERS (guard-bash.py), under
   the main root.
 - The product's commands /merge, /promote and /bugfix said as /caw-merge, /caw-promote and /caw-bugfix, a whole word
-  only (/merged and a/merge stay): tests/caw-guard.py in its reasons, tests/lib/flow.sh in the refusal of a missing
-  order (the command product-commands).
+  only (/merged and a/merge stay): tests/caw-guard.py in its reasons; the command product-commands renames a text
+  so.
 
 The product's guard-bash.py is the one of this file's tree (workspace/scripts/ two folders up), loaded once and only
 when a folder has the rest of the shape. Imported by path (importlib), since python3 -I never adds tests/lib/ to the

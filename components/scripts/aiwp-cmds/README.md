@@ -45,7 +45,7 @@ How to run it: [./docs/guide/aiwp-cmds.md](../docs/guide/aiwp-cmds.md).
 | `./aiwp-cmds/aiwp-migration.sh` | The migration records of a fix, for both sides, by the side's `flow-migration.py` and its library: at its open, at its version, once published, at each step of its way down and at its end, and `bugfix migration` |
 | `./aiwp-cmds/aiwp-documents.sh` | The document proof of a production, for both sides: the place and references of the documents, then their standard |
 | `./aiwp-cmds/profiles/<name>.json` | The two profiles: `product` and `maintenance` |
-| `./aiwp-cmds/tests/` | The unit tests, the parity runner and its scenarios |
+| `./aiwp-cmds/tests/` | The unit tests (`test_command_*.py`, their support `command_support.py` and `scratch.py`) and `test-side-scripts.sh`, the scripts of one side with stubs |
 
 ## Libraries
 

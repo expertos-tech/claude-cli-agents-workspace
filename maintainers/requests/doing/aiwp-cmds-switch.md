@@ -172,6 +172,20 @@ Why: the maintenance by reference (D-15): its command on the product's with its 
 company-terms scan out, its copies and inferred locations out. Covers: BR-1, BR-4, BR-6, BR-7, BR-14, BR-15, AC-1,
 AC-3, AC-5, AC-10.
 
+### step5: the old code out
+
+Why: the owner's order of 2026-12-29 (BR-2: "deleted only when the owner asks"), after every maintenance scenario of
+the parity has a pass at the switched profile: the commands, libraries and suites the switch replaced, kept unused
+since step3 and step4, are deleted, with the old side of the parity (its recordings, `owner.py`, the stand-in of the
+recognition the switch brought) that has nothing left to compare; every rule, document and map naming them says what
+holds after it. Covers: BR-2, BR-7, AC-5.
+
+### step6: the maintenance's scripts in scripts/
+
+Why: the owner's order of 2026-12-29, the plan `maintenance-scripts-folder`: the maintenance's own code that is not a
+component leaves `tests/` for `scripts/` at the root, each script's tests in `scripts/tests/`, and only what differs
+from the product stays the maintenance's (BR-14); every reference follows. Covers: BR-7, BR-14.
+
 ## What aiwp-cmds-unified found for the switch
 
 Found while `aiwp-cmds-unified` built and proved the unified command (its BR-10): each item is part of this request's
@@ -385,10 +399,12 @@ work, in the step that touches it.
   `AIWP_COMPONENTS`: a new session, or the owner's export, before the next `bash tests/caw-work.sh`.
 - Pending for the owner, at the final merge: the 192 maintenance recordings of the parity made stale by the profile
   edit (a sample of 15 passed in the runner, the run of all over 15 minutes); the old suites (here and step3's): run
-  once in the runner or retire with the kept files; the end of the lab proof (the promotion to qa in three calls,
-  after one terminal command that merges the lab's `developer`, which the session's guard refuses by design); the test
-  installation (`/caw-test-install`) in the owner's terminal with `AIWP_COMPONENTS` exported; the parity's `owner.py`
-  patches a line of the old `tests/caw-guard.py` and breaks at the next base move.
+  once in the runner or retire with the kept files; the parity's `owner.py` patches a line of the old
+  `tests/caw-guard.py` and breaks at the next base move.
+- Owner's terminal, done: the merge of the lab's `developer` (the session's guard refuses it by design), then the
+  promotion to qa in three calls in the lab (`promote qa --open`, `prove`, `promote qa <work> <sha>`): `qa`,
+  `developer` and `vm0.1.1-rc.1` in one atomic push, `main` and `v0.1.0` unchanged; the test installation of the
+  clone's tree with `AIWP_COMPONENTS` exported: `result: PASS`.
 - Warnings: none.
 - Review: qa (claude-opus-5-5, high) on `fbf9ce16..51523596`, FIX: decision 0005 and three product texts naming the
   old entry (`1292b3f0`), no test of `--product-path components/` (`dabe733f`); reviewer (claude-opus-5-5, medium),

@@ -154,8 +154,9 @@ the profile it is given.
 programs of a side, the scripts only one side has (Docker copies, playgrounds, the deploy and rollback of a final
 stack, publish); the publications of the flow (`promote`, `prove`, `bugfix` with its way down, `migration` and
 `regularize`, `qa`), whose entry `lib/release.py` keeps their command line alone over 17 small libraries, each usable
-alone ([./aiwp-cmds/README.md](../aiwp-cmds/README.md) "Libraries"); its README, its guide page and its tests, the
-parity runner among them, which runs each scenario with the command of today and with this one and compares the two.
+alone ([./aiwp-cmds/README.md](../aiwp-cmds/README.md) "Libraries"); its README, its guide page and its tests. The
+parity runner, which ran each scenario with the commands it replaced and with this one, proved them equal and was
+removed with those commands.
 
 **Missing:** what [./aiwp-cmds/README.md](../aiwp-cmds/README.md) lists in "Not done here".
 
@@ -167,9 +168,8 @@ index and every other path as marked), then checks it; the pattern of a test: a 
 branch from its saved sha, back by git after it.
 
 **Done:** the component (`./repo-marks/`): its entry, its libraries, `pair.sh` and `marks.Pair` for bash and Python
-tests, its README, its guide page and its tests, one pair of repositories per test class; its use by the parity runner
-of `./aiwp-cmds/` (each fixture world built once and brought back by git) and by the suites of `./change-control/`,
-`./publication/` and `./workbranch/` (their repositories built once and brought back by git).
+tests, its README, its guide page and its tests, one pair of repositories per test class; its use by the suites of
+`./change-control/`, `./publication/` and `./workbranch/` (their repositories built once and brought back by git).
 
 **Missing:** what [./repo-marks/README.md](../repo-marks/README.md) lists in "Not met yet".
 

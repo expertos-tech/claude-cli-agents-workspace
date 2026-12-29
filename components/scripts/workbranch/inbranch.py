@@ -263,19 +263,19 @@ def resolution(path, rel, index_py, found, items, index_args=()):
 
 
 def resolve_items(path, rel, index_py, message, index_args=(), merged_by=None):
-    """Completes a merge stopped only on the files of indexed items under the data root <path>/<rel>, as the side's
-    index driver library does (index_merge_resolve): every path left unmerged is the file of an item of a collection
-    whose index.json is declared merged by the driver merged_by and is merged (conflict_items); each item kept at the
-    path its merged index names, from the commit merged in when that is its path there, from the branch when that is
-    its path here, else from the stage 3, then 2, the merge left there (resolution); its other copies removed, all
-    staged; then the merge committed with message (never git's default). Nothing is printed. Returns (True, '', kept)
-    when it committed, kept the items placed, [(spec, side, path)], side THEIRS, OURS or MERGE (resolved_lines says
-    them); (False, why, []) when it leaves the merge as it is, why "the merge in <path> has no conflict left to
-    resolve", or "the merge in <path> stays stopped: paths left unmerged that are no file of an item of a merged
-    index:" and a line "  <path> (<reason>)" per path (a path that is no such file, an item that did not move two
-    ways, a content conflict, or that no merged index names); (False, why, kept) when paths stay unmerged after the
-    files were placed ("the merge in <path> still has paths unmerged") or the commit fails (what git said, then "the
-    commit of the merge failed in <path> (above): the resolution is staged"), the resolution staged."""
+    """Completes a merge stopped only on the files of indexed items under the data root <path>/<rel>, the items the
+    index driver merged two ways kept where the merged index names them: every path left unmerged is the file of an item
+    of a collection whose index.json is declared merged by the driver merged_by and is merged (conflict_items); each
+    item kept at the path its merged index names, from the commit merged in when that is its path there, from the branch
+    when that is its path here, else from the stage 3, then 2, the merge left there (resolution); its other copies
+    removed, all staged; then the merge committed with message (never git's default). Nothing is printed. Returns (True,
+    '', kept) when it committed, kept the items placed, [(spec, side, path)], side THEIRS, OURS or MERGE (resolved_lines
+    says them); (False, why, []) when it leaves the merge as it is, why "the merge in <path> has no conflict left to
+    resolve", or "the merge in <path> stays stopped: paths left unmerged that are no file of an item of a merged index:"
+    and a line "  <path> (<reason>)" per path (a path that is no such file, an item that did not move two ways, a
+    content conflict, or that no merged index names); (False, why, kept) when paths stay unmerged after the files were
+    placed ("the merge in <path> still has paths unmerged") or the commit fails (what git said, then "the commit of the
+    merge failed in <path> (above): the resolution is staged"), the resolution staged."""
     found = unmerged(path)
     if not found:
         return False, f'the merge in {path} has no conflict left to resolve', []

@@ -102,7 +102,8 @@ fixture() {
   : >"$DOCKER_LOG"
   unset DOCKER_DOWN
   cp "$SCRIPTS/lib/aiwp-entry.sh" "$R/scripts/lib/"
-  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/flow-merge.sh" "$SCRIPTS/lib/flow-lock.sh" "$SCRIPTS/lib/flow-close.sh" "$SCRIPTS/lib/flow-order.sh" "$SCRIPTS/lib/index-driver.sh" "$SCRIPTS/lib/flow-migration.sh" "$R/scripts/lib/"
+  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-merge.sh" "$SCRIPTS/lib/flow-lock.sh" "$SCRIPTS/lib/flow-close.sh" \
+    "$SCRIPTS/lib/flow-order.sh" "$SCRIPTS/lib/index-driver.sh" "$SCRIPTS/lib/flow-migration.sh" "$R/scripts/lib/"
   printf '0.1.0\n' >"$R/VERSION"
   printf '# 0.1.0\n' >"$R/migrations/0.1.0.md"
   cat >"$R/scripts/validate.sh" <<STUB
@@ -888,8 +889,8 @@ test_audit_lists_what_leaves_the_base() {
   has "package.json"
 }
 
-# main of a repo moved to developer by the person in a terminal (production is /promote main, scripts/aiwp-flow.sh,
-# proven by the group "production" of scripts/tests/git-flow/): the remote's, then the local ref.
+# main of a repo moved to developer by the person in a terminal (production is /promote main, the unified command's,
+# tested with it in components/scripts/aiwp-cmds/): the remote's, then the local ref.
 main_by_hand() {
   git -C "$R/projects/$1" push -q origin developer:main
   git -C "$R/projects/$1" fetch -q . developer:main

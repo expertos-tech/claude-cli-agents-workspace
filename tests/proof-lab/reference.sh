@@ -92,10 +92,12 @@ approver="$here/reference/approve.py"
 # shellcheck disable=SC2016 # backticks of Markdown, never expanded
 request_note='The reference request of the proof lab (`tests/proof-lab/reference.sh`): `status --no-fetch` in'
 # shellcheck disable=SC2016 # backticks of Markdown, never expanded
-request_note+=' `tests/caw-work.sh`, one scenario, one line of its `--help` (effort medium)'
+request_note+=' the work branch component (`components/scripts/workbranch/`), one test, one line of its help (effort'
+# shellcheck disable=SC2016 # backticks of Markdown, never expanded
+request_note+=' medium)'
 # What the request asks for: found in the tree under test, the request would have nothing to do.
 marker='--no-fetch'
-marker_file='tests/caw-work.sh'
+marker_file='components/scripts/workbranch/workbranch.py'
 # The variables of the Claude Code session that started this script: the headless session is a session of its own.
 session_vars=(CLAUDECODE CLAUDE_CODE_SESSION_ID CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_SESSION_ATTENDED
   CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN CLAUDE_CODE_CHILD_NOTES_DIR
@@ -669,7 +671,7 @@ if [ "$indexed" = yes ]; then
   run cp "$request_indexed_src" "$copy/maintainers/requests/to-do/$request_name" || die 1 "the request was not copied"
   note "request:${request_name%.md} recorded in the index of maintainers/ (to-do, ready true), by the product's script"
   run python3 -I -B "$copy/workspace/scripts/index.py" --root "$copy/maintainers" add request "${request_name%.md}" \
-    ready=true type=feat 'keywords=["caw-work","status","fetch"]' "summary=caw-work.sh status --no-fetch" ||
+    ready=true type=feat 'keywords=["workbranch","status","fetch"]' "summary=status --no-fetch of workbranch" ||
     die 1 "the request was not recorded in the index"
   run python3 -I -B "$copy/workspace/scripts/request-format.py" --root "$copy/maintainers" --no-focus \
     "${request_name%.md}" || die 1 "the reference request is not in the format of the index"

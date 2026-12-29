@@ -196,6 +196,22 @@ class HooksTest(WorkCase):
         self.assertEqual(code, 0, said)
         self.assertEqual(self.on_remote(), '')
 
+    def test_a_record_moved_off_a_work_branch_pushes_nothing(self):
+        """With the locks, a record moved onto a permanent branch or a name of no type is no work branch: its push is
+        refused before any ref leaves (aiwp-cmds-switch step5, the guard's B-4); a terminal is not asked."""
+        path, _ = self.open_work()
+        before = git(self.origin, 'rev-parse', 'refs/heads/main')
+        moved = BRANCH
+        for name in ('main', 'v9.0.0'):
+            git(path, 'branch', '-q', name)
+            git(path, 'config', '--rename-section', f'branch.{moved}', f'branch.{name}')
+            moved = name
+            code, said = run(path, 'push', '-q', 'origin', f'HEAD:refs/heads/{name}')
+            self.assertEqual(code, 1, said)
+            self.assertIn(f'the recorded branch {name} is not a work branch of the flow', said)
+        self.assertEqual(git(self.origin, 'rev-parse', 'refs/heads/main'), before)
+        self.assertEqual(self.on_remote('v9.0.0'), '')
+
     def test_pre_push_handler_reads_every_line_first(self):
         """One bad line among good ones refuses the whole push, before any scan."""
         path, _ = self.open_work()

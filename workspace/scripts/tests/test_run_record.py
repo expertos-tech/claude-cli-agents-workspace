@@ -1144,8 +1144,8 @@ class LevelsAndFooter(Base):
         cases = [
             (['bash', 'tests/check.sh', '--merge', '--base', 'origin/developer'], 'Merge validations'),
             (['bash', 'tests/check.sh', '--part', 'product', '--base', 'x'], 'Product checks'),
-            (['bash', 'tests/flow-lab.sh', 'rehearse', 'w'], 'Flow rehearsal'),
-            (['bash', 'tests/test-caw-work.sh'], 'caw-work scenarios'),
+            (['bash', 'tests/check.sh', '--validations', '--base', 'origin/qa'], 'Release validations'),
+            (['bash', 'tests/test-check.sh'], 'check.sh tests'),
             (['bash', 'tests/caw-work.sh', 'run', 'w', '--', 'bash', 'tests/test-caw-guard.sh'], 'Root guard tests'),
             (['python3', '-m', 'unittest', 'discover', '-s', 'd', '-p', 'test_guard_flow.py'], 'Flow guard tests'),
             (['python3', '-m', 'unittest', 'tests/test_invoice.py'], 'invoice tests'),
@@ -1159,7 +1159,7 @@ class LevelsAndFooter(Base):
         ]
         for command, words in cases:
             self.assertEqual(rr.test_words(command, 'en'), words, command)
-        self.assertEqual(rr.test_words(['bash', 'tests/test-caw-work.sh'], 'pt'), 'Cenários do caw-work')
+        self.assertEqual(rr.test_words(['bash', 'tests/test-caw-guard.sh'], 'pt'), 'Testes do guard da raiz')
         self.assertEqual(rr.test_words(['python3', '-m', 'unittest', 'test_x.py'], 'es'), 'Pruebas de x')
         for seconds, text in ((None, '-'), (0.4, '<1s'), (5.2, '5s'), (118, '1m 58s'), (606, '10m 06s'),
                               (4320, '1h 12m'), (59.6, '1m 00s')):  # fmt: skip

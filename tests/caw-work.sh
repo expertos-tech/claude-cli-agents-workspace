@@ -10,7 +10,7 @@
 # Environment: AIWP_COMPONENTS, the folder of the components (<repository root>/components/scripts), required.
 # The internal commands of the git hooks of a clone opened by the old command (_precommit, _prepush, _autopush) run
 # their counterpart, so a work opened before stays usable; _autopush <clone> amend does nothing (its post-commit
-# pushed already). The old command is kept, run by nothing: tests/caw-work-legacy.sh.
+# pushed already).
 #
 # Examples:
 #   bash tests/caw-work.sh open feat/add-export --request add-export

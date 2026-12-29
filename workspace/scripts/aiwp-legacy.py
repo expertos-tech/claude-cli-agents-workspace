@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """aiwp-legacy.py: what the old work-branch command left half done, at the switch to the unified command.
 
-The old command (scripts/aiwp-flow.sh and its scripts/lib/flow-*.sh) kept its logs as TSV lines in
+The old command (scripts/aiwp-flow.sh and its libraries, removed from the product) kept its logs as TSV lines in
 <ws>/.work/merges/<key>/<name>.log (scripts/lib/flow-lock.sh: "<UTC time>\\t<step>\\t<state>\\t<key=value ...>"); the
 unified command (the components, <components>/aiwp-cmds) reads JSON logs and records of its own. Two things of the old
 form would be lost to it:
 
 migrate --root <ws> --components <dir>
-    The way down an old adoption of qa left pending (scripts/lib/flow-adopt.sh): the record
+    The way down an old adoption of qa left pending (the old command's adoption): the record
     .work/merges/.fixes/<work> ("<path>\\t fix-<target>/adoption\\t<target>", the same format the components read) and
     the line "published done tag=<tag> sha=<sha> destination=<target>" of the log .work/merges/<key>/
     fix-<target>_adoption.log. For each such log whose fix the components hold no record of yet (what the fix decided,
@@ -19,7 +19,7 @@ migrate --root <ws> --components <dir>
     passed" of that commit) needs nothing. Idempotent: a second run writes nothing. The old files stay as they are.
     Nothing to migrate: the components are not even read.
 pending-direct --root <ws>
-    Read only. An old direct promotion of a repository of custom/ (scripts/lib/flow-direct.sh: custom, custom/pocs,
+    Read only. An old direct promotion of a repository of custom/ (the old command's: custom, custom/pocs,
     custom/tools, a legacy item repository) stopped halfway: its log .work/merges/<key>/promote-main.log, <key> custom
     or custom--..., holds TSV steps (version, pushed, tagged, close failed) after its last "close passed" and no line of
     the unified command (JSON) after them. The unified command cannot resume it: it is finished with the release that

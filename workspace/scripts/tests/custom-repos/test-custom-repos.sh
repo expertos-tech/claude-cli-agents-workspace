@@ -58,7 +58,7 @@ fixture() {
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/migrations"
   cp "$SCRIPTS/custom-repos.sh" "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-project-state.sh" "$SCRIPTS/git-flow.py" \
     "$SCRIPTS/git-flow.json" "$SCRIPTS/type-repo.py" "$R/scripts/"
-  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/index-driver.sh" "$SCRIPTS/lib/item-history.sh" \
+  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/index-driver.sh" "$SCRIPTS/lib/item-history.sh" \
     "$SCRIPTS/lib/type-legacy.sh" "$SCRIPTS/lib/type-journal.sh" "$R/scripts/lib/"
   printf '0.2.0\n' >"$R/VERSION"
   printf '# 0.2.0\n' >"$R/migrations/0.2.0.md"
@@ -547,118 +547,6 @@ test_tags_of_published_versions() {
   rc_is 0
   has "push: git -C custom/tools/log-viewer push origin refs/tags/v1.1.0"
   [ -z "$(git -C "$BASE" ls-remote "$BASE/none.git" 2>/dev/null)" ]; check "nothing pushed" $?
-}
-
-# pocs-tools-type-repos BR-3: open of a POC opens a clone of the repository of the POCs, custom--pocs, from its
-# developer, with the line naming the type; two POCs in one call open one clone; custom/tools, no repository yet, is
-# refused naming init-repo.sh and aiwp update; a legacy item repository of an older workspace still opens as before,
-# with the attention line, and open and the gate name its published version with no tag (an item of a type repository
-# never: its tags come from the promotion).
-test_open_a_poc_of_its_own() {
-  fixture
-  local lc sha
-  cp "$SCRIPTS/aiwp-gate.sh" "$SCRIPTS/agent-copy.py" "$R/scripts/"
-  cp "$SCRIPTS/lib/flow-merge.sh" "$SCRIPTS/lib/flow-lock.sh" "$SCRIPTS/lib/flow-close.sh" "$SCRIPTS/lib/flow-order.sh" \
-    "$R/scripts/lib/"
-  printf '#!/usr/bin/env bash\necho "PASS every check"\n' >"$R/scripts/validate.sh"
-  mkdir -p "$BASE/bin"
-  printf '#!/usr/bin/env bash\nexit 0\n' >"$BASE/bin/docker"
-  chmod +x "$BASE/bin/docker"
-  cr apply custom/pocs
-  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open 2026-12-05-cache-ttl custom/pocs/cache-test custom/pocs/fresh-idea 2>&1)"
-  RC=$?
-  rc_is 0
-  local c="$R/.work/clones/2026-12-05-cache-ttl/custom--pocs"
-  has "custom/pocs/cache-test: a folder of the repository custom/pocs (clone custom--pocs)"
-  has "custom/pocs/fresh-idea: a folder of the repository custom/pocs (clone custom--pocs)"
-  has "path: .work/clones/2026-12-05-cache-ttl/custom--pocs"
-  hasnt "a published version with no tag"
-  eq "one clone for two POCs" "custom--pocs" "$(find "$R/.work/clones/2026-12-05-cache-ttl" -mindepth 1 -maxdepth 1 ! -name '.*' -exec basename {} \;)"
-  eq "from developer of the repository of the POCs" "$(git -C "$C/pocs" rev-parse developer)" "$(git -C "$c" rev-parse HEAD)"
-  eq "base developer" developer "$(git -C "$c" config aiwp.base)"
-  eq "the env file is copied" "TOKEN=local" "$(cat "$c/cache-test/.env")"
-  eq "the branch is in the repository of the POCs" "$(git -C "$c" rev-parse HEAD)" \
-    "$(git -C "$C/pocs" rev-parse refs/heads/feat/cache-ttl)"
-  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open 2026-12-05-log-view custom/tools 2>&1)"
-  RC=$?
-  rc_is 1
-  has "custom/tools is not a repository yet: bash scripts/init-repo.sh --type tool --name <name> makes it"
-  has "aiwp update"
-  legacy_repo tools/log-viewer
-  # An older core made it with developer (born with the flow without qa).
-  git -C "$C/tools/log-viewer" switch -q -c developer
-  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open 2026-12-05-log-view custom/tools/log-viewer 2>&1)"
-  RC=$?
-  rc_is 0
-  has "attention: custom/tools/log-viewer is not in the repository of its type yet: aiwp update brings it (bash scripts/custom-repos.sh apply custom/tools)"
-  has "attention: custom/tools/log-viewer 1.0.0 (bash scripts/custom-repos.sh tag custom/tools/log-viewer 1.0.0), a published version with no tag"
-  has "path: .work/clones/2026-12-05-log-view/custom--tools--log-viewer"
-  lc="$R/.work/clones/2026-12-05-log-view/custom--tools--log-viewer"
-  eq "the legacy repository's branch" "$(git -C "$lc" rev-parse HEAD)" \
-    "$(git -C "$C/tools/log-viewer" rev-parse refs/heads/feat/log-view)"
-  printf 'echo view\n' >"$lc/view.sh"
-  git -C "$lc" add view.sh
-  OUT="$(PATH="$BASE/bin:$PATH" git -C "$lc" commit -q -m "feat: view" 2>&1)"
-  OUT="$(cd "$R" && PATH="$BASE/bin:$PATH" bash scripts/aiwp-cmds.sh gate 2026-12-05-log-view/custom--tools--log-viewer \
-    --test "test -f view.sh" 2>&1)"
-  RC=$?
-  rc_is 0
-  sha="$(git -C "$lc" rev-parse HEAD)"
-  mkdir -p "$R/.history/merge-orders"
-  printf 'order\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$R/.history/merge-orders/sess-merge"
-  OUT="$(cd "$R" && PATH="$BASE/bin:$PATH" CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=sess-merge \
-    bash scripts/aiwp-cmds.sh gate --merge 2026-12-05-log-view/custom--tools--log-viewer "$sha" 2>&1)"
-  RC=$?
-  rc_is 0
-  has "attention: custom/tools/log-viewer 1.0.0 (bash scripts/custom-repos.sh tag custom/tools/log-viewer 1.0.0), a published version with no tag"
-  eq "developer of the legacy repository holds the work" "$sha" "$(git -C "$C/tools/log-viewer" rev-parse developer)"
-}
-
-# pocs-tools-type-repos BR-4: the gate takes the work of a tool into developer of the repository of the tools: its
-# README with no "## How to test" block refuses before any test runs, naming the way out; --item-test gives the
-# command, run in the tool's folder; its checkout, on developer, follows, and main stays; validate.sh and docker are
-# stubs that pass.
-test_gate_takes_a_tool_of_its_own_in() {
-  fixture
-  local c sha main0
-  cp "$SCRIPTS/aiwp-gate.sh" "$SCRIPTS/agent-copy.py" "$R/scripts/"
-  cp "$SCRIPTS/lib/flow-merge.sh" "$SCRIPTS/lib/flow-lock.sh" "$SCRIPTS/lib/flow-close.sh" "$SCRIPTS/lib/flow-order.sh" \
-    "$R/scripts/lib/"
-  printf '#!/usr/bin/env bash\necho "PASS every check"\n' >"$R/scripts/validate.sh"
-  mkdir -p "$BASE/bin"
-  printf '#!/usr/bin/env bash\nexit 0\n' >"$BASE/bin/docker"
-  chmod +x "$BASE/bin/docker"
-  cr apply
-  main0="$(git -C "$C/tools" rev-parse main)"
-  OUT="$(cd "$R" && PATH="$BASE/bin:$PATH" bash scripts/aiwp-cmds.sh open 2026-12-05-log-filter custom/tools/log-viewer 2>&1)"
-  c="$R/.work/clones/2026-12-05-log-filter/custom--tools"
-  printf 'echo filter\n' >"$c/log-viewer/filter.sh"
-  git -C "$c" add log-viewer/filter.sh
-  OUT="$(PATH="$BASE/bin:$PATH" git -C "$c" commit -q -m "feat: filter" 2>&1)"
-  OUT="$(cd "$R" && PATH="$BASE/bin:$PATH" bash scripts/aiwp-cmds.sh gate 2026-12-05-log-filter/custom--tools 2>&1)"
-  RC=$?
-  rc_is 1
-  has "no test command for custom/tools/log-viewer (no fenced block under \"## How to test\" of its README"
-  has "or give --item-test <item>=<command>; no test ran"
-  OUT="$(cd "$R" && PATH="$BASE/bin:$PATH" bash scripts/aiwp-cmds.sh gate 2026-12-05-log-filter/custom--tools \
-    --item-test 'log-viewer=test -f filter.sh' 2>&1)"
-  RC=$?
-  rc_is 0
-  has "tests: custom/tools/log-viewer: test -f filter.sh"
-  has "passed: custom/tools/log-viewer"
-  sha="$(git -C "$c" rev-parse HEAD)"
-  # The person's /merge in the session, as the UserPromptSubmit hook records it.
-  mkdir -p "$R/.history/merge-orders"
-  printf 'order\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$R/.history/merge-orders/sess-merge"
-  OUT="$(cd "$R" && PATH="$BASE/bin:$PATH" CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=sess-merge \
-    bash scripts/aiwp-cmds.sh gate --merge 2026-12-05-log-filter/custom--tools "$sha" 2>&1)"
-  RC=$?
-  rc_is 0
-  hasnt "a published version with no tag"
-  eq "developer of the tools holds the work" "$sha" "$(git -C "$C/tools" rev-parse developer)"
-  eq "main of the tools did not move" "$main0" "$(git -C "$C/tools" rev-parse main)"
-  eq "the work tree of the tools follows" "echo filter" "$(cat "$C/tools/log-viewer/filter.sh")"
-  eq "custom/ untouched by the merge" "" "$(git -C "$C" status --porcelain)"
 }
 
 # The state of a POC of the repository of the POCs: inside the workspace, never "ignored"; the excluded one, which that

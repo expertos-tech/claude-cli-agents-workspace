@@ -29,7 +29,7 @@ STUB_LOG="$BASE_DIR/stub.log"
 FAKE_BIN="$BASE_DIR/fakebin"
 export STUB_LOG
 # The suites the gate must run, in order. The tree stubs exactly these.
-EXPECTED_SUITES="tests/test-projects-layout.sh tests/check-workspace/test-check-workspace.sh tests/guard-subagent-model/test-guard-subagent-model.sh tests/guard-bash/test-guard-bash.sh tests/setup-claude/test-setup-claude.sh tests/attempts/test-attempts.sh tests/index/test-index.sh tests/heavy-run/test-heavy-run.sh tests/aiwp-cmds/test-aiwp-cmds.sh tests/aiwp-cmds/test-aiwp-cmds-switch.sh tests/aiwp-gate/test-aiwp-gate.sh tests/git-flow/test-git-flow.sh tests/aiwp-project-state/test-aiwp-project-state.sh tests/custom-repos/test-custom-repos.sh tests/aiwp/test-aiwp.sh tests/aiwp-update/test-aiwp-update.sh tests/aiwp-update-list/test-aiwp-update-list.sh tests/pilot-mode/test-pilot-mode.sh tests/sync-env/test-sync-env.sh tests/run-tools/test-run-tools.sh tests/my-docker/test-my-docker.sh tests/docker-fix/test-docker-fix.sh tests/workspace-import/test-workspace-import.sh tests/workspace-import/test-workspace-import-folders.sh tests/workspace-import/test-workspace-import-git.sh tests/docker-network/test-docker-network.sh tests/playground/test-playground.sh tests/qa-copy/test-qa-copy.sh tests/sonar/test-sonar.sh tests/execute-before-commit/test-execute-before-commit.sh"
+EXPECTED_SUITES="tests/test-projects-layout.sh tests/check-workspace/test-check-workspace.sh tests/guard-subagent-model/test-guard-subagent-model.sh tests/guard-bash/test-guard-bash.sh tests/setup-claude/test-setup-claude.sh tests/attempts/test-attempts.sh tests/index/test-index.sh tests/heavy-run/test-heavy-run.sh tests/aiwp-cmds/test-aiwp-cmds-switch.sh tests/aiwp-gate/test-aiwp-gate.sh tests/git-flow/test-git-flow.sh tests/aiwp-project-state/test-aiwp-project-state.sh tests/custom-repos/test-custom-repos.sh tests/aiwp/test-aiwp.sh tests/aiwp-update/test-aiwp-update.sh tests/aiwp-update-list/test-aiwp-update-list.sh tests/pilot-mode/test-pilot-mode.sh tests/sync-env/test-sync-env.sh tests/run-tools/test-run-tools.sh tests/my-docker/test-my-docker.sh tests/docker-fix/test-docker-fix.sh tests/workspace-import/test-workspace-import.sh tests/workspace-import/test-workspace-import-folders.sh tests/workspace-import/test-workspace-import-git.sh tests/docker-network/test-docker-network.sh tests/playground/test-playground.sh tests/qa-copy/test-qa-copy.sh tests/sonar/test-sonar.sh tests/execute-before-commit/test-execute-before-commit.sh"
 # How many suites the gate has: a new suite changes one line of this file, not every count below.
 SUITE_COUNT="$(echo "$EXPECTED_SUITES" | wc -w | tr -d ' ')"
 PASS=0
@@ -2324,12 +2324,11 @@ test_gate_runs_only_the_suite_of_what_changed() {
   new_tree selection-lib
   put scripts/lib/projects.sh
   branch_gate
-  eq "a shared library runs the suites of the scripts that source it, or call one that does" "10" "$(grep -c '^suite ' "$STUB_LOG")"
+  eq "a shared library runs the suites of the scripts that source it, or call one that does" "9" "$(grep -c '^suite ' "$STUB_LOG")"
   eq "the projects layout suite" "1" "$(grep -c '^suite tests/test-projects-layout.sh' "$STUB_LOG")"
-  eq "the playground suite (aiwp-cmds.sh sources it)" "1" "$(grep -c '^suite tests/playground/' "$STUB_LOG")"
+  eq "the playground suite" "1" "$(grep -c '^suite tests/playground/' "$STUB_LOG")"
   eq "and the project state suite" "1" "$(grep -c '^suite tests/aiwp-project-state/' "$STUB_LOG")"
   eq "and the gate suite (its clean checks)" "1" "$(grep -c '^suite tests/aiwp-gate/' "$STUB_LOG")"
-  eq "and the work area suite (open)" "1" "$(grep -c '^suite tests/aiwp-cmds/' "$STUB_LOG")"
   eq "and the git flow suite (open)" "1" "$(grep -c '^suite tests/git-flow/' "$STUB_LOG")"
   eq "and the three import suites (bring)" "3" "$(grep -c '^suite tests/workspace-import/' "$STUB_LOG")"
   eq "and the custom repositories suite" "1" "$(grep -c '^suite tests/custom-repos/' "$STUB_LOG")"

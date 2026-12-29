@@ -37,7 +37,7 @@ import release_programs  # noqa: E402
 from command_support import PublicationLab  # noqa: E402
 
 UTC = datetime.timezone.utc
-# 01:30 UTC on 2026-12-28, the hour of the parity that crossed midnight UTC: 2026-12-27 still, three hours behind UTC.
+# 01:30 UTC on 2026-12-28, an hour past midnight UTC: 2026-12-27 still, three hours behind UTC.
 MOMENT = datetime.datetime(2026, 12, 28, 1, 30, tzinfo=UTC)
 BEHIND = 'XYZ3'  # a POSIX time zone three hours behind UTC
 AHEAD = 'XYZ-14'  # and one fourteen hours ahead of it

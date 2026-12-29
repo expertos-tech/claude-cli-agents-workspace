@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Scenarios of the git flow (scripts/git-flow.py and its wiring) in a throwaway workspace: projects/billing-api with a
 # bare remote holding developer, qa and main with their version tags, a stub for the secret scan, and clones made by
-# scripts/aiwp-cmds.sh open. Each group of scenarios is a stage of the flow; "locks" is the creation, commit and push
-# locks of the clones. Nothing real is touched: every remote is a folder of the test.
+# scripts/aiwp-cmds.sh open (open <type>/<slug> <repo> --work <work>), its record read through aiwp-cmds.sh record. Each
+# group of scenarios is a stage of the flow; "locks" is the creation, commit and push locks of the clones. Nothing real
+# is touched: every remote is a folder of the test. The publications (/promote, /bugfix, the adoption of qa) are the
+# unified command's, tested with it (components/scripts/aiwp-cmds/tests/).
+# The components of the command are those of AIWP_COMPONENTS, else the repository's components/scripts.
 # Run: bash scripts/tests/git-flow/test-git-flow.sh [--group <group>] [--only <test_name>] [--jobs <n>]
 # The scenarios run side by side, each in a process of its own (--jobs, default the processors; --jobs 1: one after
 # the other, in this process).
@@ -13,8 +16,12 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(cd "$HERE/../.." && pwd)"
+[ -n "${AIWP_COMPONENTS:-}" ] ||
+  AIWP_COMPONENTS="$(cd "$SCRIPTS/../../components/scripts" 2>/dev/null && pwd -P)" || AIWP_COMPONENTS=""
+[ -f "$AIWP_COMPONENTS/aiwp-cmds/aiwp-cmds.sh" ] || { echo "error: no components: set AIWP_COMPONENTS" >&2; exit 2; }
+export AIWP_COMPONENTS
 BASE="$(cd "$(mktemp -d)" && pwd -P)"
-# The read-only copy of main of custom/ (.work/custom-main/) is made writable again before it goes.
+# Anything a scenario left read-only (the rendered profile of the command, mode 444) is made writable before it goes.
 trap 'chmod -R u+w "$BASE" 2>/dev/null; rm -rf "$BASE"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
@@ -72,11 +79,13 @@ fixture() {
   REMOTE="$BASE/remote.$CURRENT.git"
   rm -rf "$R" "$REMOTE"
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/tmp"
-  cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" "$SCRIPTS/flow-migration.py" \
-    "$SCRIPTS/flow-migration.schema.json" "$SCRIPTS/index.py" "$SCRIPTS/index.schema.json" "$R/scripts/"
-  cp "$SCRIPTS/lib/aiwp-entry.sh" "$R/scripts/lib/"
-  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/index-driver.sh" "$SCRIPTS/lib/flow-migration.sh" \
-    "$R/scripts/lib/"
+  # The command's entry, its renderer of the profile and the git flow; the migration records of a fix (its point
+  # after_open) and the index they are pushed with.
+  cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-profile.py" "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" \
+    "$SCRIPTS/flow-migration.py" "$SCRIPTS/flow-migration.schema.json" "$SCRIPTS/index.py" \
+    "$SCRIPTS/index.schema.json" "$R/scripts/"
+  cp "$SCRIPTS/lib/aiwp-entry.sh" "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/index-driver.sh" \
+    "$SCRIPTS/lib/flow-migration.sh" "$R/scripts/lib/"
   git init -q --bare -b main "$REMOTE"
   local p="$R/projects/billing-api"
   git init -q -b main "$p"
@@ -120,6 +129,16 @@ run() {
   RC=$?
 }
 clone() { echo "$R/.work/clones/${2:-$W}/${1:-billing-api}"; }
+# The value of a key of the record of a clone's work branch (branch.<name>.<key>), read through the command.
+record_of() { # key, work (default W), path (default billing-api)
+  (cd "$R" && bash "$R/scripts/aiwp-cmds.sh" record "${2:-$W}/${3:-billing-api}" "$1" 2>/dev/null) | sed -n "s|^$1=||p"
+}
+# A session that rewrote the record of a clone, around the command and its guard: the record of the branch <from>
+# (its section branch.<from>) moved by git itself onto the local branch <to>, made at HEAD when the clone lacks it.
+record_moved() { # clone, from, to
+  git -C "$1" show-ref -q --verify "refs/heads/$3" || git -C "$1" branch -q "$3"
+  git -C "$1" config --rename-section "branch.$2" "branch.$3"
+}
 remote_sha() { git -C "$REMOTE" rev-parse -q --verify "$1" 2>/dev/null || echo none; }
 scans() { grep -c . "$SCAN_LOG" || true; }
 # Runs a git command in a clone through one of in_session, outside, with_old_release; output in OUT, status in RC.
@@ -150,28 +169,28 @@ quiet_commit() { # clone, file, content
 test_locks_open_starts_each_type_from_the_flow() {
   fixture
   local c
-  run open "$W" billing-api --branch feat/login-null
+  run open feat/login-null billing-api --work "$W"
   rc_is 0
   c="$(clone)"
   eq "feat/ from the tip of developer" "$(remote_sha developer)" "$(git -C "$c" rev-parse HEAD)"
-  eq "feat/ base" developer "$(git -C "$c" config aiwp.base)"
+  eq "feat/ base" developer "$(record_of base)"
   eq "feat/ pushed" "$(git -C "$c" rev-parse HEAD)" "$(remote_sha refs/heads/feat/login-null)"
-  run open 2026-12-05-qa-fix billing-api --branch fix-qa/login-null
+  run open fix-qa/login-null billing-api --work 2026-12-05-qa-fix
   rc_is 0
-  has "start: fix-qa/login-null starts from the last version of qa, v1.1.0-rc.1"
+  has "base: qa (${SHA_RC1:0:12}, tag=v1.1.0-rc.1)"
   c="$(clone billing-api 2026-12-05-qa-fix)"
   eq "fix-qa/ from the last version of qa, not its tip nor a tag only local" "$SHA_RC1" "$(git -C "$c" rev-parse HEAD)"
-  eq "fix-qa/ base" qa "$(git -C "$c" config aiwp.base)"
+  eq "fix-qa/ base" qa "$(record_of base 2026-12-05-qa-fix)"
   eq "fix-qa/ holds only its branch" fix-qa/login-null "$(git -C "$c" for-each-ref --format='%(refname:short)' refs/heads)"
   eq "the clone has the remote's tags only" "" "$(git -C "$c" tag --list v1.1.0-rc.9)"
   eq "fix-qa/ pushed" "$SHA_RC1" "$(remote_sha refs/heads/fix-qa/login-null)"
-  run open 2026-12-05-prod-fix billing-api --branch fix-main/login-null
+  run open fix-main/login-null billing-api --work 2026-12-05-prod-fix
   rc_is 0
-  has "start: fix-main/login-null starts from the last version of main, v1.0.0"
+  has "base: main (${SHA_V1:0:12}, tag=v1.0.0)"
   hasnt "hotfix:"
   c="$(clone billing-api 2026-12-05-prod-fix)"
   eq "fix-main/ from the last version of main" "$SHA_V1" "$(git -C "$c" rev-parse HEAD)"
-  eq "fix-main/ base" main "$(git -C "$c" config aiwp.base)"
+  eq "fix-main/ base" main "$(record_of base 2026-12-05-prod-fix)"
   eq "fix-main/ holds only its branch" fix-main/login-null "$(git -C "$c" for-each-ref --format='%(refname:short)' refs/heads)"
   eq "no hotfix mark any more (the bridge is gone)" "" "$(git -C "$c" config --get aiwp.hotfix)"
 }
@@ -182,37 +201,40 @@ test_locks_open_refuses_way_down_and_unknown_names() {
   local sha branch
   sha="$(remote_sha qa)"
   for branch in "fix-qa-${sha:0:7}/login-null" "fix-main-$SHA_V1/login-null"; do
-    run open "$W" billing-api --branch "$branch"
+    run open "$branch" billing-api --work "$W"
     rc_is 2
     has "created only by the way down of /bugfix"
     has "never by open"
   done
   for branch in qa main qa/login-null feat/qa fix-qa/main Feat/x deploy-qa/v1.1.0; do
-    run open "$W" billing-api --branch "$branch"
+    run open "$branch" billing-api --work "$W"
     rc_is 2
   done
-  run open "$W" billing-api --from-main
+  run open feat/login-null billing-api --work "$W" --from-main
   rc_is 2
   [ ! -e "$R/.work/clones/$W" ]; check "nothing created" $?
   eq "no work branch on the remote" "refs/heads/developer refs/heads/main refs/heads/qa" \
     "$(git -C "$REMOTE" for-each-ref --format='%(refname)' refs/heads | sort | tr '\n' ' ' | sed 's/ $//')"
 }
 
-# A missing permanent branch is named, before any clone; a repo before the adoption starts an ordinary branch from main.
+# A permanent branch the remote lacks is named, before any clone; a repo before the adoption starts an ordinary branch
+# from main, its start said pre-adoption.
 test_locks_open_names_a_missing_permanent_and_the_pre_adoption_base() {
   fixture
   git -C "$REMOTE" update-ref -d refs/heads/qa
-  run open "$W" billing-api --branch fix-qa/login-null
+  run open fix-qa/login-null billing-api --work "$W"
   rc_is 1
-  has "billing-api has no qa on its remote: a fix-qa/ branch starts from the last version of qa; nothing was created"
+  has "the base qa is not on origin"
+  has "the base of fix-qa/login-null: create qa there first"
+  has "nothing was created"
   [ ! -e "$R/.work/clones/$W" ]; check "nothing created" $?
   git -C "$REMOTE" update-ref -d refs/heads/developer
   git -C "$R/projects/billing-api" switch -q main
   git -C "$R/projects/billing-api" branch -q -D developer qa
-  run open "$W" billing-api --branch feat/login-null
+  run open feat/login-null billing-api --work "$W"
   rc_is 0
-  has "attention: billing-api has no developer (the git flow is not adopted there yet): feat/login-null starts from main"
-  eq "base main before the adoption" main "$(git -C "$(clone)" config aiwp.base)"
+  has "base: main ($(remote_sha main | cut -c1-12), pre-adoption)"
+  eq "base main before the adoption" main "$(record_of base)"
   eq "from the tip of main" "$(remote_sha main)" "$(git -C "$(clone)" rev-parse HEAD)"
   commit_as in_session "$(clone)" a.txt a
   rc_is 0
@@ -223,7 +245,7 @@ test_locks_open_names_a_missing_permanent_and_the_pre_adoption_base() {
 # the variable of the old release changes nothing (W-1); outside a session it is never blocked.
 test_locks_commit_lock() {
   fixture
-  run open "$W" billing-api --branch feat/login-null
+  run open feat/login-null billing-api --work "$W"
   local c head
   c="$(clone)"
   commit_as in_session "$c" ok.txt ok
@@ -233,10 +255,10 @@ test_locks_commit_lock() {
   head="$(git -C "$c" rev-parse HEAD)"
   commit_as in_session "$c" x.txt x
   rc_not
-  has "a commit in this clone goes only on feat/login-null, its own branch, never on fix-qa/other"
+  has "a commit in this path goes only on feat/login-null, its own branch, never on fix-qa/other"
   eq "nothing committed" "$head" "$(git -C "$c" rev-parse HEAD)"
-  # A session that also rewrote the clone's branch: the name is judged against the recorded base.
-  git -C "$c" config aiwp.branch fix-qa/other
+  # A session that also rewrote the clone's record onto that branch: the name is judged against the recorded base.
+  record_moved "$c" feat/login-null fix-qa/other
   commit_as in_session "$c" x.txt x
   rc_not
   has "fix-qa/other is a fix-qa/<slug> branch, based on qa, but this clone was opened from developer"
@@ -249,7 +271,7 @@ test_locks_commit_lock() {
   rc_is 0
   [ "$(git -C "$c" rev-parse HEAD)" != "$head" ]; check "a terminal commits" $?
   # A detached HEAD is no branch of the clone; a rebase of the clone's branch is.
-  git -C "$c" config aiwp.branch feat/login-null
+  record_moved "$c" fix-qa/other feat/login-null
   git -C "$c" switch -q feat/login-null
   git -C "$c" switch -q --detach
   commit_as in_session "$c" d.txt d
@@ -262,10 +284,10 @@ test_locks_commit_lock() {
   RC=$?
   rc_is 0
   eq "the rebase ends on the branch" feat/login-null "$(git -C "$c" symbolic-ref --short HEAD)"
-  # A commit on a permanent branch.
+  # A commit on a permanent branch the record was moved onto.
   git -C "$c" switch -q -c qa-copy
-  git -C "$c" config aiwp.branch qa
   git -C "$c" branch -q -m qa-copy qa
+  record_moved "$c" feat/login-null qa
   commit_as in_session "$c" p.txt p
   rc_not
   has "qa is a permanent branch"
@@ -275,7 +297,7 @@ test_locks_commit_lock() {
 # refused before any scan, with nothing pushed; the own branch pushes, and its deletion works.
 test_locks_push_lock_in_a_session() {
   fixture
-  run open "$W" billing-api --branch feat/login-null
+  run open feat/login-null billing-api --work "$W"
   local c ref before
   c="$(clone)"
   commit_as in_session "$c" a.txt a
@@ -284,26 +306,25 @@ test_locks_push_lock_in_a_session() {
     before="$(remote_sha "refs/heads/$ref")"
     git_as in_session "$c" push origin "HEAD:refs/heads/$ref"
     rc_not
-    has "a clone never pushes to $ref"
-    has "only /merge, /promote and /bugfix move it"
+    has "with the locks only refs/heads/feat/login-null is pushed, never refs/heads/$ref"
     eq "$ref untouched" "$before" "$(remote_sha "refs/heads/$ref")"
   done
   git -C "$c" tag v1.2.0
   git_as in_session "$c" push origin v1.2.0
   rc_not
-  has "a tag (v1.2.0) is created only by the flow"
+  has "never refs/tags/v1.2.0"
   eq "no tag pushed" none "$(remote_sha refs/tags/v1.2.0)"
   git -C "$c" tag -f -a -m moved v1.0.0 HEAD >/dev/null
   git_as in_session "$c" push -f origin v1.0.0
   rc_not
-  has "v1.0.0 is a published tag, and a published tag never moves"
+  has "never refs/tags/v1.0.0"
   eq "the published tag stays" "$SHA_V1" "$(git -C "$REMOTE" rev-parse 'v1.0.0^{commit}')"
   git_as in_session "$c" push origin --delete v1.1.0-rc.1
   rc_not
   eq "a published tag is never deleted" "$SHA_RC1" "$(remote_sha refs/tags/v1.1.0-rc.1)"
   git_as in_session "$c" push origin HEAD:refs/heads/feat/other
   rc_not
-  has "a clone pushes only its own branch feat/login-null, never refs/heads/feat/other"
+  has "with the locks only refs/heads/feat/login-null is pushed, never refs/heads/feat/other"
   eq "no other branch" none "$(remote_sha refs/heads/feat/other)"
   git_as in_session "$c" push origin HEAD:refs/notes/review
   rc_not
@@ -327,7 +348,7 @@ test_locks_push_lock_in_a_session() {
 # carrying the variable of the old release is held by the pre-push hook like any session command.
 test_locks_outside_a_session_only_the_scans_hold() {
   fixture
-  run open "$W" billing-api --branch feat/login-null
+  run open feat/login-null billing-api --work "$W"
   local c before
   c="$(clone)"
   commit_as outside "$c" a.txt a
@@ -340,18 +361,18 @@ test_locks_outside_a_session_only_the_scans_hold() {
   git -C "$c" tag v1.2.0
   git_as with_old_release "$c" push origin v1.2.0
   rc_not
-  has "a tag (v1.2.0) is created only by the flow"
+  has "never refs/tags/v1.2.0"
   eq "W-1: no tag pushed from a session" none "$(remote_sha refs/tags/v1.2.0)"
   before="$(remote_sha refs/heads/main)"
   git_as with_old_release "$c" push origin HEAD:refs/heads/main
   rc_not
-  has "a clone never pushes to main"
+  has "never refs/heads/main"
   eq "W-1: main untouched from a session" "$before" "$(remote_sha refs/heads/main)"
   quiet_commit "$c" s.txt "token LEAKED"
   before="$(remote_sha refs/heads/main)"
   git_as outside "$c" push origin HEAD:refs/heads/main
   rc_not
-  has "a secret in the commits above"
+  has "a secret in the commits that would leave"
   eq "the scan still refuses outside a session" "$before" "$(remote_sha refs/heads/main)"
 }
 
@@ -407,8 +428,8 @@ fi
 # Every scenario builds its own workspace and remotes in a folder of its own, so they run side by side: each as a
 # process of its own (this script with --only), --jobs at a time (default: the processors; GIT_FLOW_JOBS), the slow
 # groups first; the outputs are printed in the order of the tests. xargs -P keeps it portable (no wait -n on macOS).
-order="$(printf '%s\n' "$tests" | grep -E '^test_(bugfix|production|merge|promote)_' || true)"
-order="$order"$'\n'"$(printf '%s\n' "$tests" | grep -v -E '^test_(bugfix|production|merge|promote)_' || true)"
+order="$(printf '%s\n' "$tests" | grep -E '^test_(merge|content)_' || true)"
+order="$order"$'\n'"$(printf '%s\n' "$tests" | grep -v -E '^test_(merge|content)_' || true)"
 results="$BASE/results"
 mkdir -p "$results"
 # shellcheck disable=SC2016  # the variables of the inner bash, expanded when it runs
