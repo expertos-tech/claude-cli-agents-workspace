@@ -19,14 +19,14 @@ Read that file in full and follow it as the procedure, with the sections below o
   repository, below.
 - `scripts/pilot-mode.sh`: the root has no such script; the file is read and written as in "Mapping".
 - The start context line `Pilot mode: ...` of the product: the root learns the mode from `CLAUDE.md` "Pilot mode", a
-  work clone from the line of `tests/caw-session-index.py`.
+  work clone from the line of `scripts/caw-session-index.py`.
 
 ## Mapping
 
 | Product | Here |
 | --- | --- |
 | `rules/quality.md` "Verification mode" | the same rules, with the checks of "CAW rules" |
-| the task's Docker copy (`aiwp-cmds.sh up <work>/<clone>`) | `bash tests/caw-work.sh publish <work>`: by what changed |
+| the task's Docker copy (`aiwp-cmds.sh up <work>/<clone>`) | `bash scripts/caw-work.sh publish <work>`: by what changed |
 | `.claude/pilot-mode` of the installation | `.claude/pilot-mode.local.md` at the root, git-ignored, imported by `CLAUDE.md` "Pilot mode" |
 | `bash scripts/pilot-mode.sh show` | read `.claude/pilot-mode.local.md`: its line `` Pilot mode: `<mode>`. ``; missing, or another value: `assisted` |
 | `bash scripts/pilot-mode.sh set <mode>` | write `.claude/pilot-mode.local.md` with the Write tool, holding the one line `` Pilot mode: `<mode>`. `` |
@@ -40,10 +40,10 @@ Read that file in full and follow it as the procedure, with the sections below o
 - The detailed check, which the mode gives to the agent (`assisted`, `auto`) or to the owner (`manual`), goes by the
   kind of change: the installer, a product hook or `setup-claude.sh`, a test installation (`/caw-test-install`, the
   proof of their area); a script, the tests `execute-before-commit.sh` names; a tool of `workspace/tools/`, its copy
-  in its own `agent_` group; documentation alone, the rendered pages. `bash tests/caw-work.sh publish <work>` makes
+  in its own `agent_` group; documentation alone, the rendered pages. `bash scripts/caw-work.sh publish <work>` makes
   the copy and the test installation it decides on; what it says it did not publish is checked by kind all the same.
 - `manual`: one item per acceptance criterion of the request, with the command ready to copy and the expected result.
 - The file is always the root's, never a work clone's: in a session started in a clone
   (`.work/clones/<work>/claude-cli-agents-workspace`), read and write `../../../../.claude/pilot-mode.local.md`, four
-  levels up, in the root that holds `.work/clones/`: the same file `tests/caw-session-index.py` reads (`CLAUDE.md`
+  levels up, in the root that holds `.work/clones/`: the same file `scripts/caw-session-index.py` reads (`CLAUDE.md`
   "Pilot mode").

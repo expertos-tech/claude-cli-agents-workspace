@@ -22,7 +22,7 @@ makes them smaller; no test is removed or weakened.
 
 **Done when:** no module passes about 800 lines; every existing unit and end-to-end test passes unchanged in what it
 asserts; the state file of an import scanned before the split is read and applied by the split script (a scenario);
-`bash tests/check.sh --base origin/developer --i18n-pending` passes; each end-to-end suite stays under 60 s; the
+`bash scripts/check.sh --base origin/developer --i18n-pending` passes; each end-to-end suite stays under 60 s; the
 installed core still holds the new folder read-only (`/caw-test-install`).
 
 **Effort:** high: the import copies secrets and writes git folders; the tests are the guard of a change with no new

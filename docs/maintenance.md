@@ -33,17 +33,17 @@ The rules of that session are the root `CLAUDE.md` and `.claude/rules/`, six of 
   once where the check of that hook is installed: at this root (the
   sessions started here and in its work clones) or global (your user settings, `~/.claude/settings.json` and a copy
   in `~/.claude/hooks/`: every Claude Code session of the machine). The answer is kept in the git-ignored
-  `.claude/ask-question-format.local`; `python3 -I -B tests/caw-ask-question-format.py show` prints it, and
+  `.claude/ask-question-format.local`; `python3 -I -B scripts/caw-ask-question-format.py show` prints it, and
   `... set root` or `... set global` changes it. That question comes right after the preferred-language question
   when that one is asked. With `global`, a session start says so when the copy in `~/.claude/hooks/` is missing or
   differs from `workspace/scripts/ask-question-format.py` (outdated); `... set global` updates it. Never run
   `workspace/scripts/setup-claude.sh` inside `workspace/`; exercise hooks in a test installation
   (`/caw-test-install`).
 - The session names are the product's (`workspace/scripts/session-title.py` and `session-rename.py`), run by
-  `tests/caw-session-name.py` with this repository's profile, for a session at the root or in a work clone: `caw-NN`
+  `scripts/caw-session-name.py` with this repository's profile, for a session at the root or in a work clone: `caw-NN`
   for a session that runs no request; `/caw-request <name>` gives `caw-rq-<words>` from the request's `**Session:**` line
   (`/caw-request <text>`, a loose request, and `/caw-bugfix` with a description: a provisional name from the first
-  words of the text, replaced at once by the functional summary of `tests/caw-session-name.py summary`),
+  words of the text, replaced at once by the functional summary of `scripts/caw-session-name.py summary`),
   its closing board `caw-rq-done-<words>` and `/caw-merge` `caw-rq-closed-<words>`; `/caw-promote qa` gives
   `caw-release-qa`, then `caw-closed-release-qa`; `/caw-bugfix qa|main` gives `caw-fix-<words>`, `caw-fix-done-` and `caw-fix-closed-`
   (`/caw-bugfix --merge` keeps the name); the first save of
@@ -51,7 +51,7 @@ The rules of that session are the root `CLAUDE.md` and `.claude/rules/`, six of 
   their clone, in the session that wrote there, `caw-plan-closed-` or `caw-new-rq-closed-`. A name given is never
   the name of another running session of the machine. The root and its clones share one store, the git-ignored
   `.history/session-names/` of the root. Only the names run here: the product hook's orders and project warnings
-  never do (`tests/caw-order.py` records the owner's `/caw-promote` and `/caw-bugfix`).
+  never do (`scripts/caw-order.py` records the owner's `/caw-promote` and `/caw-bugfix`).
 
 ## The process
 
@@ -63,13 +63,14 @@ Detail in `.claude/rules/process.md`. A typo fix may skip plan and request.
 3. **Request**, with the owner's answers, in `maintainers/requests/`: objective, BR-n, AC-n, out of scope, and the stages
    with effort.
 4. **Execute** in stages, with subagents when worth it, always with explicit model and effort; the tests that
-   `workspace/scripts/execute-before-commit.sh` names, recorded by `bash tests/caw-work.sh run`, close each stage; the
+   `workspace/scripts/execute-before-commit.sh` names, recorded by `bash scripts/caw-work.sh run`, close each stage; the
    review comes once, at the merge.
 5. **Prove** in the request that makes the change, never again by using it: `/caw-merge` runs the tests the script
-   names with the base `origin/developer`, then `bash tests/check.sh --merge --base origin/developer --i18n-pending`,
+   names with the base `origin/developer`, then `bash scripts/check.sh --merge --base origin/developer --i18n-pending`,
    the validations of what changed; a promotion runs the validations, and a fix and a way down the validations and
-   the tests the script names with their base, no suite and no test installation. The proofs of the areas (`bash tests/check.sh --list`), the full run (`bash tests/check.sh --all`)
-   and `/caw-test-install` are tools, run when the owner asks or when the script's output names them.
+   the tests the script names with their base, no suite and no test installation. The proofs of the areas (`bash
+   scripts/check.sh --list`), the full run (`bash scripts/check.sh --all`) and `/caw-test-install` are tools, run when
+   the owner asks or when the script's output names them.
 6. **Close**: commits in Conventional Commits, one logical change each; push only when the owner asks. The product
    (`vX.Y.Z`) and the maintenance (`vmX.Y.Z`) are versioned by the git flow `developer` → `qa` → `main`:
    `/caw-promote` and `/caw-bugfix` ([releases](releases.md)).
@@ -82,7 +83,7 @@ The work of the maintainers, in the open. Nothing there reaches an installed wor
 | --- | --- |
 | `maintainers/plans/` | Designs: problem, options, recommendation, numbered decisions; `planning/` while written, `promoted/` once a request is built from one |
 | `maintainers/requests/to-do/` | Requests not started, `ready` or an idea with decisions open: approved plans, ideas, review findings. There is no backlog |
-| `maintainers/requests/doing/` | Requests in progress, from their start, the first commit of the work branch (`bash tests/caw-work.sh open ... --request`, run by `/caw-request`), until `/caw-merge`; no closing board offers them to run |
+| `maintainers/requests/doing/` | Requests in progress, from their start, the first commit of the work branch (`bash scripts/caw-work.sh open ... --request`, run by `/caw-request`), until `/caw-merge`; no closing board offers them to run |
 | `maintainers/requests/dev/` | Requests on `developer`, each with the "Execution" block of every merge (`/caw-merge`) |
 | `maintainers/requests/qa/`, `maintainers/requests/main/` | Requests promoted to `qa` and to `main`, moved in the version commit of `/caw-promote qa` and `/caw-promote main` |
 | `maintainers/archive/` | Requests and plans dropped (`--drop`) or archived (`/caw-archive`); read only when the owner asks |
@@ -90,10 +91,10 @@ The work of the maintainers, in the open. Nothing there reaches an installed wor
 
 Each collection (`requests/`, `plans/`, `archive/`) holds an `index.json`: the status, order, dependencies and steps
 of its items, written only by the product's `workspace/scripts/index.py` (`workspace/rules/index.md`). A session asks
-it through `bash tests/caw-work.sh index <command>` (`next` for what runs next, `list`, `find`, `show`, `check`),
+it through `bash scripts/caw-work.sh index <command>` (`next` for what runs next, `list`, `find`, `show`, `check`),
 never a table or a folder listing. Every move, the start, put back, drop, archive and repair included, is a commit of
-a work branch made by `bash tests/caw-work.sh`, and enters `developer` by `/caw-merge` like everything else. A
-request with several steps runs one step per session (`bash tests/caw-work.sh step start` and `step done`, the step
+a work branch made by `bash scripts/caw-work.sh`, and enters `developer` by `/caw-merge` like everything else. A
+request with several steps runs one step per session (`bash scripts/caw-work.sh step start` and `step done`, the step
 records in its work branch) and enters `developer` only after its last step: until then `/caw-merge` refuses it,
 naming the next step.
 
@@ -109,13 +110,13 @@ rule", "Mapping" (the product's names to this repository's: the human to the own
 `custom/requests/` to `maintainers/requests/`) and "CAW rules" (what only this repository does: its rows of hard
 rules, the public repository, the company-name warning). A line the product rule gains reaches the maintenance with
 no copy to update. The product file is read rather than imported: `claudeMdExcludes` blocks an `@` import from
-`workspace/`, and a file with `paths:` does not load through an import. `tests/check.sh` fails on a rule with a product
-counterpart that is not a layer, a layer whose product rule is gone, and a layer that lacks a section.
+`workspace/`, and a file with `paths:` does not load through an import. `scripts/check.sh` fails on a rule with a
+product counterpart that is not a layer, a layer whose product rule is gone, and a layer that lacks a section.
 
 When to read each rule is the session index. The product keeps its own index in `workspace/AGENTS.md` "Reference"
 ("read `rules/git.md` before a commit..."), loaded in every session of an installed workspace, and its SessionStart
 hook `workspace/scripts/session-index.py` gives it again, with the convention of the pointers, at the start of a
-session and after each compaction. Here the same hook runs through a thin wrapper, `tests/caw-session-index.py`, that
+session and after each compaction. Here the same hook runs through a thin wrapper, `scripts/caw-session-index.py`, that
 gives it this repository's paths: it reads that section, applies `.claude/session-index.md` (the rules the
 maintenance leaves out, such as `quality.md`; the words that map, such as the gate to `/caw-merge`; the rows only this
 repository has; the difference of its pointers) and gives the session a short list, one line per rule, with the task
@@ -130,14 +131,14 @@ The maintenance skills carry the prefix `caw-`, so they do not collide with the 
 purpose, so a change of flow in the product reaches them by itself: the first line of the body names the product skill
 (`@workspace/rules/skills/<name>/SKILL.md`, read in full as the procedure), then three sections win over it: "Ignore
 from the product skill", "Mapping" (the product's mechanics to this repository's: `bash scripts/aiwp-cmds.sh` to `bash
-tests/caw-work.sh`, the gate to `tests/check.sh`, `custom/requests/` to `maintainers/requests/`) and "CAW rules" (what
-only this repository does: the two changelogs, the two tag series of the product and of the maintenance, the
-translations at `/caw-promote qa`). `tests/check.sh` fails on a layer whose product skill is missing or that lacks a
+scripts/caw-work.sh`, the gate to `scripts/check.sh`, `custom/requests/` to `maintainers/requests/`) and "CAW rules"
+(what only this repository does: the two changelogs, the two tag series of the product and of the maintenance, the
+translations at `/caw-promote qa`). `scripts/check.sh` fails on a layer whose product skill is missing or that lacks a
 section. `/caw-check` and `/caw-test-install` have no product counterpart and are complete skills.
 
 | Skill | Arguments | What it does |
 | --- | --- | --- |
-| `/caw-check` | `[--merge \| --validations \| --all \| --list] [--base <ref>] [extra check.sh options]` | A tool the owner asks for: runs `tests/check.sh` in the mode asked (the merge's, the validations alone, the full run, the areas listing) and explains each failure |
+| `/caw-check` | `[--merge \| --validations \| --all \| --list] [--base <ref>] [extra check.sh options]` | A tool the owner asks for: runs `scripts/check.sh` in the mode asked (the merge's, the validations alone, the full run, the areas listing) and explains each failure |
 | `/caw-commit` | `[--all]` | One Conventional Commit per logical change of the session, by path, in its work clone (the clone's hooks push it); at the root it refuses |
 | `/caw-draft-prompt` | `[screen] [text \| path] \| --drop <name> [reason] [--by <name>]` | Organizes a loose text into a draft plan in `maintainers/plans/planning/`, in the owner's language, recorded in the index with a criticality and a priority, written and committed in a `docs/<slug>` work clone; `screen` only prints it; `--drop` drops a plan in `planning` |
 | `/caw-new-request` | `[ideas \| plan \| path] \| --status [...]` | Turns ideas, or a plan of `/caw-draft-prompt`, into a request in `to-do` recorded in the index, written and committed in a work clone for `/caw-merge`, never started, asking only what has no best alternative and nothing the plan already decided; a summary on screen; `--status` lists what exists, from the index |
@@ -156,13 +157,13 @@ A session at the root starts in `assisted` unless `.claude/pilot-mode.local.md` 
 otherwise: the root `CLAUDE.md` "Pilot mode" says so and imports that file, and a missing import is skipped silently,
 so the root needs no hook for it. A session started in a work clone loads the root `CLAUDE.md` but not that import
 (Claude Code skips an import outside the folder the session started in), so the session index hook
-`tests/caw-session-index.py` reads the root's file there and adds the line `Pilot mode: ...` to the start context;
+`scripts/caw-session-index.py` reads the root's file there and adds the line `Pilot mode: ...` to the start context;
 there is one mode per root, never per clone. In `assisted` the session reads `.claude/assisted.md`, a layer over the product's
 `workspace/rules/assisted.md` with the maintenance's situations: the first reply of a session, a change with no
 request, a commit or push on `developer`, `qa` or `main`, something private in a file to commit, a new task after a
 closing board, a translation between promotions. Each box waits for a choice: continue, don't show that group again in this
 session, or the better way where there is one. `/caw-pilot auto` writes `auto` to the file and the boxes stop for good;
-`/caw-pilot assisted` brings them back. `tests/check.sh` checks `.claude/assisted.md` like the other layers.
+`/caw-pilot assisted` brings them back. `scripts/check.sh` checks `.claude/assisted.md` like the other layers.
 
 ## Subagents
 
@@ -185,26 +186,26 @@ hooks, the installer, security and risky actions (`.claude/rules/models.md`); a 
 The default is no subagent. Subagents never commit or push: the main session does. Each run works in one profile
 (`workspace/rules/models.md` "Profiles"): `/caw-request` as the developer, `/caw-new-request` as the architect,
 `/caw-merge` with the reviewer and, for code, the qa; `/caw-profile <profile> <task>` runs one task in one profile.
-The four agents of `.claude/agents/` are layers over the product's, checked by `tests/check.sh` (caw-layers).
+The four agents of `.claude/agents/` are layers over the product's, checked by `scripts/check.sh` (caw-layers).
 
 ## Where the work happens
 
-- **One command:** `bash tests/caw-work.sh` is the maintenance's entry of the product's work-branch command: it runs
+- **One command:** `bash scripts/caw-work.sh` is the maintenance's entry of the product's work-branch command: it runs
   `components/scripts/aiwp-cmds/` with the profile `maintenance.json` there (`--help` lists every command). It needs
   `AIWP_COMPONENTS=<repository root>/components/scripts` and refuses without it. A Claude Code session gets it at its
   start; a terminal, the owner's runner included, and `/caw-test-install` run there export it:
   `export AIWP_COMPONENTS=<repository root>/components/scripts`. A session that started before the variable was written
   gets it when resumed.
 - **In a clone:** `/caw-request` opens a clone of the repository at `.work/clones/<yyyy-mm-dd>-<slug>/`, on a work branch
-  `<type>/<slug>`, and works only there, with no prompt: `bash tests/caw-work.sh` is allowed, and the clone's hooks push
-  the branch after each commit, once the checks of what may not leave pass (local env files and the secret scan, which
-  needs Docker). The start of a request is the first commit of that branch (`open <type>/<slug> --request <name>`). A
-  prompt shows one thing: what needs authorization runs alone, in its own call. The one prompt of a task is the push of
-  `developer` by `/caw-merge`; under the owner's `/caw-promote` and `/caw-bugfix --merge`, the pushes and tags of the
-  flow ask nothing (`bash tests/caw-work.sh promote`, `bugfix`).
-- **The root guard:** in a session, `tests/caw-guard.sh` (before each Bash call and each write), the git facade
-  `tests/facade/git` (first on the session's PATH) and the hooks of the clones refuse a move of `qa`, `main` or a tag
-  outside the flow, a write inside a `.git` folder, and what skips the hooks of a clone; `tests/caw-order.py` records
+  `<type>/<slug>`, and works only there, with no prompt: `bash scripts/caw-work.sh` is allowed, and the clone's hooks
+  push the branch after each commit, once the checks of what may not leave pass (local env files and the secret scan,
+  which needs Docker). The start of a request is the first commit of that branch (`open <type>/<slug> --request
+  <name>`). A prompt shows one thing: what needs authorization runs alone, in its own call. The one prompt of a task is
+  the push of `developer` by `/caw-merge`; under the owner's `/caw-promote` and `/caw-bugfix --merge`, the pushes and
+  tags of the flow ask nothing (`bash scripts/caw-work.sh promote`, `bugfix`).
+- **The root guard:** in a session, `scripts/caw-guard.sh` (before each Bash call and each write), the git facade
+  `scripts/facade/git` (first on the session's PATH) and the hooks of the clones refuse a move of `qa`, `main` or a tag
+  outside the flow, a write inside a `.git` folder, and what skips the hooks of a clone; `scripts/caw-order.py` records
   the owner's `/caw-promote` and `/caw-bugfix`. Outside a session (a terminal) the locks of the flow step aside.
 - **Nothing committed at the root:** every change, plans and requests included, is written and committed in a work
   clone and enters `developer` by `/caw-merge`, the moves of the index of `maintainers/` included; the root gets only
@@ -218,7 +219,7 @@ Only when the owner asks. Running it is the owner's order for the pushes it make
 
 - **From a clone:** merge `origin/developer` into the clone, write the changelogs, run the tests that
   `execute-before-commit.sh` names with the base `origin/developer`, then
-  `bash tests/check.sh --merge --base origin/developer --i18n-pending` (the validations of the difference), then the
+  `bash scripts/check.sh --merge --base origin/developer --i18n-pending` (the validations of the difference), then the
   review of the difference ([reviews](#reviews)). Only then, at the root, fast-forward `developer` to the clone's
   commit, push it, delete the work branch and the clone.
 - **A clone of plans and requests** (`docs/<slug>`, of `/caw-draft-prompt` or `/caw-new-request`; or of a drop, an
@@ -255,15 +256,15 @@ It never merges with a failing check or an open BLOCKER, and never rewrites `dev
 
 ## Local telemetry receiver
 
-An optional source of real use: `tests/caw-telemetry.py` receives the Claude Code OpenTelemetry of the sessions of an
+An optional source of real use: `scripts/caw-telemetry.py` receives the Claude Code OpenTelemetry of the sessions of an
 installed workspace on the same machine. The default sources of the usage log stay the hooks and the transcripts, with
 no service running; the receiver runs only when you start it.
 
 ```bash
-python3 -I -B tests/caw-telemetry.py start --background   # listens on 127.0.0.1:14318 (--port, 0 for a free one)
-python3 -I -B tests/caw-telemetry.py status
-python3 -I -B tests/caw-telemetry.py env                  # the variables a sending session needs
-python3 -I -B tests/caw-telemetry.py stop
+python3 -I -B scripts/caw-telemetry.py start --background   # listens on 127.0.0.1:14318 (--port, 0 for a free one)
+python3 -I -B scripts/caw-telemetry.py status
+python3 -I -B scripts/caw-telemetry.py env                  # the variables a sending session needs
+python3 -I -B scripts/caw-telemetry.py stop
 ```
 
 - **Local only:** it listens on `127.0.0.1` and refuses any other bind address, so another machine cannot reach it;
@@ -279,17 +280,18 @@ python3 -I -B tests/caw-telemetry.py stop
 - **Sending:** `env` prints the variables of a sending session: `CLAUDE_CODE_ENABLE_TELEMETRY=1`, the `otlp` logs and
   metrics exporters, `OTEL_EXPORTER_OTLP_PROTOCOL=http/json`, the endpoint on `127.0.0.1` and its port, and
   `OTEL_LOG_USER_PROMPTS=0` and `OTEL_LOG_TOOL_DETAILS=0`. The product's usage-log flag sets the same seven lines in
-  the installed workspace, which holds the contract itself (an installation has no `tests/`). The product's
-  observability stack (`workspace/tools/observability/`) is a separate destination, with its own settings in
-  `~/.claude/settings.json`; while `--otel` is on, the workspace's own `.claude/settings.local.json` wins for its
-  sessions.
+  the installed workspace, which holds the contract itself (an installation has no
+  `scripts/caw-telemetry.py`). The product's observability stack (`workspace/tools/observability/`) is a separate
+  destination, with its own settings in `~/.claude/settings.json`; while `--otel` is on, the workspace's own
+  `.claude/settings.local.json` wins for its sessions.
 - **A test installation:** with the receiver running, in the installed workspace (a test installation of
   `/caw-test-install`, under `tmp/`) run `python3 -I -B scripts/usage-log.py on --otel` (or
   `on --otel http://127.0.0.1:<port>` for another port of `env`), then open a new Claude Code session there: a session
   already running keeps its environment. `status` there shows the endpoint; `off`, or `on` without `--otel`, takes
   back only the keys it added to `.claude/settings.local.json`. An endpoint that is not `127.0.0.1` or `localhost` is
   refused.
-- **Proof:** `python3 tests/test-caw-telemetry.py` (the area `telemetry-receiver` of `bash tests/check.sh --list`).
+- **Proof:** `python3 scripts/tests/test-caw-telemetry.py` (the area `telemetry-receiver` of `bash scripts/check.sh
+  --list`).
 
 ## Public repository
 

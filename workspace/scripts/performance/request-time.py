@@ -43,7 +43,7 @@ FORMAT = 1
 
 # The classes of commands. A Bash call gets the first class one of its simple commands matches: proof, git, read, and
 # other when none does. Change the lists here when a script or a tool changes name or role.
-#   scripts      patterns over a script's base name and its arguments (bash tests/check.sh --all -> 'check.sh --all');
+#   scripts      patterns over a script's base name and its arguments (bash scripts/check.sh --all -> 'check.sh --all');
 #                the proof is named by the base name
 #   named        key -> pattern over the path and the arguments of a script no list of scripts knows, of git
 #                included; the proof is named by the key

@@ -46,7 +46,7 @@
     "before_close": ["python3", "-I", "-B", "{root}/components/scripts/aiwp-cmds/lib/points.py", "--profile", "{profile}", "before_close"],
     "status": ["python3", "-I", "-B", "{root}/components/scripts/aiwp-cmds/lib/points.py", "--profile", "{profile}", "status"]
   },
-  "command": "bash tests/caw-work.sh",
+  "command": "bash scripts/caw-work.sh",
   "caller": {
     "scripts": "components/scripts",
     "session_env": "CLAUDE_CODE_SESSION_ID",
@@ -60,7 +60,7 @@
       "date": "local",
       "orders": {
         "folder": ".history/merge-orders",
-        "root": ["python3", "-I", "-B", "{root}/tests/lib/caw_common.py", "main-root", "{root}"],
+        "root": ["python3", "-I", "-B", "{root}/scripts/lib/caw_common.py", "main-root", "{root}"],
         "commands": {"promote": "/caw-promote", "bugfix": "/caw-bugfix"}
       },
       "version": {
@@ -111,14 +111,14 @@
     "programs": {
       "git_flow": "workspace/scripts/git-flow.py",
       "index": "workspace/scripts/index.py",
-      "session_names": "tests/caw-session-name.py"
+      "session_names": "scripts/caw-session-name.py"
     },
     "index": {
       "status": [
         "--run-command", "/caw-request", "--plan-command", "/caw-new-request", "--works-source", "caw-work.sh status",
-        "--close-command", "bash tests/caw-work.sh close"
+        "--close-command", "bash scripts/caw-work.sh close"
       ],
-      "repairs": ["--index-command", "bash tests/caw-work.sh index"]
+      "repairs": ["--index-command", "bash scripts/caw-work.sh index"]
     },
     "secret_scan": {
       "compose": "workspace/docker/compose.yaml",
@@ -148,7 +148,7 @@
       "publish": {
         "run": [
           "bash", "{command}/caw-publish.sh", "--profile", "{profile}",
-          "--agent-copy", "{root}/workspace/scripts/agent-copy.py", "--proofs", "{root}/tests/proofs.py",
+          "--agent-copy", "{root}/workspace/scripts/agent-copy.py", "--proofs", "{root}/scripts/proofs.py",
           "--base", "developer", "--tools", "workspace/tools", "--custom", "workspace/custom",
           "--install-script", "tests/test-install.sh",
           "--installed", "~/Development/ai-workspace", "--installed-env", "AIWP_WORKSPACE",

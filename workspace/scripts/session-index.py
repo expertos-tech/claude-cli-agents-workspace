@@ -10,8 +10,8 @@ the own rules of custom/my-rules/ ("when touching the files its paths: names", o
 same files merge their triggers. Source "compact" opens the text with a line saying the rules read before it are gone.
 
 One implementation serves an installed workspace (the defaults, PROFILE) and the maintenance of the product's
-repository, whose tests/caw-session-index.py loads this module and calls main() with its own Profile: the index file and
-the prefix of its paths, a layer file over the index (files left out, trigger words replaced, rows added, its own
+repository, whose scripts/caw-session-index.py loads this module and calls main() with its own Profile: the index file
+and the prefix of its paths, a layer file over the index (files left out, trigger words replaced, rows added, its own
 pointers text after the product's), and the layer each product rule has; only these values differ.
 
 A hook never breaks a session start: any failure (a missing file or section, a malformed line, an index too long) still

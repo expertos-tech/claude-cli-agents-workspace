@@ -4,6 +4,31 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### One command for the product and the maintenance (minor)
+
+#### Changed
+
+- `aiwp-cmds.sh` runs the work-branch command of the components with the product's profile; its commands, options
+  and outputs stay as they were.
+- An installation carries the components in `scripts/components/`, read only and updated with the core;
+  `setup-claude.sh` sets `AIWP_COMPONENTS` for the session.
+- The gate, the hooks and the scripts read the record of a work branch (`branch.<name>.*`); a clone opened by an
+  older version is adopted with nothing lost.
+- The flow guard protects the record of a work branch and refuses a rename or copy of a recorded branch.
+- A company, customer or project name in what goes to a public repository or into a report is checked by the session
+  reading that text before the commit, the push or the report, no longer by a script.
+
+#### Removed
+
+- The company-terms check of the gate, `custom/core-terms.txt` and `AIWP_TERMS_FILE`.
+- The old flow scripts (`aiwp-flow.sh` and its libraries), replaced by the components.
+
+#### After updating
+
+- Restart Claude Code after `aiwp update` (`aiwp` runs `setup-claude.sh`, which sets `AIWP_COMPONENTS`); to run
+  `scripts/aiwp-cmds.sh` in your own terminal, `export AIWP_COMPONENTS=<workspace>/scripts/components` first.
+- Finish a `/promote main` of a repository of `custom/` left half done before updating: the update refuses it.
+
 ### Changelog update (patch)
 
 #### Changed

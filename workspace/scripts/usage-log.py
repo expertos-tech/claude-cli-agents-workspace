@@ -35,7 +35,7 @@ SessionStart) are read from there. The state of the "message" events, the point 
 ended at, lives in .work/usage-log/sessions/<session>.json.
 
 Telemetry (product-urgent-fixes BR-14): `on --otel [<endpoint>]` also points the next sessions of the workspace at a
-local OpenTelemetry receiver (the maintenance's tests/caw-telemetry.py; default http://127.0.0.1:14318; only
+local OpenTelemetry receiver (the maintenance's scripts/caw-telemetry.py; default http://127.0.0.1:14318; only
 http://127.0.0.1:<port> or http://localhost:<port>, anything else refused, exit 2: nothing leaves the machine). It
 writes into "env" of .claude/settings.local.json (the person's file, which setup-claude.sh never touches), merged with
 what is there, atomically, the file's other keys and mode kept:
@@ -565,7 +565,7 @@ def loopback_endpoint(value):
 
 def otel_env(endpoint):
     """The environment a session needs to send its telemetry to the receiver at endpoint, prompts and tool details
-    off; the maintenance's tests/caw-telemetry.py env prints this one (an installation has no tests/)."""
+    off; the maintenance's scripts/caw-telemetry.py env prints this one (an installation has no caw-telemetry.py)."""
     return {
         'CLAUDE_CODE_ENABLE_TELEMETRY': '1',
         'OTEL_LOGS_EXPORTER': 'otlp',

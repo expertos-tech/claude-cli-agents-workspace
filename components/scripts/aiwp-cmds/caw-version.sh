@@ -336,7 +336,7 @@ write() {
   else
     echo "proof: the maintenance unchanged since qa (only its records and documents: $records_said)"
   fi
-  echo "proof: no suite and no test installation: each area was proven by the request that changed it (tests/proofs.json); the validations of what it promotes"
+  echo "proof: no suite and no test installation: each area was proven by the request that changed it (scripts/proofs.json); the validations of what it promotes"
 }
 
 # newest_candidate: "<tag> <commit>" of the newest candidate of the maintenance qa holds, or nothing.
@@ -433,7 +433,7 @@ write_main() {
   else
     echo "proof: the maintenance unchanged since ${mbase:-the first commit} (only its records and documents: $records_said)"
   fi
-  echo "proof: no suite and no test installation: each area was proven by the request that changed it (tests/proofs.json); the validations of what it promotes"
+  echo "proof: no suite and no test installation: each area was proven by the request that changed it (scripts/proofs.json); the validations of what it promotes"
   echo "proof: the documents from main $(git -C "$repo" rev-parse --short=12 "$main"), the root $changelog among them: the publication proves them"
 }
 

@@ -15,7 +15,7 @@ The sections below win where they differ.
 | the person, the human | the owner |
 | `/question` | `/caw-question` |
 | `AGENTS.md` points at this file | the root `CLAUDE.md` points at this layer |
-| `scripts/ask-question-format.py check`, naming `/question` | `tests/caw-ask-question-format.py check`, the product's check naming `/caw-question` |
+| `scripts/ask-question-format.py check`, naming `/question` | `scripts/caw-ask-question-format.py check`, the product's check naming `/caw-question` |
 | `rules/assisted.md` | `.claude/assisted.md` |
 
 ## CAW rules

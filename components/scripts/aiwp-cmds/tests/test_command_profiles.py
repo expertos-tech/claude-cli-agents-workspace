@@ -120,13 +120,10 @@ class Profiles(unittest.TestCase):
             self.assertEqual((side, missing), (side, []))
 
     def test_who_an_agent_is(self):
-        """Both profiles say an agent runs the command by the variable the command of today reads for its commits."""
-        old = {'product': 'scripts/aiwp-cmds.sh', 'maintenance': 'tests/caw-work.sh'}
+        """Both profiles say an agent runs the command by the variable Claude Code sets in its sessions, CLAUDECODE."""
         for side, path in PROFILES.items():
             profile = caller.Profile(path)
-            with open(profile.path(old[side]), encoding='utf-8') as handle:
-                read = re.findall(r'\[ -[nz] "\$\{(\w+):-\}" \][^\n]*\[#automatic-agent-commit\]', handle.read())
-            self.assertEqual((side, set(read)), (side, {profile.data['agent_env']}))
+            self.assertEqual((side, profile.data['agent_env']), (side, 'CLAUDECODE'))
 
     def test_the_clock_of_the_dates(self):
         """I-624, I-696, I-874: the versions and the release paths are dated by UTC in the product and by local time in

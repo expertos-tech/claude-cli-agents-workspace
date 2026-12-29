@@ -11,7 +11,7 @@ registry, every running session of the machine, plus that store; a name the work
 another running session). These are the names, commands and folders of an installed workspace, the defaults of the
 Profile of session-rename.py; the maintenance of the product's repository runs title_for alone (the names, never the
 orders nor the warning) with a profile of its own (caw-NN, /caw-request, caw-rq-<words>...), through its
-tests/caw-session-name.py. The names below are those of a workspace with no tag; with the tag of .claude/workspace-tag
+scripts/caw-session-name.py. The names below are those of a workspace with no tag; with the tag of .claude/workspace-tag
 (scripts/workspace-tag.py) they are ai-<tag>-NN, <tag>-rq-<words>, <tag>-fix-<words>, ai-<tag>-release-<project>, and
 the number NN counts only the sessions of that tag:
 - SessionStart startup or fork: ai-workspace-NN at once, NN one more than the highest among the numbered sessions

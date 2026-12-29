@@ -12,4 +12,8 @@ set -euo pipefail
 
 [ $# -eq 3 ] || { echo "error: usage: caw-plan-qa.sh <worktree> <base> <commit>" >&2; exit 2; }
 cd "$1"
-exec bash tests/check.sh --validations --base "$2" --i18n-pending
+# The maintenance's scripts: scripts/, or tests/ in a tree from before their move (a fix of qa or main cut before
+# the promotion that carries it; until the request remove-tests-stubs).
+dir=scripts
+[ -f scripts/check.sh ] || [ ! -f tests/check.sh ] || dir=tests
+exec bash "$dir/check.sh" --validations --base "$2" --i18n-pending

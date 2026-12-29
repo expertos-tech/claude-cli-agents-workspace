@@ -1,0 +1,15 @@
+{
+  "id": "03-caw-work-logic",
+  "class": "logic",
+  "file": "scripts/caw-work.sh",
+  "description": "_autopush of an amend runs the push hook again instead of doing nothing (its post-commit pushed already)",
+  "expect": "scripts/tests/test-caw-entry.sh, the test test_legacy_autopush_amend_does_nothing",
+  "edits": [
+    {
+      "find": [
+        "    [ \"${1:-}\" != _autopush ] || [ \"${3:-}\" != amend ] || exit 0"
+      ],
+      "replace": ""
+    }
+  ]
+}

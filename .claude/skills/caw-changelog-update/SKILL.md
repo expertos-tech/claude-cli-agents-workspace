@@ -19,7 +19,7 @@ Read that file in full and follow it as the procedure, with the sections below o
   here the two changelogs of this repository ("CAW rules").
 - Steps 2 and 3, the request written in `custom/requests/to-do/` and moved to `doing` by `open --request`, and the
   flow probe of `start`: here the request is born in the clone, recorded and moved to `doing` there, in the commit of
-  the numbering ("CAW rules"); `bash tests/caw-work.sh open ... --request` and the eligibility of `index next` do not
+  the numbering ("CAW rules"); `bash scripts/caw-work.sh open ... --request` and the eligibility of `index next` do not
   apply to it, since this skill is its execution, and no operation of `.claude/flow-probe.md` runs.
 - Step 4's rewrite of the request in `custom/`: the request is written after the numbering, in the clone, from the
   versions written there.
@@ -31,10 +31,10 @@ Read that file in full and follow it as the procedure, with the sections below o
 | `python3 -I scripts/changelog-update.py`, `scripts/git-flow.py` | `python3 -I workspace/scripts/changelog-update.py`, `workspace/scripts/git-flow.py`, from the root |
 | the repository and its `CHANGELOG.md` | this repository: `product` is `workspace/CHANGELOG.md`, `maintainer` the root `CHANGELOG.md` |
 | step 1 at `origin/<base>` | `git fetch -q origin`, then `number --repo . --at origin/developer --json <file>` at the root, each file |
-| `bash scripts/aiwp-cmds.sh open <work> <repo>... --branch docs/changelog-update-<date> --request <name>` | `bash tests/caw-work.sh open docs/changelog-update-<yyyy-mm-dd>` (`-2`, `-3` when the remote holds it): one clone for both files, with no `--request` |
+| `bash scripts/aiwp-cmds.sh open <work> <repo>... --branch docs/changelog-update-<date> --request <name>` | `bash scripts/caw-work.sh open docs/changelog-update-<yyyy-mm-dd>` (`-2`, `-3` when the remote holds it): one clone for both files, with no `--request` |
 | `number --repo .work/clones/<work>/<clone>`, `check --repo ...` | the same, `--repo .work/clones/<work>/claude-cli-agents-workspace`, each file |
-| the Markdown lint, `bash scripts/validate.sh --path <clone> --only markdown ...` | `bash tests/caw-work.sh run <work> -- bash tests/check.sh --validations --base origin/developer --i18n-pending`: the validations of the difference, which lint every changed Markdown file, the root's included |
-| `custom/requests/to-do/<name>.md`, `bash scripts/aiwp-cmds.sh index ...` | `maintainers/requests/doing/<name>.md` of the clone, `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index ...` |
+| the Markdown lint, `bash scripts/validate.sh --path <clone> --only markdown ...` | `bash scripts/caw-work.sh run <work> -- bash scripts/check.sh --validations --base origin/developer --i18n-pending`: the validations of the difference, which lint every changed Markdown file, the root's included |
+| `custom/requests/to-do/<name>.md`, `bash scripts/aiwp-cmds.sh index ...` | `maintainers/requests/doing/<name>.md` of the clone, `bash scripts/caw-work.sh run <work> -- bash scripts/caw-work.sh index ...` |
 | `focus=<the project, or custom>` | no `focus` (one project here); `target=product`, `maintenance` or `both`, by the files numbered |
 | the commit of the changelog alone | one commit of the numbered files with the request and `maintainers/requests/index.json` ("CAW rules") |
 | `/merge` | `/caw-merge` from the clone |
@@ -58,8 +58,8 @@ Read that file in full and follow it as the procedure, with the sections below o
 - One commit, in the clone, by path: the numbered changelogs, `maintainers/requests/doing/<name>.md` and
   `maintainers/requests/index.json`, its message in the clone's `tmp/caw-commit-msg.txt`,
   `docs(changelog): number the Unreleased into versions` with one body line per file (`<file>: <first> to <top>`);
-  `bash tests/caw-work.sh run <work> -- git add -A -- <paths>`, then `... -- git commit -F tmp/caw-commit-msg.txt --
+  `bash scripts/caw-work.sh run <work> -- git add -A -- <paths>`, then `... -- git commit -F tmp/caw-commit-msg.txt --
   <paths>`. The clone's hooks push it.
 - `/caw-merge` takes the clone like any other, with its "A changelog update": no entry in either changelog, and the
-  request moved to `dev` by `bash tests/caw-work.sh merged <work> --request <name>`, since the work records none.
+  request moved to `dev` by `bash scripts/caw-work.sh merged <work> --request <name>`, since the work records none.
 - The footer: `--work .work/clones/<work>`.

@@ -1,5 +1,6 @@
 ---
 paths:
+  - "scripts/**"
   - "tests/**"
   - "install.sh"
   - "**/*.sh"
@@ -23,12 +24,14 @@ The sections below win where they differ; its `paths:` do not limit it here.
 | Product | Here |
 | --- | --- |
 | `scripts/`, `scripts/README.md`, `scripts/tests/`, `scripts/check-workspace.sh` | `workspace/scripts/`, its `README.md`, `workspace/scripts/tests/`, `workspace/scripts/check-workspace.sh` |
-| `bash scripts/aiwp-cmds.sh run <work>/<clone> -- <command>` | `bash tests/caw-work.sh run <work> -- <command>` |
+| `bash scripts/aiwp-cmds.sh run <work>/<clone> -- <command>` | `bash scripts/caw-work.sh run <work> -- <command>` |
 | `tmp/` of the workspace | `tmp/` of this repository, for the maintenance's own tools; a script of `workspace/scripts/` run from the root writes its `tmp/` under `workspace/tmp/` (git-ignored), as `qa-copy.py` does |
 | `.work/` of the workspace | `.work/` of this repository |
 
 ## CAW rules
 
+- The maintenance's own scripts live in `scripts/` and their tests in `scripts/tests/`; the product's `scripts/` is
+  `workspace/scripts/` ("Mapping").
 - Follow the style of `workspace/scripts/`: `set -euo pipefail` or `-uo` with explicit checks (a command handed to
   the owner to run in a terminal: the product's exception, a file with no `set -e`), a `--help` with usage, what it
   does and examples, exit codes `0` success, `1` a failed check, `2` a usage error.
@@ -37,11 +40,11 @@ The sections below win where they differ; its `paths:` do not limit it here.
 - Lint and format through the product's containers, the same the gate uses: shellcheck
   (`bash workspace/scripts/validate.sh --only shell`), ruff check and ruff format with
   `workspace/docker/config/ruff.toml` (`--only python`). The validations of `/caw-merge`
-  (`bash tests/check.sh --merge --base origin/developer --i18n-pending`) run them on the changed files.
-- A script's tests are the proof of its area (`tests/proofs.json`, `bash tests/check.sh --list`); a stage runs those
-  `execute-before-commit.sh` names, through `bash tests/caw-work.sh run <work> -- <test>`, which records them
+  (`bash scripts/check.sh --merge --base origin/developer --i18n-pending`) run them on the changed files.
+- A script's tests are the proof of its area (`scripts/proofs.json`, `bash scripts/check.sh --list`); a stage runs those
+  `execute-before-commit.sh` names, through `bash scripts/caw-work.sh run <work> -- <test>`, which records them
   (`process.md` step 4).
-- The one temporary git repository of the product's "Testing git" is `bash tests/flow-lab.sh open <work>`, in
+- The one temporary git repository of the product's "Testing git" is `bash scripts/flow-lab.sh open <work>`, in
   `.work/clones/<work>/agent-flow-lab/`; its return points are `mark` and `back`, `flow` runs the lab's command and
   `close` removes it (`.claude/rules/git.md` "Proofs"). A new check of the flow that needs git state runs there,
   never in a repository of its own; the scenarios that exist stay as they are.

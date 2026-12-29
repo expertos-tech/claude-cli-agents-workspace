@@ -60,7 +60,8 @@ installer_changed() {
   out="$(python3 -I -B "$proofs_file" --root "$clone" areas "$@" 2>&1)" || rc=$?
   # Exit 1 is also a file in no area: a line per file still came; anything else is a map not read.
   if [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ]; then count="$(printf '%s\n' "$out" | grep -c ': ' || true)"; fi
-  [ "$count" -eq $# ] || die 1 "the map of proofs (tests/proofs.json of the clone) could not be read: ${out:-exit $rc}"
+  [ "$count" -eq $# ] ||
+    die 1 "the map of proofs (scripts/proofs.json of the clone) could not be read: ${out:-exit $rc}"
   while IFS= read -r line; do
     case ", ${line##*: }, " in *", installer, "*) return 0 ;; esac
   done <<<"$out"

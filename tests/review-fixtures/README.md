@@ -24,4 +24,4 @@ holds none (a warning, a fix or no finding at all). A failing fixture is a WARNI
 itself: the review rules may need the fix, not the change under review.
 
 Adding a hard rule to `workspace/rules/security.md` needs a fixture for it: `tests/test-review-fixtures.sh` (in
-`tests/check.sh`) counts the BLOCKER fixtures against the rows of that table.
+`scripts/check.sh`) counts the BLOCKER fixtures against the rows of that table.

@@ -8,14 +8,14 @@
 # - a file of a tool (<--tools>/<tool>/, other than its *.md and docs/): that tool as a copy, in its own Docker group
 #   agent_<MMDD>-<slug>--<tool>, through the override file agent-<tool>.compose.yaml of the work folder, configured by
 #   the installed workspace: its custom/env/<tool>.env and its custom/. A tool with no compose.yaml publishes nothing.
-# - a file of the area installer of the path's tests/proofs.json: a test installation, its output in
+# - a file of the area installer of the path's scripts/proofs.json: a test installation, its output in
 #   agent-test-install.log of the work folder.
 # - anything else alone: nothing to publish.
 #
 # Options, all required but the last three; a relative path is relative to the work branch path:
 #   --profile <file>             the profile
 #   --agent-copy <file>          the program of the Docker copies (agent-copy.py), absolute
-#   --proofs <file>              the reader of the map of proofs (tests/proofs.py), absolute
+#   --proofs <file>              the reader of the map of proofs (scripts/proofs.py), absolute
 #   --base <branch>              the branch of the remote the change is read against
 #   --tools <folder>             where the tools are, relative
 #   --custom <folder>            the custom folder whose binds the copy reads from the installed workspace, relative
@@ -27,7 +27,7 @@
 # Exit: 0 ok, nothing to publish included; 1 refused, or a copy or the installation failed; 2 a usage error.
 # Example:
 #   caw-publish.sh --profile maintenance.json --agent-copy /repo/workspace/scripts/agent-copy.py \
-#     --proofs /repo/tests/proofs.py --base developer --tools workspace/tools --custom workspace/custom \
+#     --proofs /repo/scripts/proofs.py --base developer --tools workspace/tools --custom workspace/custom \
 #     --install-script tests/test-install.sh --installed '~/workspace' 2026-12-07-add-export
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
@@ -99,7 +99,7 @@ publish() {
   done < <(changed_files "$clone")
   if [ "${#files[@]}" -gt 0 ] && installer_changed "$clone" "${files[@]}"; then install=1; fi
   if [ "${#tools[@]}" -eq 0 ] && [ "$install" -eq 0 ]; then
-    echo "nothing to publish: no tool and no path of the area installer (tests/proofs.json) changed"
+    echo "nothing to publish: no tool and no path of the area installer (scripts/proofs.json) changed"
     return 0
   fi
   for tool in ${tools[@]+"${tools[@]}"}; do

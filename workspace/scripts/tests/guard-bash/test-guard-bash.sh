@@ -46,7 +46,7 @@
 #      not isolated -> ask; a container with no com.aiwp.copy.safe=true label (up warned about its service) -> ask;
 #      compose up of the own group -> left to the permission mode
 #      .............................................. test_docker_group, test_protected_folders
-#  D34 sourced by a wrapper (the maintenance's tests/caw-guard.sh): its check, ask text, cache root and usage-log name;
+#  D34 sourced by a wrapper (the maintenance's scripts/caw-guard.sh): its check, ask text, cache root and usage-log name;
 #      run as the hook, guard_* variables in the environment are never read ......... test_loaded_by_a_wrapper
 #  D30 real Docker (skipped when it does not answer): a volume of the own group -> allow, another -> ask; with
 #      alpine:3.20 present, exec into a container on an internal network -> allow, once also on an edge one -> ask;

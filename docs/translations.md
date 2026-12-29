@@ -3,7 +3,7 @@
 English · [Português (Brasil)](../i18n/pt-BR/docs/translations.md) · [Español](../i18n/es/docs/translations.md)
 
 The documents are written in English and translated to two locales: `pt-BR` and `es`. The rule is
-`.claude/rules/docs.md`; the validations of `tests/check.sh` check it.
+`.claude/rules/docs.md`; the validations of `scripts/check.sh` check it.
 
 ## What is translated
 

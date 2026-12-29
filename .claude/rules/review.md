@@ -8,7 +8,7 @@ maintenance's, the maintenance much more stable; the maintenance must run the pr
 1. Is built in the product, always. The maintenance never copies it: its skills, rules, agents and scripts reference
    the product's (the `@` line of a layer, a call of the product's script), never repeat it.
 2. Has its target in the index entry of its plan or request, the field `target` (`both`, `product`, `maintenance`),
-   read with `bash tests/caw-work.sh index show <kind>:<name> --json`, never guessed. Present: no question. Missing:
+   read with `bash scripts/caw-work.sh index show <kind>:<name> --json`, never guessed. Present: no question. Missing:
    the first action of the skill is a decision through `/caw-question`, with `Both (Recommended)`, `Product only`
    and `Maintenance only`, and the answer is written in the entry (`target=<value>` in its
    `index add`, for a new plan or request; `index set <kind>:<name> target=<value>` for one that exists). Items 2 and
@@ -20,7 +20,7 @@ maintenance's, the maintenance much more stable; the maintenance must run the pr
 4. Tests: the product first, then the maintenance. With the same input both give identical results and output, but
    what a rule of item 3 changes.
 5. Scripts: small parts that can be reused, never one monolith. The same behavior: the maintenance runs the product's
-   script. A different behavior: the maintenance writes `caw-<name>.<ext>`, beside its other scripts, which
+   script. A different behavior: the maintenance writes `scripts/caw-<name>.<ext>`, which
    imports the product's common flow and implements only the difference.
 
 The sections below win where they differ; its `paths:` do not limit it here.
@@ -38,11 +38,11 @@ The sections below win where they differ; its `paths:` do not limit it here.
 | --- | --- |
 | the human | the owner |
 | waves | stages |
-| the gate (`rules/git.md` "Gate", `/merge`), its two phases | `/caw-merge`: the tests `execute-before-commit.sh` names with the base, `bash tests/check.sh --merge --base origin/developer --i18n-pending` (the validations), then the review, then the push of `developer` |
+| the gate (`rules/git.md` "Gate", `/merge`), its two phases | `/caw-merge`: the tests `execute-before-commit.sh` names with the base, `bash scripts/check.sh --merge --base origin/developer --i18n-pending` (the validations), then the review, then the push of `developer` |
 | the range phase 1 printed | `origin/developer..<sha>` |
-| `bash scripts/aiwp-cmds.sh step range <work>/<clone>`, the range of the review of a step | `bash tests/caw-work.sh step range <work>` |
+| `bash scripts/aiwp-cmds.sh step range <work>/<clone>`, the range of the review of a step | `bash scripts/caw-work.sh step range <work>` |
 | what phase 1 already verified; a failing test | what the validations and the recorded tests already proved; a failing check |
-| `bash scripts/aiwp-cmds.sh index reached main --at <repo>=<candidate>,...`, the requests in `qa` | `bash tests/caw-work.sh index reached main --at claude-cli-agents-workspace=<candidate>`: the requests in `qa` its candidates cover, with their Execution blocks |
+| `bash scripts/aiwp-cmds.sh index reached main --at <repo>=<candidate>,...`, the requests in `qa` | `bash scripts/caw-work.sh index reached main --at claude-cli-agents-workspace=<candidate>`: the requests in `qa` its candidates cover, with their Execution blocks |
 | `rules/security.md` "Hard rules", `rules/models.md` | `.claude/rules/security.md` (the product's list with this repository's rows), `.claude/rules/models.md` |
 | a protection (a hook, a gate, a permission) | a hook, a deny rule, the gate, a file mode |
 | the warnings board of the merge (`/merge`) | the warnings board of `/caw-merge`, `/caw-promote qa`, `/caw-bugfix` and `/caw-promote main` |

@@ -40,18 +40,18 @@ This repository follows the product's git flow, `developer` → `qa` → `main`
 - `main` holds the version in production, `vX.Y.Z`: it moves only by `/caw-promote main` and `/caw-bugfix main`.
 
 Each is the owner's order, typed by the owner; under it, the version commit, the pushes and the annotated tag happen
-with no question in between, made by `bash tests/caw-work.sh promote` and `bugfix` from the root after the checks of
+with no question in between, made by `bash scripts/caw-work.sh promote` and `bugfix` from the root after the checks of
 what may not leave (local env files and the secret scan, which needs Docker). The proof of each publication is
-`bash tests/caw-work.sh prove <work> <sha>`, which runs the plan of the promotion, fix or way-down step on that commit
+`bash scripts/caw-work.sh prove <work> <sha>`, which runs the plan of the promotion, fix or way-down step on that commit
 and records its pass. The command needs `AIWP_COMPONENTS` ([maintenance](maintenance.md#where-the-work-happens)). In a
-Claude Code session, the root guard (`tests/caw-guard.sh`), the git facade
-(`tests/facade/git`) and the hooks of the work clones refuse any other move of `qa`, `main` or a tag.
+Claude Code session, the root guard (`scripts/caw-guard.sh`), the git facade
+(`scripts/facade/git`) and the hooks of the work clones refuse any other move of `qa`, `main` or a tag.
 
 ## The two changelogs
 
 | File | What it records |
 | --- | --- |
-| `CHANGELOG.md` (root) | The repository: every change. A maintenance change (`CLAUDE.md`, `.claude/`, `tests/`, `docs/`, `i18n/`, the root `README.md`) as its own entries; a product change as one `- Product: ...` line per thing the product did, with a link to the product changelog |
+| `CHANGELOG.md` (root) | The repository: every change. A maintenance change (`CLAUDE.md`, `.claude/`, `scripts/`, `tests/`, `docs/`, `i18n/`, the root `README.md`) as its own entries; a product change as one `- Product: ...` line per thing the product did, with a link to the product changelog |
 | `workspace/CHANGELOG.md` | The product: only a product change ([Versions](#versions)), for someone who uses the workspace |
 
 Every entry of both is a functional summary: what changed for its reader, in one short sentence, never a list of
@@ -92,18 +92,18 @@ with `Unreleased` in groups.
 The last version of `developer` to `qa`, as the candidate `vmX.Y.Z-rc.N` and, when a product path
 ([Versions](#versions)) changed since `qa`, the product's `vX.Y.Z-rc.N`.
 
-1. `bash tests/caw-work.sh promote qa --open`: a promotion clone at `origin/developer`, the changelogs released as the
+1. `bash scripts/caw-work.sh promote qa --open`: a promotion clone at `origin/developer`, the changelogs released as the
    candidates, and the plan of the proof: the validations of what it promotes
-   (`tests/check.sh --validations --base origin/qa --i18n-pending`), never a suite or a test installation, since each
+   (`scripts/check.sh --validations --base origin/qa --i18n-pending`), never a suite or a test installation, since each
    area was proven by the request that changed it. Refused, with nothing changed: something pending at the root, no `qa` on the remote yet ([Adoption](#adoption)), a fix of `qa`
    not taken down, nothing to promote.
 2. The translations: one agent brings every pending one up to date.
 3. The requests: `--open` already moved to `qa`, through `workspace/scripts/index.py`, every request of `dev` whose
    recorded sha is in the commit promoted, staged for the version commit; one commit `chore(release): <tags>`. In
    `maintainers/`, the publication accepts only those moves (the index and pure renames of their files).
-4. `bash tests/caw-work.sh prove <work> <sha>`, `<sha>` the version commit: it runs the plan and records its pass of
+4. `bash scripts/caw-work.sh prove <work> <sha>`, `<sha>` the version commit: it runs the plan and records its pass of
    that commit.
-5. `bash tests/caw-work.sh promote qa <work> <sha>`, `<sha>` mandatory: refused, nothing moved, without a recorded
+5. `bash scripts/caw-work.sh promote qa <work> <sha>`, `<sha>` mandatory: refused, nothing moved, without a recorded
    proof of `<sha>`; then `developer` and `qa` to the version commit and its tags, in one atomic push; then the closing
    check.
 6. The review of the integration, on the published candidate: one `reviewer` (effort `medium`) on the range from the
@@ -115,9 +115,9 @@ The last version of `developer` to `qa`, as the candidate `vmX.Y.Z-rc.N` and, wh
 The homologated candidate of `qa` to production, as `vmX.Y.Z` and, when `qa` holds a product candidate not in
 production yet, `vX.Y.Z`.
 
-1. `bash tests/caw-work.sh promote main --open`: a clone at the newest candidate `vmX.Y.Z-rc.N` of `qa` (what entered
+1. `bash scripts/caw-work.sh promote main --open`: a clone at the newest candidate `vmX.Y.Z-rc.N` of `qa` (what entered
    `qa` after it stays out), the changelogs made final, `workspace/VERSION` written with a product version, and the
-   plan of the proof: the strict validations of what `main` gets, the translations up to date (`tests/check.sh
+   plan of the proof: the strict validations of what `main` gets, the translations up to date (`scripts/check.sh
    --validations --base <newest final tag main holds>`), never a suite or a test installation. The owner confirms the
    candidate. A cycle whose versions a fix took is released at its highest version, the section naming the candidates it
    replaces (`Released as v1.4.8: the candidates 1.4.7-rc.1 to 1.4.7-rc.3.`).
@@ -125,15 +125,15 @@ production yet, `vX.Y.Z`.
    in the candidate): each acceptance criterion reported as proven, pending or failed in the summary; a criterion
    failed stops the production, and they stay in `qa`.
 3. One commit `chore(release): <tags>`, the only commit over the candidate.
-4. `bash tests/caw-work.sh prove <work> <sha>`, `<sha>` the version commit: the validations of the plan, their pass
+4. `bash scripts/caw-work.sh prove <work> <sha>`, `<sha>` the version commit: the validations of the plan, their pass
    recorded. The documents are judged by the document proof (step 6). The full run
-   (`tests/check.sh --all`), the test installation and the review fixtures (`tests/review-fixtures/`: made-up
+   (`scripts/check.sh --all`), the test installation and the review fixtures (`tests/review-fixtures/`: made-up
    changes, one per hard rule, each reviewed by a `reviewer`) are tools, run when the owner asks.
 5. The final review of everything since the last final tag, against the requests of step 2, effort `high` (the three
    questions of `.claude/rules/review.md`). A BLOCKER stops it: the fix is a `/caw-bugfix qa`, then
    `/caw-promote main` again. The warnings go to the numbered warnings board, each answered `fix`, `request` or
    `accept`.
-6. `bash tests/caw-work.sh promote main <work> <sha>`, `<sha>` mandatory: refused, nothing moved, without a recorded
+6. `bash scripts/caw-work.sh promote main <work> <sha>`, `<sha>` mandatory: refused, nothing moved, without a recorded
    proof of `<sha>` (step 4); then the document proof, the documents `main` gets, of the
    product and of the root alike (each in its place, no reference from it or to it broken:
    `workspace/scripts/flow-docs.py check`; each to its standard: `workspace/scripts/validate.sh --only markdown`; a
@@ -142,7 +142,7 @@ production yet, `vX.Y.Z`.
    judged.
 7. The cycle close goes in that same push: `qa` and `developer` take the new tip of the branch above. A close that
    conflicts opens its clone `<work>-to-<lower>`, with the merge started there: resolve it, commit,
-   `bash tests/caw-work.sh prove <work>-to-<lower> <sha>`, then the publication of step 6 again.
+   `bash scripts/caw-work.sh prove <work>-to-<lower> <sha>`, then the publication of step 6 again.
 8. The GitHub release only when the owner asks, with every section of the product changelog this publication
    released (the tagged one and those `Published within` it) as its notes; a check that a fresh installation picks up
    the new tag.
@@ -157,21 +157,21 @@ the fix; the product's only when the fix changes `workspace/` or `install.sh`.
 
 The owner gives two orders. `/caw-bugfix qa|main` only opens and works the fix: nothing is versioned, tagged or warned
 of then. `/caw-bugfix --merge [<work>]` runs the rest to its end with no question in between (steps 3 to 7); one
-naming a work orders that work only. `bash tests/caw-work.sh bugfix plan`, `publish` and `down` refuse in a session
+naming a work orders that work only. `bash scripts/caw-work.sh bugfix plan`, `publish` and `down` refuse in a session
 without it.
 
-1. `bash tests/caw-work.sh open fix-qa/<slug>` (or `fix-main/<slug>`): a clone from the last version tag of `qa` or
+1. `bash scripts/caw-work.sh open fix-qa/<slug>` (or `fix-main/<slug>`): a clone from the last version tag of `qa` or
    `main`, never from `developer`.
 2. The fix with its test and its `### Fixed` entries; the tests `workspace/scripts/execute-before-commit.sh` names
    during the work. The fix is ready: the owner types `/caw-bugfix --merge <work>`.
 3. Under `--merge`: the tests `execute-before-commit.sh` names with the base `origin/qa` or `origin/main`, recorded
    in its clone; one review of the fix (effort `high`) before any push of `qa` or `main`: a BLOCKER stops it with
    nothing published; then the warnings board.
-4. `bash tests/caw-work.sh bugfix plan <work>` releases the changelogs of the fix clone as the new versions and records
-   their tags; then the commit `chore(release): <tags>` and `bash tests/caw-work.sh prove <work> <sha>`, which runs the
-   check of a merge against the tip of `qa` or `main` (`tests/check.sh --merge --base <tip>`, plus `--i18n-pending` for
-   `qa`) and records its pass.
-5. `bash tests/caw-work.sh bugfix publish <work>`: refused without that recorded proof; only the fix's own commits,
+4. `bash scripts/caw-work.sh bugfix plan <work>` releases the changelogs of the fix clone as the new versions and
+   records their tags; then the commit `chore(release): <tags>` and `bash scripts/caw-work.sh prove <work> <sha>`, which
+   runs the check of a merge against the tip of `qa` or `main` (`scripts/check.sh --merge --base <tip>`, plus
+   `--i18n-pending` for `qa`) and records its pass.
+5. `bash scripts/caw-work.sh bugfix publish <work>`: refused without that recorded proof; only the fix's own commits,
    then `qa` or `main`, the tags and the way down in one atomic push.
 6. The way down, `main` → `qa` → `developer`, with no review, even with a conflict adapted. A lower branch changes
    number only when it holds the version the fix took (`qa` at `vm1.4.7-rc.3` with the fix `vm1.4.7`: a candidate
@@ -179,20 +179,20 @@ without it.
    fast-forward, no new tag), `developer` never gets a version tag but one annotated descent tag per fix,
    `down/vm1.4.8-rc.1`, in the same push as the merge, and each lower `CHANGELOG.md` is written by the flow (the fix's
    text in `Fixed` of the top version, its released section unchanged). No suite runs there. A step that conflicts, or
-   that the migration record of the fix sends to a clone, stays pending: `bash tests/caw-work.sh bugfix down <work>`
+   that the migration record of the fix sends to a clone, stays pending: `bash scripts/caw-work.sh bugfix down <work>`
    opens `<work>-to-<lower>` with the merge started there and writes the analysis package of the conflict (the trees,
    `fix.diff`, `lower.diff`, `conflicts.txt`) to `.work/way-down/<work>/<lower>/`. Adapt it, keeping the newer work
    below (the development version never goes back), commit, run the tests `execute-before-commit.sh` names with the
-   base of the branch below, then `bash tests/caw-work.sh prove <work>-to-<lower> <sha>` and `bugfix down` again.
+   base of the branch below, then `bash scripts/caw-work.sh prove <work>-to-<lower> <sha>` and `bugfix down` again.
 7. The close: with nothing left of the way down, the command closes every work of the fix (the fix's and each
-   `<work>-to-<lower>`), all or none, after the check of `bash tests/caw-work.sh close`: the clones and the work
+   `<work>-to-<lower>`), all or none, after the check of `bash scripts/caw-work.sh close`: the clones and the work
    branches go, the tags and the permanent branches stay. A work that would lose something (a change not committed, a
    commit not on the remote) keeps them all: the command names what and where, and `bugfix down <work>` runs again once
    it is settled.
 8. A way down is done when the upper branch is an ancestor of the lower one or the descent tag of its last version
    exists, never by content. The tag is made on the lower branch of the pair it ends: on `developer` once per fix; on
    a protected `qa` whose step's pull request was merged by a squash, by the flow on the commit `qa` took; and for a
-   way down made outside the flow (a squash), on the owner's order, by `bash tests/caw-work.sh bugfix regularize
+   way down made outside the flow (a squash), on the owner's order, by `bash scripts/caw-work.sh bugfix regularize
    <upper> <lower>` (it checks that merging the upper into the lower changes nothing, then pushes the tag alone).
 
 A refused or failed step stops there and says what to settle; the same command goes on from where it stopped. Nothing

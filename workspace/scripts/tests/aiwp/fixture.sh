@@ -27,7 +27,7 @@ build_fixture() {
   fx_write "$src" LICENSE "ROOT LICENSE"
   fx_write "$src" .claude/settings.json '{"root": true}'
   fx_write "$src" maintainers/plans/plan.md "ROOT plan"
-  fx_write "$src" tests/check.sh "echo ROOT check"
+  fx_write "$src" scripts/check.sh "echo ROOT check"
   fx_write "$src" i18n/pt-BR/README.md "ROOT translation"
   if [ -f "$installer" ]; then cp "$installer" "$src/install.sh"; else fx_write "$src" install.sh "echo ROOT installer"; fi
   # The product.

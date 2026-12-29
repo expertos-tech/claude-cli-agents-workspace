@@ -13,9 +13,13 @@ set -euo pipefail
 
 [ $# -eq 3 ] || { echo "error: usage: caw-plan-main.sh <worktree> <base> <commit>" >&2; exit 2; }
 cd "$1"
+# The maintenance's scripts: scripts/, or tests/ in a tree from before their move (a fix of qa or main cut before
+# the promotion that carries it; until the request remove-tests-stubs).
+dir=scripts
+[ -f scripts/check.sh ] || [ ! -f tests/check.sh ] || dir=tests
 from=""
 for series in vm v; do
   from="$(git tag --merged "$2" --list "${series}[0-9]*" --sort=-v:refname | { grep -v -- '-rc' || true; } | head -n 1)"
   [ -z "$from" ] || break
 done
-exec bash tests/check.sh --validations --base "${from:-$2}"
+exec bash "$dir/check.sh" --validations --base "${from:-$2}"

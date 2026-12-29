@@ -8,7 +8,7 @@ behavior, not tests. Nothing that uses the command or sits beside it runs its su
 not `aiwp update`, a hook or a skill, and not the check of a merge or a promotion whose difference does not touch
 those files. The suite stays in the repository for the next change. The mistake this avoids, made in `git-flow`: its
 development scenarios (`tests/test-caw-work.sh`, 74 scenarios that build real repositories) run in every
-`tests/check.sh`, so a merge that changed only this request's text ran them twice, about ten minutes each
+`scripts/check.sh`, so a merge that changed only this request's text ran them twice, about ten minutes each
 (2026-12-07). Every stage of this request, its tests and its merge follow this rule.
 
 This prompt is a development environment; our only concern is the security of the data.

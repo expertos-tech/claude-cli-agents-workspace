@@ -260,7 +260,8 @@ check "aiwp update keeps custom/my-dockers/README.md as it was, uncommitted" $?
 out="$(cd "$ws" && env -u CLAUDE_CODE_CHILD_SESSION AIWP_TEST_NO_ANCESTOR_CHECK=1 "$HOME/.local/bin/aiwp" repair 2>&1)" && case "$out" in *"nothing to repair"*) true ;; *) false ;; esac
 check "after the hooks and the update, the core still matches its manifest" $?
 # The question format hook lives only in the workspace's own settings: install and update leave the user settings
-# without it (the copy in hooks/ and its registrations are the maintainer's choice of tests/caw-ask-question-format.py).
+# without it (the copy in hooks/ and its registrations are the maintainer's choice of
+# scripts/caw-ask-question-format.py).
 grep -qF 'scripts/ask-question-format.py\" check' "$ws/.claude/settings.json" &&
   [ ! -e "$HOME/.claude/hooks/ask-question-format.py" ] &&
   ! grep -rqs 'ask-question-format' "$HOME/.claude"

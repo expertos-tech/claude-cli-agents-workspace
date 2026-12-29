@@ -72,7 +72,7 @@ run --root <root> --clone <clone> [--script <name>] [--step <name>] [--level 1|2
         exact order it wrote them in, otherwise the order between the two streams is the order they arrive in. A
         clone with no identity gets one first (as init with no --base). <script> defaults to the command's first
         word; <step> to a short name taken from the command: the script file an interpreter runs, without its
-        extension (bash tests/check.sh: check; python3 -m unittest: unittest; sh -c ...: sh), the subcommand of git,
+        extension (bash scripts/check.sh: check; python3 -m unittest: unittest; sh -c ...: sh), the subcommand of git,
         else the first word. In both names, a character that is not a letter, a digit, a dot, a dash or an
         underscore becomes a dash. Output still held by a process the command left in the background is copied for
         2 seconds after the command ends. --level records the test level of the command (rules/quality.md

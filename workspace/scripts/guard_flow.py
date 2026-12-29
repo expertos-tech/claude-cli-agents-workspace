@@ -1018,7 +1018,7 @@ def command_owned(root=ROOT, pid=None, read=read_process, wrapper=None, places=N
     MAX_CHAIN, is not the flow's: a command the flow runs for the session runs below a shell or a plan file of its own,
     no script of the core, so the chain stops below the command; a component a variable names elsewhere is no file of
     the core. wrapper and places, given by a caller whose command and components lie elsewhere (the maintenance's
-    tests/caw-work.sh and components/scripts): the command's file and the folders of its programs instead (None:
+    scripts/caw-work.sh and components/scripts): the command's file and the folders of its programs instead (None:
     the core's); the wrapper itself counts as a file of the chain wherever it is."""
     places = command_places(root) if places is None else [os.path.realpath(place) for place in places]
     wrapper = os.path.realpath(wrapper or os.path.join(root, 'scripts', COMMAND))

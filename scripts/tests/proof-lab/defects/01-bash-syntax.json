@@ -1,0 +1,18 @@
+{
+  "id": "01-bash-syntax",
+  "class": "syntax",
+  "file": "scripts/caw-work.sh",
+  "description": "a bash syntax error: the case of the old hooks' routes loses its ;;",
+  "expect": "bash -n scripts/caw-work.sh; every test of scripts/tests/test-caw-entry.sh",
+  "edits": [
+    {
+      "find": [
+        "    exit \"$rc\"",
+        "    ;;"
+      ],
+      "replace": [
+        "    exit \"$rc\""
+      ]
+    }
+  ]
+}

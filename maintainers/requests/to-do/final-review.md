@@ -107,7 +107,7 @@ and hooks to work safely across several projects.
   the file, the concrete path (for security), the fix and the commit.
 - AC-2: Given a security finding in the report, then the second reviewer confirmed it and its concrete path is
   described.
-- AC-3: Given the fixes, then the suite (`tests/check.sh`) and the test installation pass, and `VERSION` and
+- AC-3: Given the fixes, then the suite (`scripts/check.sh`) and the test installation pass, and `VERSION` and
   `CHANGELOG.md` show the new version, patch or minor, per RN-7.
 - AC-4: Given the new version, when the owner confirms the publication, then the `vX.Y.Z` tag and the release exist on
   GitHub, and a test workspace updates to it through `aiwp`.
