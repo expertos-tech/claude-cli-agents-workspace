@@ -688,7 +688,7 @@ class FlowGuardTests(unittest.TestCase):
             'git config set aiwp.branch main', 'git config --remove-section aiwp', 'git config AIWP.Branch main',
             'git config --rename-section aiwp x', 'git -C /w/.work/clones/c config aiwp.pushed abc',
         ):  # fmt: skip
-            self.assertIn('aiwp.* settings of a clone', self.refused(command), command)
+            self.assertIn('the record of a clone (', self.refused(command), command)
         for command in ('git config hook.pre-push.command true', 'git config include.path ../x',
                         'git config includeIf.gitdir:/x.path y', 'git config --edit', 'git config edit'):  # fmt: skip
             self.assertIn('what runs as the hooks of the clone', self.refused(command), command)

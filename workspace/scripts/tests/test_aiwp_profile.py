@@ -12,6 +12,7 @@ import stat
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parent.parent
 SPEC = importlib.util.spec_from_file_location('aiwp_profile', SCRIPTS / 'aiwp-profile.py')
@@ -146,6 +147,91 @@ class Render(Base):
         self.assertIn('--root is not a folder', said)
         self.assertIn('render needs --components', said)
         self.assertFalse(os.path.exists(os.path.join(self.ws, '.work')))
+
+
+class Refusals(Base):
+    """The command line and the profiles render refuses."""
+
+    def write_profile(self, text):
+        """Writes text as the product profile of the components."""
+        with open(os.path.join(self.components, ap.SOURCE), 'w', encoding='utf-8') as handle:
+            handle.write(text)
+
+    def test_help(self):
+        """--help and -h print the module's docstring, exit 0."""
+        for word in ('--help', '-h'):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(ap.main([word]), 0)
+            self.assertEqual(out.getvalue(), ap.__doc__)
+
+    def test_usage_errors(self):
+        """No command or another, an unknown argument, a value missing or empty: exit 2, named, nothing stored."""
+        cases = [
+            ([], 'the command is render (--help)'),
+            (['show'], 'the command is render (--help)'),
+            (['render', '--root', self.ws, '--profile', 'x'], 'unknown argument: --profile (--help)'),
+            (['render', '--root'], '--root needs a value'),
+            (['render', '--root', '', '--components', self.components], '--root needs a value'),
+            (['render', '--components', self.components], 'render needs --root (--help)'),
+        ]
+        for argv, said in cases:
+            with self.subTest(argv=argv):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertEqual(ap.main(argv), 2)
+                self.assertIn(f'error: {said}', err.getvalue())
+        self.assertFalse(os.path.exists(os.path.join(self.ws, '.work')))
+
+    def test_render_refuses_unreadable_profiles(self):
+        """A profile that is not JSON, not an object, with no caller.scripts or a caller that is not an object: exit
+        1, named, nothing stored."""
+        cases = [
+            ('{"root": ', 'is not JSON: '),
+            ('["root"]', 'is not a JSON object'),
+            ('{"caller": {"scripts": ""}}', 'the profile has no caller.scripts'),
+            ('{"caller": ["../components/scripts"]}', 'the profile has no caller.scripts'),
+            ('{"root": "."}', 'the profile has no caller.scripts'),
+        ]
+        for text, said in cases:
+            with self.subTest(text=text):
+                self.write_profile(text)
+                code, out, err = self.render()
+                self.assertEqual((code, out), (1, ''))
+                self.assertIn(said, err)
+        self.assertFalse(os.path.exists(os.path.join(self.ws, '.work')))
+
+    def test_load_refuses_missing_file(self):
+        """A profile that cannot be read: Failed, naming it."""
+        missing = os.path.join(self.components, 'none.json')
+        with self.assertRaisesRegex(ap.Failed, 'cannot be read'):
+            ap.load(missing)
+
+    def test_render_keeps_other_values(self):
+        """Numbers, booleans and null stay as they are; a path into the components with a trailing / on
+        caller.scripts still maps."""
+        profile = dict(PROFILE, retries=3, strict=True, proxy=None)
+        profile['caller'] = dict(PROFILE['caller'], scripts='{root}/../components/scripts/')
+        self.write_profile(json.dumps(profile))
+        made = self.rendered()
+        self.assertEqual((made['retries'], made['strict'], made['proxy']), (3, True, None))
+        self.assertEqual(made['programs']['guard_bash'], f'{self.components}/shell-line/shell-line.py')
+        self.assertEqual(made['caller']['scripts'], f'{self.components}/')
+
+    def test_render_refuses_a_cache_it_cannot_write(self):
+        """A cache folder that cannot be made, or a rename that fails: exit 1, named, no temporary file left."""
+        os.makedirs(os.path.join(self.ws, '.work', 'cache'))
+        with open(os.path.join(self.ws, ap.CACHE), 'w', encoding='utf-8') as handle:
+            handle.write('billing-api\n')
+        code, out, err = self.render()
+        self.assertEqual((code, out), (1, ''))
+        self.assertIn('the profile cannot be stored in ', err)
+        os.unlink(os.path.join(self.ws, ap.CACHE))
+        with mock.patch.object(ap.os, 'replace', side_effect=OSError(28, 'No space left on device')):
+            code, out, err = self.render()
+        self.assertEqual((code, out), (1, ''))
+        self.assertIn('No space left on device', err)
+        self.assertEqual(os.listdir(os.path.join(self.ws, ap.CACHE)), [])
 
 
 if __name__ == '__main__':

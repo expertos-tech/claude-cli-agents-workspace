@@ -201,6 +201,8 @@ class MandatoryTests(Base):
                 # repository.
                 part = name[len('components/') :]
                 places = (SCRIPTS / 'components' / part, PRODUCT.parent / 'components' / 'scripts' / part)
+                if not any(place.parent.is_dir() for place in places):
+                    continue  # a copy of workspace/ alone (the container of the product's checks): no components
                 self.assertTrue(any(place.is_dir() for place in places), name)
                 continue
             self.assertTrue((SCRIPTS / name).is_file(), name)

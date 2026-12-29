@@ -709,7 +709,7 @@
       "repos": [
         {
           "name": "claude-cli-agents-workspace",
-          "sha": "0f3ee6c398ce9ef6b145bbc74f9ccfd431a7a9e2"
+          "sha": "ecc56bb4ed68869dab786c41115a1da20229f4f6"
         }
       ],
       "steps": [
