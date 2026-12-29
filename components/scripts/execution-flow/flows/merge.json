@@ -38,8 +38,21 @@
     "list-tests": {
       "who": "program",
       "do": "List the tests of all the work, less the ones that passed on the same content.",
-      "results": { "some": "test", "none": "check", "too-long": "ask-tests" },
+      "results": { "some": "test", "none": "check", "too-long": "ask-tests", "no-runner": "find-runner" },
       "saves": ["tests"]
+    },
+    "find-runner": {
+      "who": "ai",
+      "do": "Nothing says how one test file of this project runs (no_runner). Read its README, its package file and its scripts, and give the command that runs ONE test file, as runner: \"<folder> => <command>\". folder: the one that holds those tests, or . for all of it. The command runs from the top of the repository and has {path} (the file from the top), {inside} (from that folder) or {name} (no folder, no extension). Never the one of the whole suite. It is asked once for each project.",
+      "results": { "found": "save-runner", "need-person": "ask-person" },
+      "needs": { "found": ["runner"] },
+      "proof": { "found": "runner-valid" }
+    },
+    "save-runner": {
+      "who": "program",
+      "do": "Keep it for this project.",
+      "results": { "saved": "list-tests" },
+      "clears": ["runner", "no_runner"]
     },
     "ask-tests": {
       "who": "person",
@@ -49,11 +62,18 @@
     },
     "test": {
       "who": "ai",
-      "do": "Run the listed tests, no other. One of suites never runs whole: give it the names of the cases of the functions that changed.",
+      "do": "Run the listed tests, no other. One of suites never runs whole: give it the names of the cases of the functions that changed. A protection (a hook, a guard, a permission) kept a test from proving anything: barred, with each one and the line that says so, never failed.",
       "allows": { "run-test": "tests" },
-      "results": { "passed": "check", "failed": "fix" },
-      "needs": { "failed": ["failures", "message"] },
-      "proof": { "passed": "tests-recorded" }
+      "results": { "passed": "check", "failed": "fix", "barred": "ask-barred" },
+      "needs": { "failed": ["failures", "message"], "barred": ["barred", "refusal"] },
+      "proof": { "passed": "tests-recorded", "barred": "tests-barred" },
+      "clears": ["barred", "refusal"]
+    },
+    "ask-barred": {
+      "who": "person",
+      "do": "Show each barred test and the line of the protection: it proved nothing, and nothing enters with a test left to prove. run-again: the person removed what barred it, or ran it in a terminal with the same command. defect: it is the code, to fix.",
+      "results": { "run-again": "@back", "defect": "fix" },
+      "needs": { "defect": ["failures", "message"] }
     },
     "check": {
       "who": "program",

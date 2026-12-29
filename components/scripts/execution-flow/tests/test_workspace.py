@@ -131,6 +131,11 @@ class Hooks(Workspace):
             given = {'session_id': session, 'cwd': self.root, 'tool_input': values}
             return hooks.EVENTS[event](self.side, given) is not None
 
+    def stopped(self, tasks):
+        """Whether the hook holds the end of the turn while these tasks are in the background."""
+        with mock.patch.object(hooks, 'shown', return_value='the step'):
+            return hooks.stop(self.side, {'session_id': 's1', 'background_tasks': tasks}) is not None
+
     def test_a_file_only_where_the_step_authorizes(self):
         """Another session, and a file outside the workspace, are never held."""
         code, draft = f'{self.clone}/a.py', f'{self.root}/.work/requests/x.md'
@@ -155,6 +160,11 @@ class Hooks(Workspace):
             ('grep -n x tests/test_a.py | head; ls tests', False),
             ('ls tests && timeout 60 bash tests/test-all.sh', True),
             ('cat a.sh; pytest', True),
+            ('sleep 590', True),
+            ('sleep 20; ls; sleep 20', True),
+            ("bash -c 'sleep 1m'", True),
+            ('sleep 5 && ls', False),
+            ('grep "sleep 590" a.sh', False),
             ('bash scripts/flow.sh test abc123-0 "python3 -m unittest test_a.py"', False),
             ('bash scripts/aiwp-cmds.sh merged w/c', True),
             ('bash scripts/aiwp-cmds.sh index show x', False),
@@ -190,6 +200,9 @@ class Hooks(Workspace):
         for state, held in (('implement', True), ('ask-person', False), ('end', False)):
             self.at(state, token=f'abc123-{state}')
             self.assertEqual(self.denied('stop'), held, state)
+        self.at('implement', token='abc123-7')
+        for status, held in (('running', False), ('completed', True)):
+            self.assertEqual(self.stopped([{'type': 'subagent', 'status': status}]), held, status)
         self.at('implement', token='abc123-8')
         release.ask(self.side.data, 'abc123', 'it breaks')
         self.assertFalse(self.denied('stop'), 'it waits for the person')
@@ -225,6 +238,42 @@ class Correction(Workspace):
         self.assertEqual(request_actions.find_failed(self.side, {'data': {'failures': 'test_a'}})['result'], 'some')
         run = {'state': 'test-failed', 'data': {'clones': []}}
         self.assertEqual(request_actions.tests_recorded(self.side, run), '')
+
+
+class Barred(Workspace):
+    """A test a protection kept from running."""
+
+    def test_the_others_pass_and_its_line_was_printed(self):
+        """A test out of the step is none."""
+        run = {**self.run_of, 'state': 'test'}
+        for barred, others, why in (('a', '', ''), ('a', 'b did not pass', 'b did not pass'), ('c', '', 'not a test')):
+            run['data'] = {'clones': ['x'], 'tests': ['a', 'b'], 'barred': barred, 'refusal': 'git: refused'}
+            with (
+                self.subTest(barred=barred, others=others),
+                mock.patch.object(request_actions, 'not_barred', return_value=''),
+                mock.patch.object(request_actions, 'not_passed', return_value=others) as asked,
+            ):
+                said = request_actions.tests_barred(self.side, run)
+                self.assertEqual(bool(said), bool(why))
+                self.assertIn(why, said)
+                if barred == 'a':
+                    self.assertEqual(asked.call_args.args[2], ['b'])
+
+    def test_what_the_person_goes_on_without_leaves_the_list(self):
+        """And it is said among what did not run."""
+        run = {**self.run_of, 'data': {'clones': ['x'], 'barred': 'a', 'unproven': ['z']}}
+        left = request_actions.leave_barred(self.side, run)['data']['unproven']
+        self.assertEqual(left, ['a', 'z'])
+        run['data']['unproven'] = left
+        for tests, verdict in ((['a', 'b'], 'some'), (['a'], 'none')):
+            listed = ('some', {'tests': tests, 'not_run': []})
+            with (
+                mock.patch.object(request_actions, 'list_all', return_value=listed),
+                mock.patch.object(request_actions, 'bases', return_value={}),
+            ):
+                answer = request_actions.list_tests(self.side, run)
+            self.assertEqual((answer['result'], answer['data']['tests']), (verdict, tests[1:]))
+            self.assertIn('a: a protection barred it', answer['data']['not_run'][0])
 
 
 class Names(Workspace):

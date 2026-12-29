@@ -10,9 +10,9 @@ import sys
 from . import next_request
 from .commit_message import sample
 from .machine import as_list
-from .request_actions import clone_clean, result, tests_recorded
+from .request_actions import clone_clean, result, runner_valid, save_runner, tests_barred, tests_recorded
 from .side import SideError, git, not_clean, quoted, said, slug_of
-from .tests_of import PROGRAM, list_all
+from .tests_of import PROGRAM, list_all, with_runners
 
 ENTER = re.compile(r'gate --merge \S+ (?P<sha>[0-9a-f]{40})')
 DOCUMENT = re.compile(r'\.(md|mmd)$|(^|/)docs/')
@@ -108,6 +108,7 @@ def test_option(side, clone):
         return ['--docs-only']
     control = side.path(side.config['changeControl'])
     line = [sys.executable, '-I', '-B', PROGRAM, 'left', '--repo', clone, '--data', side.data]
+    line += with_runners(side, clone)
     return ['--test', quoted(*line, '--change-control', control, '--base', target(side, clone))]
 
 
@@ -214,6 +215,7 @@ ACTS = {
     'check-steps': check_steps,
     'bring-base': bring_base,
     'list-tests': list_tests,
+    'save-runner': save_runner,
     'check': check,
     'find-range': find_range,
     'enter': enter,
@@ -225,6 +227,8 @@ PROOFS = {
     'clone-clean': clone_clean,
     'changelog-written': changelog_written,
     'tests-recorded': tests_recorded,
+    'tests-barred': tests_barred,
+    'runner-valid': runner_valid,
     'execution-written': execution_written,
 }
 

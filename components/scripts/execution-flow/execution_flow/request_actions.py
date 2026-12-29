@@ -8,7 +8,7 @@ from . import contradictions, next_request
 from .commit_message import sample
 from .machine import as_list
 from .side import SideError, git, not_clean, said, slug_of
-from .tests_of import list_all, not_passed
+from .tests_of import keep_runners, list_all, not_barred, not_passed, runner_wrong
 
 TYPES = ('feat', 'fix', 'refactor', 'perf', 'docs', 'test', 'chore', 'build', 'ci')
 CONFLICT = 3  # the exit of step start with a conflict to resolve
@@ -171,9 +171,28 @@ def bases(side, run):
 
 
 def list_tests(side, run):
-    """The tests of what changed."""
+    """The tests of what changed, less the ones a protection barred and the person went on without."""
     verdict, data = list_all(side, run['data']['clones'], bases(side, run))
+    without = [name for name in data['tests'] if name in run['data'].get('unproven', [])]
+    if without:
+        data['tests'] = [name for name in data['tests'] if name not in without]
+        data['not_run'] += [
+            f'{name}: a protection barred it; the person went on with no proof of it' for name in without
+        ]
+        verdict = verdict if data['tests'] or verdict == 'no-runner' else 'none'
     return result(verdict, **data)
+
+
+def save_runner(side, run):
+    """Keeps how one test file of the project runs, for this request and the next ones."""
+    keep_runners(side, run['data']['clones'], as_list(run['data']['runner']))
+    return result('saved')
+
+
+def leave_barred(_side, run):
+    """What the person goes on without; the merge lists it again."""
+    names = [*run['data'].get('unproven', []), *as_list(run['data']['barred'])]
+    return result('left', unproven=sorted(set(names)))
 
 
 def has_life(side, run):
@@ -263,10 +282,30 @@ def clone_changed(side, run):
     return 'nothing changed in the clones'
 
 
+def tests_of_step(run):
+    """The tests of the step."""
+    return as_list(run['data']['tests'] if run['state'] == 'test' else run['data'].get('failures', []))
+
+
 def tests_recorded(side, run):
     """The tests of the step passed on the content of now."""
-    names = run['data']['tests'] if run['state'] == 'test' else run['data'].get('failures', [])
-    return not_passed(side, run['data']['clones'], as_list(names))
+    return not_passed(side, run['data']['clones'], tests_of_step(run))
+
+
+def runner_valid(_side, run):
+    """The runner given runs one file, and holds every test with none."""
+    data = run['data']
+    return runner_wrong(data['clones'], as_list(data['runner']), as_list(data['no_runner']))
+
+
+def tests_barred(side, run):
+    """Each barred test printed the line of the protection, and the others of the step passed."""
+    names, given, clones = tests_of_step(run), as_list(run['data']['barred']), run['data']['clones']
+    unknown = [name for name in given if name not in names]
+    if unknown:
+        return f'not a test of this step: {", ".join(unknown)}'
+    others = [name for name in names if name not in given]
+    return not_barred(side, clones, given, run['data']['refusal']) or not_passed(side, clones, others)
 
 
 def clone_clean(_side, run):
@@ -296,6 +335,8 @@ ACTS = {
     'find-step': find_step,
     'start-step': start_step,
     'list-tests': list_tests,
+    'save-runner': save_runner,
+    'leave-barred': leave_barred,
     'find-failed': find_failed,
     'find-review': find_review,
     'find-record': find_record,
@@ -308,6 +349,8 @@ PROOFS = {
     'draft-updated': draft_updated,
     'clone-changed': clone_changed,
     'tests-recorded': tests_recorded,
+    'tests-barred': tests_barred,
+    'runner-valid': runner_valid,
     'clone-clean': clone_clean,
     'clone-clean-and-pushed': clone_clean,
     'stop-written': stop_written,

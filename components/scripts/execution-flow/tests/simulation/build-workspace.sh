@@ -97,14 +97,13 @@ repository "$W/custom"
 mkdir -p "$W/.claude"
 cp -R "$W/rules/skills" "$W/.claude/skills"
 for skill in request merge new-request; do cp "$HERE/../../skills/$skill/SKILL.md" "$W/.claude/skills/$skill/SKILL.md"; done
-python3 - "$HERE/../../hooks.json" "$W/.claude/settings.json" "$W" <<'PY'
+python3 - "$HERE/../../hooks.json" "$W/.claude/settings.json" "$HERE/../../permissions.json" <<'PY'
 import json
 import sys
 
-hooks, target, root = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3]
+hooks, target, permissions = json.load(open(sys.argv[1])), sys.argv[2], json.load(open(sys.argv[3]))
 title = 'python3 -I -B "$CLAUDE_PROJECT_DIR/scripts/session-title.py" "$CLAUDE_PROJECT_DIR"'
 hooks['UserPromptSubmit'].insert(0, {'hooks': [{'type': 'command', 'command': title, 'timeout': 10}]})
-allow = ['Bash(bash scripts/flow.sh:*)', 'Bash(git:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Read', 'Edit', 'Write', 'Agent']
-json.dump({'hooks': hooks, 'permissions': {'allow': allow}, 'language': 'portuguese'}, open(target, 'w'), indent=2)
+json.dump({'hooks': hooks, 'permissions': permissions, 'language': 'portuguese'}, open(target, 'w'), indent=2)
 PY
 echo "$W"

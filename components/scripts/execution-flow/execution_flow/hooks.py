@@ -3,9 +3,10 @@ what the hook prints, or None for no opinion.
 
     prompt   a typed /<skill> with a flow starts it; any other text brings the open flow back to the session
     session  after a compaction or a resume, the open flow again
-    stop     the turn does not end at a step the session has to do
+    stop     the turn does not end at a step the session has to do, but while a task of it works in the background
     write    a file is written only where the step authorizes
-    bash     a commit, a test or a command of the workspace runs only as the step says; the release is the person's
+    bash     a commit, a test or a command of the workspace runs only as the step says; no long sleep; the release is
+             the person's
 
 A hook that fails has no opinion: a mistake here never holds the work (main keeps it in <data>/hook-errors.log).
 """
@@ -22,6 +23,9 @@ from . import release
 from .store import Store
 
 STOPS = 2  # how many times one step holds the end of the turn, before letting it go
+SLEEP = 30  # the seconds a command may sleep: Claude Code itself calls the session back when a task ends
+SLEEPS = re.compile(r'(?<![\w./-])sleep\s+(?P<time>\d+(?:\.\d+)?)(?P<unit>[smhd]?)\b')
+UNITS = {'': 1, 's': 1, 'm': 60, 'h': 3600, 'd': 86400}
 TESTS = re.compile(
     r'(?<![\w./-])(python3? (-\S+ )*-m (unittest|pytest)|pytest'
     r'|go test|dotnet test|cargo test|mvn\S* .*test|gradlew? .*test'
@@ -103,6 +107,8 @@ def stop(side, given):
         return None
     if flows.load(run['flow'])['states'][run['state']]['who'] == 'person':
         return None
+    if any(task.get('status') == 'running' for task in given.get('background_tasks') or []):
+        return None  # its end calls the session back
     path = os.path.join(side.data, 'stops.json')
     try:
         with open(path, encoding='utf-8') as file:
@@ -165,6 +171,11 @@ def bare(line):
     return QUOTED.sub(one, line)
 
 
+def slept(line):
+    """The seconds a command sleeps."""
+    return sum(float(found['time']) * UNITS[found['unit']] for found in SLEEPS.finditer(line))
+
+
 def bash(side, given):
     """A command: never the release nor the files of the flow; a commit, a test, what the program does: by the step."""
     line = given.get('tool_input', {}).get('command', '')
@@ -182,6 +193,11 @@ def bash(side, given):
         return deny('The gate runs inside the flow of /merge, which the person types.')
     if run is None or released(side, run):
         return None
+    if slept(line) > SLEEP:
+        return deny(
+            f'No sleep over {SLEEP} seconds. To wait for an agent or a command in the background, end your turn now: '
+            'you are called back when it ends. If it already ended, go on with its answer.'
+        )
     if re.search(rf'{re.escape(os.path.basename(side.entry))}["\']?\s+(run|test)\b', line):
         return None  # the facade judges it, with its token
     if called and BY_PROGRAM.match(called['words']):

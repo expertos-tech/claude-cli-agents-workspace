@@ -1,0 +1,21 @@
+{
+  "allow": [
+    "Bash(bash scripts/flow.sh *)",
+    "Bash(bash scripts/execute-before-commit.sh *)",
+    "Bash(bash scripts/aiwp-cmds.sh status)",
+    "Bash(bash scripts/aiwp-cmds.sh status *)",
+    "Bash(bash scripts/aiwp-cmds.sh index show *)",
+    "Bash(bash scripts/aiwp-cmds.sh index find *)",
+    "Bash(bash scripts/aiwp-cmds.sh index list *)",
+    "Bash(bash scripts/aiwp-cmds.sh index next *)",
+    "Bash(ls *)",
+    "Bash(cat *)",
+    "Bash(grep *)",
+    "Bash(head *)",
+    "Bash(tail *)",
+    "Bash(wc *)",
+    "Edit(/.work/clones/**)",
+    "Edit(/.work/requests/**)"
+  ],
+  "deny": ["Bash(bash scripts/flow.sh free)", "Bash(bash scripts/flow.sh free *)"]
+}

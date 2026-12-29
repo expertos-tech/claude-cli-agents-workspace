@@ -62,6 +62,15 @@ class Ledger:
                 return run if run['passed'] else None
         return None
 
+    def outputs(self, test, now):
+        """The files with what its last runs printed, while they did not pass and nothing changed since."""
+        found = []
+        for run in self.of(test):
+            if run['passed'] or any(now(path) != seen for path, seen in run['content'].items()):
+                break
+            found.append(run.get('output', ''))
+        return found
+
     def seconds(self, test):
         """How long its last pass took; None when it never passed."""
         return next((run['seconds'] for run in self.of(test) if run['passed']), None)

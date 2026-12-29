@@ -40,6 +40,7 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/execution_flow/machine.py` | The state machine: start, done, again, check |
 | `./execution-flow/execution_flow/release.py` | The releases of the person and what was done under them |
 | `./execution-flow/execution_flow/selection.py` | Which tests have something to do with a change, from the reasons change-control gives |
+| `./execution-flow/execution_flow/test_runners.py` | How one test file of a project runs, when only the project knows it |
 | `./execution-flow/execution_flow/ledger.py` | What each test last did, on which content |
 | `./execution-flow/execution_flow/side.py` | One workspace, as its side file describes it |
 | `./execution-flow/execution_flow/request_actions.py`, `merge_actions.py`, `new_request_actions.py` | What the program does alone, and what a result has to prove, in each flow |
@@ -48,6 +49,7 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/execution_flow/contradictions.py` | The instructions of a request against a rule of the workspace |
 | `./execution-flow/execution_flow/next_request.py` | The next request, inside the group of projects |
 | `./execution-flow/execution_flow/hooks.py`, `hooks.json` | The hooks of a session, and their settings |
+| `./execution-flow/permissions.json` | What the settings of a workspace allow for the flows: a closed list, each command by its name |
 | `./execution-flow/sides/` | The side file of each workspace |
 | `./execution-flow/skills/` | The skills of the flows: how to follow one, with no step in them |
 | `./execution-flow/flows/request.json`, `merge.json`, `new-request.json` | The flow of each skill |
@@ -61,7 +63,8 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 its side file (`./sides/product.json`) says where things are and which command opens a clone, and nothing else here
 does. The hooks (`hooks.json`, `./execution_flow/hooks.py`) start the flow when the person types the command, bring the
 step back after the context was lost, hold the end of the turn at a step not done, and refuse a file, a commit or a
-test the step does not authorize. A hook that fails has no opinion: it never holds the work.
+test the step does not authorize. They also refuse a `sleep` over 30 seconds, and let the turn end while an agent or
+a command works in the background: Claude Code calls the session back when it ends. A hook that fails has no opinion: it never holds the work.
 
 - `/request`: by its name (with its steps, the review and the record of each one), by a file, or by a text, which gets
   no entry in the index until the merge.
@@ -72,14 +75,20 @@ test the step does not authorize. A hook that fails has no opinion: it never hol
   before it opens the clone of a request written before that check. What a step left on record is no instruction.
 - A commit runs only by the command of its step, which refuses a message out of the format of the workspace before the
   commit exists: once pushed, it stays in the history.
+- A test a protection kept from running (a hook, a guard, a permission) is `barred`, never failed: the session names it
+  with the line that says so, the program checks that line in what the test printed, and the person decides. In
+  `/request` they may go on with no proof of it; the merge asks for it again and enters nothing without it.
+- How one test file of a project runs, when change-control does not know it (TypeScript, C#), is asked once of the
+  session, checked to name one file and never the suite, and kept in `<data>/runners.json`.
 - The next request offered is of the same group of projects, `project-groups.json` in the custom layer
   (`{"billing": ["billing-api", "billing-web"]}`), never of another subject.
 
 ## Not met yet
 
 - Nothing of the product calls it: `scripts/flow.sh`, the hooks and the short skills (`./skills/`) are set only in the
-  throwaway workspace of the tests (`./tests/simulation/build-workspace.sh`). The wiring needs the allow rule of
-  `scripts/flow.sh` in the settings.
+  throwaway workspace of the tests (`./tests/simulation/build-workspace.sh`). The wiring needs `./permissions.json` in
+  the settings, read by the person first. It leaves out what can run anything: `python3`, `bash`, `sed`, `awk`,
+  `aiwp-cmds.sh run`.
 - A sentence kept on purpose that asks for more tests is on record, but the list of tests does not grow with it: the
   person releases the flow for that. A request given by its path is not compared with the rules.
 - The maintenance has no side file: its command changes with `aiwp-cmds-switch`.
@@ -91,6 +100,8 @@ test the step does not authorize. A hook that fails has no opinion: it never hol
   but nothing says whether a name given holds every case of what changed.
 - A test run with only some of its cases counts as its pass, with those names kept beside it: nothing says yet whether
   they were the right ones.
+- Nothing proves that the runner given for a project is right, only that it names one file: a wrong one shows in what the
+  test prints.
 - A pass is held by the files that made the test run and by the test itself. A change in a deeper dependency, two calls
   away, is not seen: change-control does not name it either.
 - The hooks read the command line: a file changed by a shell command (`sed -i`, a redirection) outside its step is not

@@ -4,10 +4,12 @@ the tests that only share a name with what changed and the ones that already pas
 a file that calls what changed is added, one level only.
 
 Usage:
-  flow-tests.py list   --repo <dir> --data <dir> --change-control <file> [--base <ref>] [--config <file>] [--json]
+  flow-tests.py list   --repo <dir> --data <dir> --change-control <file> [--base <ref>] [--config <file>]
+                       [--runner "<folder> => <command>"]... [--json]
   flow-tests.py run    --repo <dir> --data <dir> [--through <command>] -- <test> [<argument>]...
   flow-tests.py left   (the options of list)
   flow-tests.py passed --repo <dir> --data <dir> <test>...
+  flow-tests.py barred --repo <dir> --data <dir> --line <text> <test>...
 
 Commands:
   list    RUN: each test to run, for what change and the time it took last; DOES NOT RUN: each one left out, and why
@@ -16,17 +18,20 @@ Commands:
           the result)
   left    whether no test of the list is left to run: what a merge asks, with no test run again
   passed  whether each of these tests of the last list passed on the content of now
+  barred  whether each of these tests ran on the content of now, did not pass, and printed that line: the one of the
+          protection that kept it from proving anything
 
 Inputs:
   --repo <dir>             the top of the git work tree
   --data <dir>             where the results are kept, the same for every clone: a pass holds in all of them
   --through <command>      what runs the test in place of the shell, as the execution record of a workspace; it gets
                            the test after its own words
+  --runner <line>          how one test file of a folder runs, when only the project knows it: "web => npm --prefix web
+                           test -- {inside}" (execution_flow/test_runners.py); a test with none is said, never run
   --change-control <file>  its entry, called as it is; --base and --config are given to it
 
-Exit: list: 0, "too-long" over 15 minutes, for the person to decide; run: the one of the test; passed: 0 all, 1 not all;
-left: 0 none, 1 some;
-2 a usage error or change-control failed.
+Exit: list: 0, "too-long" over 15 minutes, for the person to decide; run: the one of the test; passed, barred: 0 all, 1 not
+all; left: 0 none, 1 some; 2 a usage error or change-control failed.
 
 Example:
   flow-tests.py list --repo . --data .work/flow --change-control ../change-control/change-control.py
@@ -35,8 +40,10 @@ Example:
 import argparse
 import datetime
 import functools
+import hashlib
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -45,10 +52,12 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from execution_flow import selection  # noqa: E402
+from execution_flow import selection, test_runners  # noqa: E402
 from execution_flow.ledger import Ledger, content_of  # noqa: E402
 
 LIMIT = 15 * 60  # seconds: over it, the person decides
+SHORT = 12  # the letters under which a line says nothing
+COLORS = re.compile(r'\x1b\[[0-9;]*m')
 
 
 class Failed(Exception):
@@ -110,12 +119,14 @@ def commit_of(repo, path):
 
 
 def choose(options):
-    """The list: {"verdict", "run": [...], "skip": [...], "seconds", "unknown", "write", "callers"}."""
+    """The list: {"verdict", "run": [...], "skip": [...], "seconds", "unknown", "no_runner", "write",
+    "callers"}."""
     report, ledger = ask(options), Ledger(options.data)
     changes = {change['path']: change['status'][0] for change in report['changes']}
     now = functools.cache(lambda name: content_of(options.repo, name))
     files = git(options.repo, 'ls-files', '--cached', '--others', '--exclude-standard').splitlines()
-    run, skip = [], []
+    run, skip, no_runner = [], [], []
+    runners = [test_runners.parse(line) for line in options.runner]
     called, bare = tests_of_callers(options, report, changes, files)
     for test in sorted({*report['tests'], *called}):
         path = selection.path_of(test, options.repo)
@@ -125,6 +136,10 @@ def choose(options):
             path, kept, why = called[test]
         if not kept:
             skip.append({'test': test, 'why': '; '.join(left)})
+            continue
+        test = test_runners.command_of(test, runners)
+        if test is None:
+            no_runner.append(path)
             continue
         paths = sorted({*kept, path} - {''})
         held = ledger.holding(test, paths, now)
@@ -138,7 +153,7 @@ def choose(options):
             item['suite'] = [name for name in kept if selection.TEST_FILE.search(os.path.basename(name))]
         run.append(item)
     seconds = sum(item['seconds'] or 0 for item in run)
-    verdict = 'none' if not run else 'too-long' if seconds > LIMIT else 'some'
+    verdict = 'no-runner' if no_runner else 'none' if not run else 'too-long' if seconds > LIMIT else 'some'
     unknown = [item['test'] for item in run if item['seconds'] is None]
     return {
         'verdict': verdict,
@@ -146,6 +161,7 @@ def choose(options):
         'skip': skip,
         'seconds': seconds,
         'unknown': unknown,
+        'no_runner': no_runner,
         'write': report['write_a_test'],
         'callers': bare,
     }
@@ -168,6 +184,8 @@ def show(plan):
     print(f'DOES NOT RUN ({len(plan["skip"])})')
     for item in plan['skip']:
         print(f'  {item["test"]}\n      {item["why"]}')
+    for name in plan['no_runner']:
+        print(f'NO RUNNER: {name}: give the command that runs one test file of the project, --runner')
     for name in plan['callers']:
         print(f'CALLS WHAT CHANGED, WITH NO TEST: {name}')
     for name in plan['write']:
@@ -187,6 +205,20 @@ def last_plan(options):
         raise Failed('no list of this repository yet: flow-tests.py list') from error
 
 
+def shown(line, cwd, path):
+    """Runs a command, showing what it prints and keeping it in a file; its exit code."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with (
+        open(path, 'wb') as file,
+        subprocess.Popen(line, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process,
+    ):
+        while part := process.stdout.read1():
+            sys.stdout.buffer.write(part)
+            sys.stdout.buffer.flush()
+            file.write(part)
+    return process.returncode
+
+
 def run(options):
     """Runs a test of the last list and keeps what it did; its exit code."""
     listed = last_plan(options)
@@ -204,7 +236,9 @@ def run(options):
 
     before, start = content(), time.monotonic()
     line = [*shlex.split(options.through), *options.command]
-    code = subprocess.run(line, cwd=None if options.through else options.repo, check=False).returncode
+    name = hashlib.sha256(f'{options.repo} {shlex.join(options.command)}'.encode()).hexdigest()[:16]
+    output = os.path.join(options.data, 'tests', 'output', f'{name}.log')
+    code = shown(line, None if options.through else options.repo, output)
     seconds = round(time.monotonic() - start, 1)
     if content() != before:
         print('flow-tests: what it tests changed while it ran: the result was not kept', file=sys.stderr)
@@ -217,6 +251,7 @@ def run(options):
         'at': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
         'commit': git(options.repo, 'rev-parse', '--short', 'HEAD'),
         'content': before,
+        'output': output,
     }
     Ledger(options.data).add(record)
     return code
@@ -233,11 +268,39 @@ def passed(options):
     return 1 if left else 0
 
 
+def plain(text):
+    """A text with no color and one space between words."""
+    return ' '.join(COLORS.sub('', text).split())
+
+
+def printed(path, line):
+    """Whether a line of a file holds this one."""
+    try:
+        with open(path, encoding='utf-8', errors='replace') as file:
+            return any(line in plain(one) for one in file)
+    except OSError:
+        return False
+
+
+def barred(options):
+    """Whether the tests given ran, did not pass, and printed the line."""
+    line, left = plain(options.line), []
+    if len(line) < SHORT:
+        raise Failed(f'"{line}" says nothing: give the whole line of the protection')
+    ledger = Ledger(options.data)
+    for test in options.tests:
+        outputs = ledger.outputs(test, lambda name: content_of(options.repo, name))
+        if not any(printed(path, line) for path in outputs):
+            left.append(test)
+    print('\n'.join(f'its last run did not print that line: {test}' for test in left) or 'all barred')
+    return 1 if left else 0
+
+
 def main():
     """The command line."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command_name', required=True)
-    for name in ('list', 'left', 'run', 'passed'):
+    for name in ('list', 'left', 'run', 'passed', 'barred'):
         sub = commands.add_parser(name, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
         sub.add_argument('--repo', required=True, type=os.path.abspath)
         sub.add_argument('--data', required=True, type=os.path.abspath)
@@ -245,19 +308,22 @@ def main():
             sub.add_argument('--change-control', required=True, type=os.path.abspath)
             sub.add_argument('--base')
             sub.add_argument('--config', type=os.path.abspath)
+            sub.add_argument('--runner', action='append', default=[])
             sub.add_argument('--json', action='store_true')
         else:
             if name == 'run':
                 sub.add_argument('--through', default='')
+            if name == 'barred':
+                sub.add_argument('--line', required=True)
             sub.add_argument('command' if name == 'run' else 'tests', nargs='+')
     options = parser.parse_args()
     try:
-        if options.command_name in ('run', 'passed'):
-            return run(options) if options.command_name == 'run' else passed(options)
+        if options.command_name in ('run', 'passed', 'barred'):
+            return {'run': run, 'passed': passed, 'barred': barred}[options.command_name](options)
         plan = choose(options)
         if options.command_name == 'left':
             show(plan)
-            return 1 if plan['run'] else 0
+            return 1 if plan['run'] or plan['no_runner'] else 0
         os.makedirs(os.path.dirname(plan_path(options)), exist_ok=True)
         with open(plan_path(options), 'w', encoding='utf-8') as file:
             json.dump(plan, file, ensure_ascii=False, indent=2)

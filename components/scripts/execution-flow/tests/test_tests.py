@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, '..'), os.path.join(HERE, '..', '..', 'repo-marks')]
 
 import marks  # noqa: E402
-from execution_flow import selection  # noqa: E402
+from execution_flow import selection, test_runners, tests_of  # noqa: E402
 
 PROGRAM = os.path.join(HERE, '..', 'flow-tests.py')
 CONTROL = os.path.join(HERE, '..', '..', 'change-control', 'change-control.py')
@@ -112,6 +112,33 @@ class List(unittest.TestCase):
         self.call('run', '--', *FREIGHT.split(), code=1)
         self.assertEqual(self.list()[0], [FREIGHT])
 
+    def test_a_test_of_an_unknown_runner(self):
+        """It is said and never run; with its runner, it runs alone."""
+        self.write('web/a.spec.ts', 'test 1\n')
+        self.write('test/x', '')
+        control = ('--change-control', CONTROL)
+        plan = json.loads(self.call('list', *control, '--json'))
+        self.assertEqual((plan['verdict'], plan['run'], plan['no_runner']), ('no-runner', [], ['web/a.spec.ts']))
+        self.call('left', *control, code=1)
+        runner = ('--runner', 'web => grep test web/{inside}')
+        plan = json.loads(self.call('list', *control, *runner, '--json'))
+        self.assertEqual([item['test'] for item in plan['run']], ['grep test web/a.spec.ts'])
+        self.assertEqual(self.call('run', '--', *plan['run'][0]['test'].split()), 'test 1\n')
+        self.call('left', *control, *runner)
+        self.call('list', *control, '--runner', 'web => npm test', code=2)
+
+    def test_a_barred_test_shows_the_line_that_says_so(self):
+        """The line of its last run, on the content of now; never a short one, nor the one of a test that passed."""
+        self.price(12)
+        self.list()
+        self.call('barred', '--line', 'AssertionError: 12 != 10', FREIGHT, code=1)
+        self.assertIn('12 != 10', self.call('run', '--', *FREIGHT.split(), code=1))
+        self.assertEqual(self.call('barred', '--line', 'AssertionError:  12 != 10', FREIGHT), 'all barred\n')
+        self.call('barred', '--line', 'git: refused: no hooks', FREIGHT, code=1)
+        self.call('barred', '--line', '12 != 10', FREIGHT, code=2)
+        self.price(13)
+        self.call('barred', '--line', 'AssertionError: 12 != 10', FREIGHT, code=1)
+
     def test_a_merge_asks_whether_something_is_left(self):
         """And the test runs through the program of the workspace, which gets it after its own words."""
         self.price(10)
@@ -162,6 +189,46 @@ class List(unittest.TestCase):
     def test_nothing_changed(self):
         """No test."""
         self.assertEqual(self.list(), ([], {}))
+
+
+class Runners(unittest.TestCase):
+    """How one test file of a project runs."""
+
+    def test_the_nearest_folder_wins(self):
+        """And a file with a space stays one word."""
+        runners = [test_runners.parse(line) for line in ('. => all {path}', 'web/ => web {inside} {name}')]
+        for path, command in (
+            ('a/b.spec.ts', 'all a/b.spec.ts'),
+            ('web/src/b.spec.ts', 'web src/b.spec.ts b'),
+            ('webs/a b.ts', "all 'webs/a b.ts'"),
+        ):
+            self.assertEqual(test_runners.command_of(test_runners.UNKNOWN + path, runners), command)
+        self.assertIsNone(test_runners.command_of(test_runners.UNKNOWN + 'a/b.ts', runners[1:]))
+        self.assertEqual(test_runners.command_of('bash a.sh', []), 'bash a.sh')
+
+    def test_it_is_kept_by_project(self):
+        """The last one of a folder, and never one of a whole suite."""
+        data = tempfile.mkdtemp()
+        for line in ('web => a {path}', 'api => b {name}', 'web => c {path}'):
+            test_runners.keep(data, 'billing-api', line)
+        self.assertEqual(test_runners.of(data, 'billing-api'), ['api => b {name}', 'web => c {path}'])
+        self.assertEqual(test_runners.of(data, 'other'), [])
+        for line in ('web => npm test', 'npm test {path}'):
+            self.assertRaises(ValueError, test_runners.keep, data, 'billing-api', line)
+
+    def test_a_line_holds_every_test_with_none(self):
+        """In the clone it names, when there is more than one."""
+        for clones, lines, files, why in (
+            (['/w/a'], ['. => x {path}'], ['b.ts'], ''),
+            (['/w/a'], ['web => x {path}'], ['b.ts'], 'no folder of these holds b.ts'),
+            (['/w/a'], ['. => x'], ['b.ts'], 'whole suite'),
+            (['/w/a', '/w/c'], ['c: . => x {path}'], ['c: b.ts'], ''),
+            (['/w/a', '/w/c'], ['c: . => x {path}'], ['a: b.ts'], 'no folder of these holds a: b.ts'),
+        ):
+            with self.subTest(lines=lines, files=files):
+                said = tests_of.runner_wrong(clones, lines, files)
+                self.assertEqual(bool(said), bool(why))
+                self.assertIn(why, said)
 
 
 class Judge(unittest.TestCase):

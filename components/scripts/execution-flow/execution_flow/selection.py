@@ -11,6 +11,8 @@ Example:
 import os
 import re
 
+from .test_runners import UNKNOWN
+
 BY_NAME = re.compile(r'its test by name: (?P<path>.+?)(?:, with .+)?')
 NAMES = re.compile(r'it names (?P<name>.+?)(?: \(line .+| and its changed section .+)?')
 TEST_FOLDERS = ('test', 'tests', '__tests__', 'spec', 'specs')
@@ -21,6 +23,8 @@ TEST_FILE = re.compile(r'^(test[-_.]|conftest)|[-_.](test|spec)\.|Tests?\.')
 
 def path_of(command, repo):
     """The file or folder of the repository a test command runs; '' when it names none."""
+    if command.startswith(UNKNOWN):
+        return command[len(UNKNOWN) :]
     for word in command.split()[1:]:
         module = word.replace('.', '/') + '.py'  # python3 -m unittest <module>
         for path in (os.path.normpath(word), module):
