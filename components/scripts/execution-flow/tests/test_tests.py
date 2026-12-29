@@ -193,10 +193,12 @@ class List(unittest.TestCase):
         self.assertIn('(Price.test_price)', self.list()[1][FREIGHT])
 
     def test_who_calls_what_changed_is_tested(self):
-        """One level only; a caller with no test is said."""
+        """One level only: the caller of a caller stays out; a caller with no test is said."""
         self.write('order/total.py', 'from price import price\n\n\ndef total(n):\n    return price(n)\n')
         self.write('order/tests/test_total.py', '"""Imports total."""\nimport unittest\n')
         self.write('order/show.py', 'from price import price\n\nprint(price(1))\n')
+        self.write('order/invoice.py', 'from total import total\n\n\ndef invoice(n):\n    return total(n)\n')
+        self.write('order/tests/test_invoice.py', '"""Imports invoice."""\nimport unittest\n')
         marks.run_git(self.repo, 'add', '-A')
         marks.run_git(self.repo, 'commit', '-qm', 'feat: the total')
         self.price(10)

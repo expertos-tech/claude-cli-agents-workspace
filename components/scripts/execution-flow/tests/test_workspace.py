@@ -199,6 +199,90 @@ class Hooks(Workspace):
         self.at('implement', token='abc123-9')
         self.assertEqual([self.denied('stop') for _ in range(4)], [True, True, False, False])
 
+    def test_a_refusal_says_the_command(self):
+        """The one of the step, ready to run."""
+        self.at('review')
+        for line, says in cases('a_refusal_says_the_command'):
+            given = {'session_id': 's1', 'tool_input': {'command': line.replace('ROOT', self.root)}}
+            said = hooks.bash(self.side, given)['hookSpecificOutput']['permissionDecisionReason']
+            with self.subTest(line=line):
+                self.assertIn(says, said)
+
+
+class Flows(unittest.TestCase):
+    """What the real flows never have, whatever their steps become."""
+
+    def test_what_each_flow_never_does(self):
+        """A merge takes no release and goes on past no barred test; a new request touches no code."""
+        for case in cases('what_each_flow_never_does'):
+            real = flow.load(os.path.join(HERE, '..', 'flows', f'{case["flow"]}.json'))
+            states = real['states']
+            with self.subTest(flow=case['flow']):
+                self.assertEqual(real.get('release', True), case['release'])
+                allowed = {action for state in states.values() for action in state.get('allows', {})}
+                self.assertEqual(allowed & set(case['neverAllows']), set())
+                self.assertEqual(set(states) & set(case['neverAt']), set())
+                for state, results in case['onlyResults'].items():
+                    self.assertEqual(sorted(states[state]['results']), results, state)
+
+    def test_a_contradiction_goes_to_the_person(self):
+        """Wherever it is found, the flow leads to a question, never to a step of the session."""
+        for name, state, result in cases('a_contradiction_goes_to_the_person'):
+            states = flow.load(os.path.join(HERE, '..', 'flows', f'{name}.json'))['states']
+            with self.subTest(flow=name, state=state):
+                self.assertEqual(states[states[state]['results'][result]]['who'], 'person')
+
+
+class Rules(Workspace):
+    """What the actions do with a request against a rule."""
+
+    def test_each_place_that_reads_a_request(self):
+        """The text of a new one, its file, and the file of one that is about to run."""
+        path = os.path.join(self.root, 'x.md')
+        run = {'text': '', 'data': {'request': path, 'clones': [self.root]}}
+        fine = mock.Mock(returncode=0, stdout='{}', stderr='')
+        for text, against in cases('each_place_that_reads_a_request'):
+            with open(path, 'w', encoding='utf-8') as file:
+                file.write(text)
+            with self.subTest(text=text), mock.patch.object(self.side, 'run', return_value=fine):
+                found = [
+                    new_request_actions.identify(self.side, {**run, 'text': text}),
+                    new_request_actions.check_request(self.side, run),
+                    request_actions.check_rules(self.side, run),
+                ]
+                want = ['against-rules', 'contradictions', 'contradictions'] if against else ['ideas', 'ok', 'clean']
+                self.assertEqual([one['result'] for one in found], want)
+
+
+class Record(Workspace):
+    """A typed text, that never had a request."""
+
+    def test_the_index_only_at_the_merge(self):
+        """Its clone opens with no request; the merge adds the entry, then records it as delivered."""
+        data = {'clones': [self.clone], 'words': 'free freight', 'repos': ['billing-api'], 'draft': 'd.md'}
+        with (
+            mock.patch.object(self.side, 'open', return_value=('opened', {})) as opened,
+            mock.patch.object(ending, 'named', return_value={}),
+        ):
+            request_actions.open_clone(self.side, {'data': data})
+        self.assertEqual(opened.call_args.args, ('feat/free-freight', ['billing-api']))
+        self.at('end', data=data, text='free freight over 100')
+        run = {'data': {**data, 'name': '', 'branch': 'feat/free-freight'}}
+        with mock.patch.object(merge_actions, 'only_requests', return_value=False):
+            found = merge_actions.find_record(self.side, run)
+        self.assertEqual((found['result'], found['data']['words']), ('draft', 'free freight over 100'))
+        run['data'].update(found['data'], summary='s', keywords=['k'], focus='billing-api')
+        for known, calls in cases('the_index_only_at_the_merge'):
+            with (
+                self.subTest(known=known),
+                mock.patch.object(self.side, 'item', return_value=known),
+                mock.patch.object(self.side, 'must') as must,
+                mock.patch.object(merge_actions, 'publish_config'),
+                mock.patch.object(ending, 'moved', return_value=''),
+            ):
+                merge_actions.record(self.side, run)
+                self.assertEqual([list(call.args[: len(calls[0])]) for call in must.call_args_list], calls)
+
 
 class Typed(Workspace):
     """What the person typed after the command."""
@@ -384,7 +468,7 @@ class Ending(Workspace):
         """The summary comes first, and a line the program has nothing for does not appear."""
         for case in cases('a_line_with_nothing_is_left_out'):
             with self.subTest(case=case['with']):
-                board = ending.board('request', case['values'], 'the telemetry')
+                board = ending.board(case.get('board', 'request'), case['values'], 'the telemetry')
                 self.assertLess(board.index('SUMMARY'), board.index('Commits:'))
                 self.assertTrue(all(one in board for one in case['with']), board)
                 self.assertFalse(any(one in board for one in case['without']), board)
@@ -401,7 +485,7 @@ class Ending(Workspace):
 
     def test_a_name_another_session_holds(self):
         """Recorded, held or none; the suffix only once the person chose it."""
-        for code, printed, key in ((0, 'wanted: acme-rq-a', 'renamed'), (3, 'held: acme-rq-a', 'held'), (1, '', None)):
+        for code, printed, key in cases('a_name_another_session_holds'):
             run = {'history': [{'result': 'suffix'}]}
             answer = mock.Mock(returncode=code, stdout=printed)
             with self.subTest(code=code), mock.patch.object(self.side, 'run', return_value=answer) as call:

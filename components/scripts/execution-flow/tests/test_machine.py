@@ -12,6 +12,10 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+from cases import cases  # noqa: E402
+
 ENTRY = os.path.join(HERE, '..', 'execution-flow.py')
 FLOW = os.path.join(HERE, '..', 'flows', 'request.json')
 
@@ -30,17 +34,7 @@ if answer == "crash":
 print(json.dumps(answer))
 """
 
-FREE_TEXT = {
-    'commands': {'commit': 'commit.py {token}'},
-    'act identify': {'result': 'text'},
-    'act open-clone': {'result': 'opened', 'data': {'work': 'w1', 'branch': 'feat/freight', 'clone': '/w/billing-api'}},
-    'act list-tests': {'result': 'some', 'data': {'tests': ['test_freight', 'test_order']}},
-    'act find-failed': {'result': 'some'},
-    'act find-review': {'result': 'no-steps'},
-    'act find-copy': {'result': 'none'},
-    'act find-record': {'result': 'draft'},
-    'act ending': {'result': 'ready'},
-}
+FREE_TEXT = cases('the_actions_of_a_free_text')
 
 # what the step of the draft has to give
 DRAFT = ('draft=d.md', 'repos=billing-api', 'type=fix')
@@ -123,7 +117,7 @@ class FreeText(Case):
 
     def test_what_a_program_answers_is_shown(self):
         """The session did not write it: with --given it is in the answer; without, only what is new is."""
-        for option, shown in (([], False), (['--given'], True)):
+        for option, shown in cases('what_a_program_answers_is_shown'):
             self.to_test()
             said = self.call(
                 'done',

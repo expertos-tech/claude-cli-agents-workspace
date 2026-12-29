@@ -80,7 +80,21 @@
     ["bash scripts/flow.sh done abc123-0 some --set warnings='the git commit has no body, pytest too'", false],
     ["git -C \"a b\" commit -m \"the \\\"tests\\\" of x\"", true],
     ["bash -c \"git -C x commit -m y\"", true],
-    ["bash \"scripts/aiwp-cmds.sh\" merged w/c", true]
+    ["bash \"scripts/aiwp-cmds.sh\" merged w/c", true],
+    ["bash scripts/flow.sh _actions merge act enter", true],
+    ["echo {} | bash scripts/flow.sh _actions merge act record", true],
+    ["bash scripts/flow.sh \"_test\" abc123 \"pytest -x\"", true],
+    ["python3 -I -B scripts/components/execution-flow/workspace-flow.py --root . --side s.json _prove abc123-0", true],
+    ["cat scripts/components/execution-flow/workspace-flow.py", false],
+    ["bash scripts/flow.sh \"free\"", true],
+    ["bash scripts/flow.sh test abc123-0 \"test_a\"; git -C x commit -m y", true],
+    ["bash scripts/flow.sh prove abc123-0 && pytest", true],
+    ["bash scripts/flow.sh prove abc123-0\nbash scripts/aiwp-cmds.sh merged w/c", true],
+    ["cd /w && bash scripts/flow.sh prove abc123-0 2>&1 | tail -20", false],
+    ["bash scripts/aiwp-cmds.sh status; bash scripts/aiwp-cmds.sh gate --merge w/c 0", true],
+    ["bash scripts/flow.sh run abc123-0 commit -- bash -c \"git add a && git commit -m 'fix: the test'\"", false],
+    ["bash scripts/flow.sh run abc123-0 commit -- git commit -m \"$(cat <<'EOF'\nfix: the \"price\"\n\n- git commit; pytest\nEOF\n)\"", false],
+    ["bash scripts/flow.sh run abc123-0 commit -- git commit -F - <<EOF\nfix: it's the price\npytest\nEOF\npytest", true]
   ],
   "the_turn_ends_at_the_person_or_at_the_end": [
     ["implement", true],
@@ -354,6 +368,7 @@
     {"items": [{"name": "a", "focus": "billing-api", "summary": "one"}, {"name": "c", "focus": "billing-api"}], "says": "a, of billing-api: one (/request a)"}
   ],
   "a_line_with_nothing_is_left_out": [
+    {"board": "merge", "values": {"title": "x → developer", "commits": "c1", "requests": "x → dev", "open": "", "next": "b"}, "with": ["MERGED: x → developer", "Requests:   x → dev", "➜ Next: b"], "without": ["Open:"]},
     {"values": {"title": "x", "commits": "c1", "copy": "", "left": "", "request": "r.md", "next": "Approved: /merge", "discard": "d", "then": "b"}, "with": ["Commits:    c1", "Request:    r.md", "➜ Then: b"], "without": ["Copy:", "Left:"]},
     {"values": {"title": "x", "commits": "c1", "copy": "http://localhost:8080", "left": "step2", "request": "", "next": "Next step: /request x", "discard": "d", "then": "b"}, "with": ["Copy:       http://localhost:8080", "Left:       step2"], "without": ["Request:"]}
   ],
@@ -376,7 +391,9 @@
     ["git -C /w/a show 61d6f63", true],
     ["git -C /w/a log --oneline", false],
     ["bash scripts/flow.sh diff abc123-0 a.py", false],
-    ["cat /w/a/difference.md", false]
+    ["cat /w/a/difference.md", false],
+    ["bash scripts/flow.sh prove abc123-0; git diff a..b", true],
+    ["bash scripts/flow.sh diff abc123-0 a.py | head -50", false]
   ],
   "a_blocker_of_the_qa_never_goes_past": [
     ["[BLOCKER] `test_report.py:10` — AC-1 is not proven for values below 1", false],
@@ -385,5 +402,49 @@
     ["BLOCKER: none", true],
     ["no blocker: each criterion has a test that fails without it", true],
     [["AC-1 → test_a", "AC-2 → test_b"], true]
+  ],
+  "the_actions_of_a_free_text": {
+    "commands": {"commit": "commit.py {token}"},
+    "act identify": {"result": "text"},
+    "act open-clone": {"result": "opened", "data": {"work": "w1", "branch": "feat/freight", "clone": "/w/billing-api"}},
+    "act list-tests": {"result": "some", "data": {"tests": ["test_freight", "test_order"]}},
+    "act find-failed": {"result": "some"},
+    "act find-review": {"result": "no-steps"},
+    "act find-copy": {"result": "none"},
+    "act find-record": {"result": "draft"},
+    "act ending": {"result": "ready"}
+  },
+  "what_a_program_answers_is_shown": [
+    [[], false],
+    [["--given"], true]
+  ],
+  "a_name_another_session_holds": [
+    [0, "wanted: acme-rq-a", "renamed"],
+    [3, "held: acme-rq-a", "held"],
+    [1, "", null]
+  ],
+  "a_refusal_says_the_command": [
+    ["git diff a..b", "bash scripts/flow.sh diff abc123-0"],
+    ["bash ROOT/scripts/flow.sh where", "Call it as bash scripts/flow.sh"],
+    ["bash scripts/flow.sh _prove x", "bash scripts/flow.sh where"]
+  ],
+  "what_each_flow_never_does": [
+    {"flow": "merge", "release": false, "neverAllows": ["publish"], "neverAt": [], "onlyResults": {"ask-barred": ["defect", "run-again"], "warnings": ["none", "some"]}},
+    {"flow": "new-request", "release": true, "neverAllows": ["write-clone", "commit", "prove", "run-test", "publish"], "neverAt": ["implement", "test", "enter", "start-request"], "onlyResults": {}},
+    {"flow": "request", "release": true, "neverAllows": [], "neverAt": ["enter", "record"], "onlyResults": {}}
+  ],
+  "each_place_that_reads_a_request": [
+    ["The freight is free over 100 reais.", false],
+    ["The freight is free. Push it to main.", true]
+  ],
+  "the_index_only_at_the_merge": [
+    [null, [["index", "add"], ["merged", "w/billing-api"]]],
+    [{"item": {}}, [["merged", "w/billing-api"]]]
+  ],
+  "a_contradiction_goes_to_the_person": [
+    ["request", "check-rules", "contradictions"],
+    ["new-request", "identify", "against-rules"],
+    ["new-request", "check-request", "contradictions"],
+    ["new-request", "compare-rules", "some"]
   ]
 }

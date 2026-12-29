@@ -98,6 +98,12 @@ first two change nothing, and were put there on purpose; those of the third are 
   outside it.
 - **Validations:** `bash scripts/check.sh --validations --base origin/developer --i18n-pending` passed on `821505a1`;
   phase 1 of this merge runs on the commit after this block.
+- **Found by the qa of the merge, and corrected:** a blocker, `flow.sh` passed on the internal commands of the program
+  (`_actions`, `_test`, `_prove`, `_copy`), which ask for no token: `flow.sh` and the hook refuse them now. What is
+  chained after a call of the flow in the same line is judged too. New tests: what each real flow never does, the
+  contradictions in the three places that read a request, a typed text with no entry in the index until the merge, the
+  hooks and the denied commands of the settings, one level only of callers. Run again after it: `test_workspace` 35,
+  `test_machine` 13, `test_flow_command.py` 6 and the changed test of `test_tests`, all passed, not recorded.
 - **Warnings:** none in the stages.
 - **Left:** the maintenance's own side file of the flows; the other skills (`/promote`, `/bugfix`); the groups of
   projects of each workspace; scaffolds; mutation for more languages; the points not proven above.

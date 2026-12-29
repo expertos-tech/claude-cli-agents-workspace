@@ -60,6 +60,34 @@ class FlowCommand(unittest.TestCase):
         self.assertEqual(done.returncode, 2)
         self.assertIn('AIWP_COMPONENTS', done.stderr)
 
+    def test_the_commands_of_the_program_itself(self):
+        """They ask for no token, so nobody calls them from here."""
+        self.component(self.root / 'scripts' / 'components')
+        for name in ('_actions', '_test', '_prove', '_copy'):
+            done = self.run_it(name, 'merge')
+            self.assertEqual((done.returncode, done.stdout, 'refused' in done.stderr), (3, '', True), name)
+
+    def test_the_settings(self):
+        """Every hook of the flows is there, and what only the program or the person does is denied."""
+        settings = json.loads((PRODUCT / 'rules' / 'agents' / 'settings.json').read_text(encoding='utf-8'))
+        found = {
+            (event, group.get('matcher', ''), hook['command'].rpartition(' ')[2])
+            for event, groups in settings['hooks'].items()
+            for group in groups
+            for hook in group['hooks']
+            if '/scripts/flow.sh" hook ' in hook['command']
+        }
+        want = {
+            ('PreToolUse', 'Bash', 'bash'),
+            ('PreToolUse', 'Write|Edit|NotebookEdit', 'write'),
+            ('SessionStart', 'resume|compact', 'session'),
+            ('Stop', '', 'stop'),
+            ('UserPromptSubmit', '', 'prompt'),
+        }
+        self.assertEqual(found, want)
+        denied = {'Edit(/.work/flow/**)', 'Bash(bash scripts/flow.sh free)', 'Bash(bash scripts/flow.sh free *)'}
+        self.assertLessEqual(denied, set(settings['permissions']['deny']))
+
     def test_the_help(self):
         """--help prints the usage and ends well; with no command it is a usage error."""
         self.assertIn('Usage: scripts/flow.sh', self.run_it('--help').stdout)

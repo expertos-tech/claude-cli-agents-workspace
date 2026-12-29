@@ -26,6 +26,10 @@ from .store import Store
 LISTS = section('hooks')
 SLEEPS = re.compile(r'(?<![\w./-])sleep\s+(?P<time>\d+(?:\.\d+)?)(?P<unit>[smhd]?)\b')
 COMMIT = re.compile(r'\bgit\b[^|;&]*\bcommit\b')
+HEREDOC = re.compile(
+    r"<<-?\s*(?P<quote>['\"]?)(?P<end>\w+)(?P=quote)(?P<rest>[^\n]*)\n.*?^\s*(?P=end)\b", re.DOTALL | re.MULTILINE
+)
+PART = re.compile(r"""(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^;&|\n"'\\])+""", re.DOTALL)
 QUOTED = re.compile(r"""(?P<before>\S*\s*)(?P<text>"(?:\\.|[^"\\])*"|'[^']*')""")
 
 
@@ -161,6 +165,15 @@ def bare(line):
     return QUOTED.sub(one, line)
 
 
+def besides(side, line):
+    """The line without its calls of the short command that a token judges: what is chained to one is judged too."""
+    program = re.escape(os.path.basename(side.entry))
+    call = re.compile(rf'\s*(?:\w+=\S*\s+)*(?:ba)?sh\s+["\']?\S*{program}["\']?\s+(?:run|test|prove|copy|diff)\b')
+    if call.search(line):
+        line = HEREDOC.sub(lambda found: found['rest'], line)  # the message of a commit
+    return ' ; '.join(part for part in PART.findall(line) if not call.match(part))
+
+
 def slept(line):
     """The seconds a command sleeps."""
     return sum(float(found['time']) * LISTS['sleepUnits'][found['unit']] for found in SLEEPS.finditer(line))
@@ -169,21 +182,25 @@ def slept(line):
 def bash(side, given):
     """A command: never the release nor the files of the flow; a commit, a test, what the program does: by the step."""
     line = given.get('tool_input', {}).get('command', '')
-    if re.search(rf'free-flow\.py|{re.escape(os.path.basename(side.entry))}["\']?\s+free\b', line):
+    entry = re.escape(os.path.basename(side.entry))
+    if re.search(rf'free-flow\.py|{entry}["\']?\s+["\']?free\b', line):
         return deny(
             f'Only the person releases a flow, in a terminal of their own: {side.entry} ask <token> asks for it.'
         )
     if side.config['data'] + '/' in line or side.data + '/' in line:
         return deny(f'The files of the flow are for its program: {side.entry} where shows it.')
+    if re.search(rf'{entry}["\']?\s+["\']?_', line) or any_of(LISTS['programs']).search(line):
+        return deny(f'That is of the program itself, which no step authorizes: {side.entry} where says the call.')
     whole = side.path(side.entry.split()[-1])
     if re.search(rf'(^|[\s"\'=]){re.escape(whole)}\b', line):
         # the permission is of the short form: by its whole path the command would ask the person
         return deny(f'Call it as {side.entry}, from {side.root}: cd there first, in a call of its own.')
-    line = bare(line)
+    line = bare(besides(side, line))
     name = os.path.basename(side.config['command'][-1])
-    called = re.search(rf'{re.escape(name)}["\']?\s+(?P<words>[^|;&]*)', line)
+    called = [found['words'] for found in re.finditer(rf'{re.escape(name)}["\']?\s+(?P<words>[^|;&]*)', line)]
     run = current(side, given.get('session_id', ''))
-    if called and any_of(LISTS['gate'], after=r'\b').match(called['words']) and '--help' not in line:
+    gate = any_of(LISTS['gate'], after=r'\b')
+    if any(gate.match(words) and '--help' not in words for words in called):
         return deny('The gate runs inside the flow of /merge, which the person types.')
     if run is None or released(side, run):
         return None
@@ -193,10 +210,9 @@ def bash(side, given):
             'To wait for an agent or a command in the background, end your turn now: '
             'you are called back when it ends. If it already ended, go on with its answer.'
         )
-    if re.search(rf'{re.escape(os.path.basename(side.entry))}["\']?\s+(run|test|prove|copy)\b', line):
-        return None  # the facade judges it, with its token
-    if called and any_of(LISTS['byTheProgram'], after=r'\b').match(called['words']):
-        return refuse(side, run, f'{name} {called["words"].split()[0]}: the program does it at its step', [])
+    by_program = any_of(LISTS['byTheProgram'], after=r'\b')
+    for words in filter(by_program.match, called):
+        return refuse(side, run, f'{name} {words.split()[0]}: the program does it at its step', [])
     if COMMIT.search(line):
         if set(allowed(run)) & {'commit', 'commit-request'}:
             return deny(f'The commit goes by the command of the step, which checks its message: {side.entry} where.')

@@ -37,6 +37,11 @@ case "${1:-}" in
     [ $# -gt 0 ] || exit 2
     exit 0
     ;;
+  _*)
+    # they take no token: only the program calls them, by itself, after it checked the one of the step
+    echo "refused: $1 is of the program itself; bash scripts/flow.sh where says the step and its call" >&2
+    exit 3
+    ;;
 esac
 if [ ! -f "$program" ] || ! command -v python3 >/dev/null 2>&1; then
   [ "$1" != hook ] || exit 0
