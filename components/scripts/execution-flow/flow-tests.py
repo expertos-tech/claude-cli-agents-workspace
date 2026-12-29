@@ -55,7 +55,7 @@ sys.path.insert(0, HERE)
 
 from execution_flow import projects, proof, selection, test_runners, tests_config  # noqa: E402
 from execution_flow.config import any_of, section  # noqa: E402
-from execution_flow.ledger import Ledger, content_of  # noqa: E402
+from execution_flow.ledger import BUILD, Ledger, content_of  # noqa: E402
 
 LISTS = section('tests')
 
@@ -262,7 +262,10 @@ def steps_before(known, ledger, changed, changes, tests, now):
         item['after'] = [*installs, *(one for one in mine if one in builds)]
     found = [*install, *lint, *build]
     for item in found:
-        item.update(seconds=ledger.seconds(item['test']), why=f'{item["step"]} of {", ".join(item["paths"])}')
+        item.update(
+            seconds=ledger.seconds(item['test']),
+            why=f'{item["step"]} of {", ".join(path.removeprefix(BUILD) for path in item["paths"])}',
+        )
     return found, missing | more | last
 
 

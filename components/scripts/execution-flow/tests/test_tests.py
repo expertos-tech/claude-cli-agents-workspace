@@ -240,6 +240,8 @@ class List(unittest.TestCase):
         found = self.prove(*options)
         self.assertEqual((found['passed'], found['already']), ([], 1))
         self.call('left', *options)
+        self.write('freight/CHANGELOG.md', '# Freight\n')
+        self.assertEqual(self.prove(*options)['passed'], [])
         self.write('freight/tests/test_price.py', TEST.format(folder='freight', value=10) + '\n')
         self.assertEqual(self.steps(self.prove(*options)), ['awk', 'grep', ''])
 

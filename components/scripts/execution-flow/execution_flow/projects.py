@@ -22,6 +22,8 @@ import os
 import re
 import shlex
 
+from .ledger import BUILD
+
 PLACE = re.compile(r'\{(files|path|manifest|name|root)\}')
 TOOL = 'tool:'
 
@@ -99,8 +101,7 @@ class Projects:
             if command is None:
                 missing.add(TOOL + kind['tool'])
             else:
-                root = os.path.dirname(manifest)
-                items.append({'step': step, 'test': command, 'paths': sorted(paths) or [root or '.'], **more})
+                items.append({'step': step, 'test': command, 'paths': sorted(paths), **more})
         return items, missing
 
     def install(self, paths):
@@ -126,7 +127,7 @@ class Projects:
     def build(self, paths):
         """The build of the projects of these files."""
         found = [
-            (kind, line, manifest, [], {})
+            (kind, line, manifest, [], {'paths': [BUILD + (os.path.dirname(manifest) or '.')]})
             for kind, manifest, _mine in self._held(paths, 'build')
             for line in self._lines(kind, 'build', manifest)[:1]
         ]

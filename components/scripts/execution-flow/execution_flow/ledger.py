@@ -14,15 +14,22 @@ import json
 import os
 import subprocess
 
+from .config import any_of, section
+
+BUILD = 'build:'
+
 
 def content_of(repo, path):
-    """The fingerprint of a file, or of every file of a folder that git does not ignore; None when it is not there."""
+    """The fingerprint of a file, or of every file of a folder that git does not ignore; None when it is not there.
+    "build:<folder>" is what its build reads: the folder less notBuilt."""
+    built, path = path.startswith(BUILD), path.removeprefix(BUILD)
     full = os.path.join(repo, path)
     if os.path.isdir(full):
         seen = hashlib.sha256()
         line = ['git', '-C', repo, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', path]
         for inside in sorted(set(subprocess.run(line, capture_output=True, text=True, check=True).stdout.split('\0'))):
-            if inside and not os.path.isdir(os.path.join(repo, inside)):
+            left_out = built and any_of(section('tests')['notBuilt']).search(inside)
+            if inside and not left_out and not os.path.isdir(os.path.join(repo, inside)):
                 seen.update(f'{inside} {content_of(repo, inside)}\n'.encode())
         return seen.hexdigest()
     try:

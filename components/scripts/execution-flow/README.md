@@ -94,7 +94,8 @@ a command works in the background: Claude Code calls the session back when it en
 - Before the tests come the dependencies that are not there or are old (`npm ci`, from the lock), the lint of the files
   that changed and the build of their project. The lint comes back with the tests, in one answer; with no build, no
   test starts. The build of a test that will run always runs, since the test needs what it makes in that clone; one
-  that writes a file of the repository runs again on what it wrote.
+  that writes a file of the repository runs again on what it wrote. A line of the changelog, or a document, builds
+  nothing again (`notBuilt`).
 - The kind of a project is known by its manifest, and `tests-config.json` has its commands (`kinds`): `package.json`
   (npm, eslint, prettier, tsc, `ng test`, vitest, jest, the runner of Node), `*.sln` and `*.csproj`, `go.mod`,
   `pyproject.toml`. Only the project knows what it runs them with, its script or container: one line for each tool
