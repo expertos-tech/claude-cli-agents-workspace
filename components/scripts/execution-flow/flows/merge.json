@@ -38,7 +38,7 @@
     "list-tests": {
       "who": "program",
       "do": "List the tests of all the work, less the ones that passed on the same content.",
-      "results": { "some": "test", "none": "check", "too-long": "ask-tests", "no-runner": "find-runner" },
+      "results": { "some": "test", "none": "check", "too-long": "ask-tests", "no-runner": "find-runner", "not-tested": "choose-tests", "failed": "fix" },
       "saves": ["tests"]
     },
     "find-runner": {
@@ -54,6 +54,23 @@
       "results": { "saved": "list-tests" },
       "clears": ["runner", "no_runner"]
     },
+    "choose-tests": {
+      "who": "ai",
+      "do": "No pattern of a language, no test and no line of the project reaches the files of not_tested: how to prove them is the only thing you decide about tests. For each one, write its test where the tests of that project are and commit it, then: written. Or give one line of proofs for every file of not_tested: \"<file> => <a test file that is there>\", or \"<file> => none: <why>\" when nothing in it can break. It is kept for the project, and never asked again: say each line in your last reply.",
+      "allows": { "write-clone": null, "commit": null },
+      "results": { "written": "list-tests", "answered": "save-proofs", "need-person": "ask-person" },
+      "needs": { "answered": ["proofs"] },
+      "proof": { "answered": "proofs-valid", "written": "clone-clean" },
+      "maxVisits": 3,
+      "over": "ask-person"
+    },
+    "save-proofs": {
+      "who": "program",
+      "do": "Keep it for this project.",
+      "results": { "saved": "list-tests" },
+      "saves": ["learned"],
+      "clears": ["proofs", "not_tested"]
+    },
     "ask-tests": {
       "who": "person",
       "do": "The tests take more than 15 minutes. Run them, or only the ones you choose?",
@@ -62,8 +79,8 @@
     },
     "test": {
       "who": "ai",
-      "do": "Run the listed tests, no other. One of suites never runs whole: give it the names of the cases of the functions that changed. A protection (a hook, a guard, a permission) kept a test from proving anything: barred, with each one and the line that says so, never failed.",
-      "allows": { "run-test": "tests" },
+      "do": "One call of prove runs all these tests, keeps each result and goes on by itself to the next step: give it a timeout of 600000, or run it in the background when time says more than 500 s. Call it again if it was cut: what passed does not run again. It leaves only the tests of suites, which never run whole: run each by run-test with the names of the cases of what changed, then prove again.",
+      "allows": { "prove": null, "run-test": "tests" },
       "results": { "passed": "check", "failed": "fix", "barred": "ask-barred" },
       "needs": { "failed": ["failures", "message"], "barred": ["barred", "refusal"] },
       "proof": { "passed": "tests-recorded", "barred": "tests-barred" },
@@ -85,10 +102,11 @@
     },
     "fix": {
       "who": "ai",
-      "do": "Read the code of the failure, fix it in the clone and commit it.",
+      "do": "Read the code of the failure, fix it in the clone and commit it. Message says why it failed, and names its log. It was a protection (a hook, a guard, a permission) and not the code: barred, with the tests and the line that says so.",
       "allows": { "write-clone": null, "commit": null },
-      "results": { "fixed": "list-tests", "need-person": "ask-person" },
-      "proof": { "fixed": "clone-clean" },
+      "results": { "fixed": "list-tests", "barred": "ask-barred", "need-person": "ask-person" },
+      "needs": { "barred": ["barred", "refusal"] },
+      "proof": { "barred": "tests-barred", "fixed": "clone-clean" },
       "maxVisits": 3,
       "over": "ask-person"
     },

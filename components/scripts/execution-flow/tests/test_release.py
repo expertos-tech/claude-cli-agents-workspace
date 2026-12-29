@@ -100,7 +100,7 @@ class Release(Shared):
         outside = '\n'.join(self.now['outside'])
         for part in cases('what_a_release_leaves_said'):
             self.assertIn(part, outside)
-        self.assertNotIn('run-test', outside.replace('authorizes: run-test', ''))
+        self.assertNotIn('run-test', outside.replace('authorizes: prove, run-test', ''))
         self.facade(free, 'commit', code=3)
 
     def test_the_session_finds_the_token_by_itself(self):

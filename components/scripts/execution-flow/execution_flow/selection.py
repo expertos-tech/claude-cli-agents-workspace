@@ -80,6 +80,23 @@ def callers(dependents, changes):
     return {path: sorted(called) for path, called in sorted(found.items())}
 
 
+def material(path, roles=()):
+    """Whether a file is a test, or what a test uses."""
+    folders = path.split('/')[:-1]
+    named = any_of(LISTS['files']).search(os.path.basename(path)) or any(one in LISTS['folders'] for one in folders)
+    return bool(named) or bool({'test', 'fixture'} & set(roles))
+
+
+def named_in(reasons, changes):
+    """The changed paths these reasons name: a test kept only by doubt proves none of them."""
+    found = set()
+    for reason in reasons:
+        names = NAMES.fullmatch(reason)
+        end = '/' + names['name'].lstrip('./') if names else None
+        found |= {path for path in changes if path in reason or (end and f'/{path}'.endswith(end))}
+    return found
+
+
 def judge(reasons, changes, test, files):
     """(the changed paths the test is for, why each other reason does not hold). changes: {path: status}; test: its
     path; files: every file of the repository. A reason it does not know keeps the test."""

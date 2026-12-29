@@ -120,11 +120,6 @@
     ["web/src/b.spec.ts", "web src/b.spec.ts b"],
     ["webs/a b.ts", "all 'webs/a b.ts'"]
   ],
-  "it_is_kept_by_project": [
-    "web => a {path}",
-    "api => b {name}",
-    "web => c {path}"
-  ],
   "a_runner_of_the_whole_suite": [
     "web => npm test",
     "npm test {path}"
@@ -166,5 +161,69 @@
     ["write-clone", ["git", "-C", "x", "add", "a"], false],
     ["run-test", ["pytest"], false],
     ["commit", ["rm", "x"], false]
+  ],
+  "files_of_the_languages": [
+    "src/a.ts", "src/a.spec.ts", "src/b.tsx", "src/b.test.tsx", "src/deep/c.ts", "test/deep/c.test.ts",
+    "api/src/Links/Link.cs", "api/tests/Links/LinkTests.cs", "sdk/src/Links/Link.cs", "sdk/tests/Links/LinkTests.cs",
+    "go/tax.go", "go/tax_test.go", "py/tax.py", "py/tests/test_tax.py", "sh/run.sh", "sh/tests/test-run.sh",
+    "src/page.html", "src/page.spec.ts", "src/alone.ts"
+  ],
+  "the_place_of_each_language": [
+    ["src/a.ts", ["src/a.spec.ts"]],
+    ["src/b.tsx", ["src/b.test.tsx"]],
+    ["src/deep/c.ts", ["test/deep/c.test.ts"]],
+    ["api/src/Links/Link.cs", ["api/tests/Links/LinkTests.cs"]],
+    ["sdk/src/Links/Link.cs", ["sdk/tests/Links/LinkTests.cs"]],
+    ["go/tax.go", ["go/tax_test.go"]],
+    ["py/tax.py", ["py/tests/test_tax.py"]],
+    ["sh/run.sh", ["sh/tests/test-run.sh"]],
+    ["src/page.html", ["src/page.spec.ts"]],
+    ["src/alone.ts", []],
+    ["src/a.d.ts", []]
+  ],
+  "what_a_project_keeps": [
+    { "runners": { "web": "a {path}" }, "paths": { "src/": ["a.test.ts"] } },
+    { "runners": { "web": "c {path}" }, "paths": { "src/": ["a.test.ts", "b.test.ts"] } },
+    { "languages": [{ "files": ["*.go"], "tests": ["{dir}/{name}.check.go"], "none": "made by the build" }] }
+  ],
+  "what_a_session_says_of_a_file": [
+    [["a.yml => a.test.ts", "b.yml => none: a sample"], ""],
+    [["a.yml => a.test.ts"], "nothing said of b.yml"],
+    [["a.yml => a.test.ts", "b.yml => none"], "say why"],
+    [["a.yml => a.test.ts", "b.yml => bash -c true"], "is no file of the clone"],
+    [["a.yml => a.test.ts", "b.yml => ../a.test.ts"], "is no file of the clone"],
+    [["a.yml => a.test.ts", "b.yml => none: x", "c.yml => none: y"], "not in not_tested: c.yml"],
+    [["a.yml"], "is not"]
+  ],
+  "each_end_answers_by_itself": [
+    [{ "passed": [{ "test": "a", "seconds": 1 }] }, ["passed"]],
+    [
+      { "failed": [{ "test": "a", "message": "0 != 1", "log": "x" }], "barred": [{ "test": "b", "line": "no" }] },
+      ["failed", "--set", "failures=a", "--set", "message=a: 0 != 1; log: x"]
+    ],
+    [{ "barred": [{ "test": "b", "line": "no" }] }, ["barred", "--set", "barred=b", "--set", "refusal=no"]],
+    [{ "suites": ["b"], "barred": [{ "test": "a", "line": "no" }] }, 1]
+  ],
+  "texts_of_the_files": {
+    "api/price.model.ts": "export interface Price {}",
+    "api/price.service.ts": "import { Price } from './price.model.js'",
+    "api/price.service.test.ts": "import { total } from './price.service'",
+    "api/other.ts": "import { total } from './price.service'",
+    "web/price.model.ts": "export type Price = 1",
+    "web/show.test.ts": "import { Price } from '@app/web/price.model'",
+    "web/far.ts": "import { x } from '../api/other'",
+    "src/Code.cs": "enum Code {}",
+    "src/Codec.cs": "class Codec { Code a; }",
+    "tests/LinkTests.cs": "Assert.Equal(Code.One, x)",
+    "tests/OtherTests.cs": "Codec.Run()"
+  },
+  "who_uses_a_file_leads_to_its_tests": [
+    ["api/price.service.ts", ["api/price.service.test.ts"]],
+    ["api/price.model.ts", ["api/price.service.test.ts"]],
+    ["web/price.model.ts", ["web/show.test.ts"]],
+    ["api/other.ts", []],
+    ["src/Code.cs", ["tests/LinkTests.cs"]],
+    ["src/Codec.cs", ["tests/OtherTests.cs"]],
+    ["api/none.ts", []]
   ]
 }

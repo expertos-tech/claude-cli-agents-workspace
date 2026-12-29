@@ -8,7 +8,7 @@ from . import commit_message, contradictions, next_request
 from .commit_message import sample
 from .machine import as_list
 from .side import SideError, git, not_clean, said, slug_of
-from .tests_of import keep_runners, list_all, not_barred, not_passed, runner_wrong
+from .tests_of import keep_proofs, keep_runners, list_all, not_barred, not_passed, proofs_wrong, runner_wrong
 
 CONFLICT = 3  # the exit of step start with a conflict to resolve
 HELD = 3  # the exit of index eligible for a request held by its order, which the person may start anyway
@@ -178,14 +178,21 @@ def list_tests(side, run):
         data['not_run'] += [
             f'{name}: a protection barred it; the person went on with no proof of it' for name in without
         ]
-        verdict = verdict if data['tests'] or verdict == 'no-runner' else 'none'
-    return result(verdict, **data)
+        verdict = 'none' if verdict in ('some', 'too-long') and not data['tests'] else verdict
+    return result(verdict, **data, failures=[])
 
 
 def save_runner(side, run):
     """Keeps how one test file of the project runs, for this request and the next ones."""
     keep_runners(side, run['data']['clones'], as_list(run['data']['runner']))
     return result('saved')
+
+
+def save_proofs(side, run):
+    """Keeps how the files no pattern reaches are proven, for this request and, from its merge on, the next ones."""
+    lines = as_list(run['data']['proofs'])
+    keep_proofs(side, run['data']['clones'], lines)
+    return result('saved', learned=sorted({*run['data'].get('learned', []), *lines}))
 
 
 def leave_barred(_side, run):
@@ -298,6 +305,12 @@ def runner_valid(_side, run):
     return runner_wrong(data['clones'], as_list(data['runner']), as_list(data['no_runner']))
 
 
+def proofs_valid(_side, run):
+    """Every file no pattern reaches has its test, which is there, or why it needs none."""
+    data = run['data']
+    return proofs_wrong(data['clones'], as_list(data['proofs']), as_list(data['not_tested']))
+
+
 def tests_barred(side, run):
     """Each barred test printed the line of the protection, and the others of the step passed."""
     names, given, clones = tests_of_step(run), as_list(run['data']['barred']), run['data']['clones']
@@ -305,7 +318,7 @@ def tests_barred(side, run):
     if unknown:
         return f'not a test of this step: {", ".join(unknown)}'
     others = [name for name in names if name not in given]
-    return not_barred(side, clones, given, run['data']['refusal']) or not_passed(side, clones, others)
+    return not_barred(side, clones, given, as_list(run['data']['refusal'])) or not_passed(side, clones, others)
 
 
 def clone_clean(_side, run):
@@ -336,6 +349,7 @@ ACTS = {
     'start-step': start_step,
     'list-tests': list_tests,
     'save-runner': save_runner,
+    'save-proofs': save_proofs,
     'leave-barred': leave_barred,
     'find-failed': find_failed,
     'find-review': find_review,
@@ -351,6 +365,7 @@ PROOFS = {
     'tests-recorded': tests_recorded,
     'tests-barred': tests_barred,
     'runner-valid': runner_valid,
+    'proofs-valid': proofs_valid,
     'clone-clean': clone_clean,
     'clone-clean-and-pushed': clone_clean,
     'stop-written': stop_written,
@@ -367,6 +382,7 @@ def commands(side):
         'write-clone': 'any file of the clones',
         'write-request': 'the file of the request',
         'read-diff': f'{side.entry} diff {{token}} [<path>]...',
+        'prove': f'{side.entry} prove {{token}}',
         'run-test': f'{side.entry} test {{token}} "<test>"',
         'commit': commit_message.commands(side.entry, side.config['commit']),
         'commit-request': f'{side.entry} run {{token}} commit-request -- bash -c "{publish}"',

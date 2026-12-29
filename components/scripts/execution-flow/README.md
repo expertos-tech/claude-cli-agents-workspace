@@ -41,6 +41,8 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/execution_flow/machine.py` | The state machine: start, done, again, check |
 | `./execution-flow/execution_flow/release.py` | The releases of the person and what was done under them |
 | `./execution-flow/execution_flow/selection.py` | Which tests have something to do with a change, from the reasons change-control gives |
+| `./execution-flow/execution_flow/tests_config.py` | The tests the languages and the project give to a changed file |
+| `./execution-flow/execution_flow/proof.py` | What the run of a test says: passed, barred, or failed and why |
 | `./execution-flow/execution_flow/test_runners.py` | How one test file of a project runs, when only the project knows it |
 | `./execution-flow/execution_flow/ledger.py` | What each test last did, on which content |
 | `./execution-flow/execution_flow/side.py` | One workspace, as its side file describes it |
@@ -50,6 +52,8 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/execution_flow/contradictions.py` | The instructions of a request against a rule of the workspace |
 | `./execution-flow/execution_flow/next_request.py` | The next request, inside the group of projects |
 | `./execution-flow/execution_flow/hooks.py`, `hooks.json` | The hooks of a session, and their settings |
+| `./execution-flow/diff-proof.py` | Proves a change by itself: finds its tests, runs them, says what is left to decide |
+| `./execution-flow/tests-config.json` | Where the test of a file of each language is, and which files need none |
 | `./execution-flow/config.json` | Every list and limit of the program: the commands that count as a test, the ones that only read, what a commit may run, the minutes before asking. No list is written in the code |
 | `./execution-flow/permissions.json` | What the settings of a workspace allow for the flows: a closed list, each command by its name |
 | `./execution-flow/sides/` | The side file of each workspace |
@@ -83,8 +87,20 @@ a command works in the background: Claude Code calls the session back when it en
   with the line that says so, the program checks that line in what the test printed, and the person decides. In
   `/request` they may go on with no proof of it; the merge asks for it again and enters nothing without it. A run of
   the person in a terminal counts only by `test <token> "<the test>"`, which records it.
-- How one test file of a project runs, when change-control does not know it (TypeScript, C#), is asked once of the
-  session, checked to name one file and never the suite, and kept in `<data>/runners.json`.
+- One call proves a change: `prove <token>`, over `diff-proof.py`, which also runs alone. It finds the tests, runs each
+  one not proven on this content yet, keeps the result and answers the step by itself: the session reads only what
+  failed, and why.
+- The test of a file is found in this order: where its language says it is (`tests-config.json`), the ones
+  change-control names, the ones that use it or, with none, those of the files that use it, one level only. The project
+  adds what leaves the pattern in `custom/tests-config.json`: how one test file of a folder runs (`runners`), the tests
+  of a rule of a whole folder (`paths`, a line that ends in `/`), a language of its own, and what needs no test
+  (`none`).
+- A changed file none of that reaches is `not_tested`, and stops the proof: the one thing about tests the session
+  decides. It writes the test, names one that is there (never a command), or says why the file needs none. The answer
+  holds for the work at once, enters `custom/tests-config.json` by the merge, and is never asked again.
+- A runner is asked once of the session the same way, checked to name one file and never the suite.
+- What change-control finds wrong in a changed file (a dead link, a JSON that cannot be read) goes to the correction
+  before any test.
 - Who reviews reads the change with `diff <token>`, which only reads: no `git` has to be allowed for that.
 - The next request offered is of the same group of projects, `project-groups.json` in the custom layer
   (`{"billing": ["billing-api", "billing-web"]}`), never of another subject.
@@ -111,5 +127,9 @@ a command works in the background: Claude Code calls the session back when it en
   test prints.
 - A pass is held by the files that made the test run and by the test itself. A change in a deeper dependency, two calls
   away, is not seen: change-control does not name it either.
+- The tests of a folder that were there before the configuration are in it only when someone writes their line: nothing
+  finds them, since they name no file.
+- A test found by use is one that imports or names the file: it may not reach the line that changed. At most three run
+  for each file, the nearest ones. A test that goes in by a route of the application names no file: it is asked once.
 - The hooks read the command line: a file changed by a shell command (`sed -i`, a redirection) outside its step is not
   seen. A contradiction said with other words than the ones of `rules.json` is for who reads the request.

@@ -7,12 +7,21 @@ import os
 import re
 import sys
 
-from . import commit_message, next_request
+from . import commit_message, next_request, tests_config
 from .config import any_of, section
 from .machine import as_list
-from .request_actions import clone_clean, result, runner_valid, save_runner, tests_barred, tests_recorded
+from .request_actions import (
+    clone_clean,
+    proofs_valid,
+    result,
+    runner_valid,
+    save_proofs,
+    save_runner,
+    tests_barred,
+    tests_recorded,
+)
 from .side import SideError, git, not_clean, quoted, said, slug_of
-from .tests_of import PROGRAM, list_all, with_runners
+from .tests_of import PROGRAM, learned, list_all, with_config
 
 ENTER = re.compile(r'gate --merge \S+ (?P<sha>[0-9a-f]{40})')
 LISTS = section('merge')
@@ -103,7 +112,7 @@ def bases(side, run):
 def list_tests(side, run):
     """The tests of all the work not proven yet."""
     verdict, data = list_all(side, run['data']['clones'], bases(side, run))
-    return result(verdict, **data)
+    return result(verdict, **data, failures=[])
 
 
 def test_option(side, clone):
@@ -112,7 +121,7 @@ def test_option(side, clone):
         return ['--docs-only']
     control = side.path(side.config['changeControl'])
     line = [sys.executable, '-I', '-B', PROGRAM, 'left', '--repo', clone, '--data', side.data]
-    line += with_runners(side, clone)
+    line += with_config(side, clone)
     return ['--test', quoted(*line, '--change-control', control, '--base', target(side, clone))]
 
 
@@ -177,6 +186,22 @@ def find_record(side, run):
     return result('draft', name=name, request=path, draft=draft, words=text)
 
 
+def publish_config(side, clones):
+    """What the work learned of the tests of its projects, into the configuration of the workspace: committed in the
+    custom layer and pushed, that file alone."""
+    custom, target_file = side.path(side.config['custom']), side.path(side.config['testsConfig'])
+    source = learned(side, clones[0])
+    for project, part in tests_config.read(source).items():
+        tests_config.keep(target_file, project, part)
+    path = os.path.relpath(target_file, custom)
+    if not os.path.isfile(target_file) or not git(custom, 'status', '--porcelain', '--', path):
+        return
+    message = ['-m', 'chore(tests): what a work learned of its tests', '-m', '- How a file or a folder is proven']
+    git(custom, 'add', '--', path)
+    git(custom, 'commit', '-q', *message, '-m', side.config['commit']['last'], '--', path)
+    git(custom, 'push', '-q')
+
+
 def record(side, run):
     """The request as delivered; one with no entry gets it now, and goes straight from to-do to dev."""
     data = run['data']
@@ -184,6 +209,7 @@ def record(side, run):
         fields = [f'summary={data["summary"]}', f'keywords={json.dumps(as_list(data["keywords"]))}']
         fields += [f'focus={data["focus"]}', f'type={data["branch"].partition("/")[0]}', 'ready=true']
         side.must('index', 'add', 'request', data['name'], *fields)
+    publish_config(side, data['clones'])
     for clone in data['clones']:
         side.must('merged', side.name_of(clone), '--request', data['name'])
     return result('recorded')
@@ -220,6 +246,7 @@ ACTS = {
     'bring-base': bring_base,
     'list-tests': list_tests,
     'save-runner': save_runner,
+    'save-proofs': save_proofs,
     'check': check,
     'find-range': find_range,
     'enter': enter,
@@ -233,6 +260,7 @@ PROOFS = {
     'tests-recorded': tests_recorded,
     'tests-barred': tests_barred,
     'runner-valid': runner_valid,
+    'proofs-valid': proofs_valid,
     'execution-written': execution_written,
 }
 
@@ -243,6 +271,7 @@ def commands(side):
         'write-clone': 'any file of the clones',
         'write-request': 'the file of the request',
         'read-diff': f'{side.entry} diff {{token}} [<path>]...',
+        'prove': f'{side.entry} prove {{token}}',
         'run-test': f'{side.entry} test {{token}} "<test>"',
         'commit': commit_message.commands(side.entry, side.config['commit']),
     }

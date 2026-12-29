@@ -5,6 +5,7 @@ Run by ../test-execution-flow.sh, or by name: python3 -m unittest test_tests.Lis
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -15,9 +16,10 @@ sys.path[:0] = [os.path.join(HERE, '..'), os.path.join(HERE, '..', '..', 'repo-m
 
 import marks  # noqa: E402
 from cases import cases  # noqa: E402
-from execution_flow import selection, test_runners, tests_of  # noqa: E402
+from execution_flow import selection, test_runners, tests_config, tests_of  # noqa: E402
 
 PROGRAM = os.path.join(HERE, '..', 'flow-tests.py')
+PROOF = os.path.join(HERE, '..', 'diff-proof.py')
 CONTROL = os.path.join(HERE, '..', '..', 'change-control', 'change-control.py')
 FREIGHT = 'python3 freight/tests/test_price.py'
 TEST = 'import sys, unittest\nsys.path.insert(0, {folder!r})\nimport price\n\n\nclass Price(unittest.TestCase):\n'
@@ -68,6 +70,20 @@ class List(unittest.TestCase):
         done = subprocess.run(line, capture_output=True, text=True, check=False)
         self.assertEqual(done.returncode, code, done.stdout + done.stderr)
         return done.stdout
+
+    def config(self, part):
+        """The options with what the project says of its tests."""
+        path = os.path.join(self.data, 'tests-config.json')
+        with open(path, 'w', encoding='utf-8') as file:
+            json.dump({'billing-api': part}, file)
+        return '--tests-config', path, '--project', 'billing-api'
+
+    def prove(self, *arguments, code=0):
+        """The proof of the change."""
+        line = [sys.executable, '-I', PROOF, '--repo', self.repo, '--data', self.data, '--json', *arguments]
+        done = subprocess.run(line, capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+        return json.loads(done.stdout)
 
     def list(self):
         """(the tests to run, why each other one does not)."""
@@ -121,12 +137,13 @@ class List(unittest.TestCase):
         plan = json.loads(self.call('list', *control, '--json'))
         self.assertEqual((plan['verdict'], plan['run'], plan['no_runner']), ('no-runner', [], ['web/a.spec.ts']))
         self.call('left', *control, code=1)
-        runner = ('--runner', 'web => grep test web/{inside}')
+        runner = self.config({'runners': {'web': 'grep test web/{inside}'}})
         plan = json.loads(self.call('list', *control, *runner, '--json'))
         self.assertEqual([item['test'] for item in plan['run']], ['grep test web/a.spec.ts'])
         self.assertEqual(self.call('run', '--', *plan['run'][0]['test'].split()), 'test 1\n')
         self.call('left', *control, *runner)
-        self.call('list', *control, '--runner', 'web => npm test', code=2)
+        self.call('list', *control, *self.config({'runners': {'web': 'npm test'}}), code=2)
+        self.call('list', *control, *self.config({'runner': {}}), code=2)
 
     def test_a_barred_test_shows_the_line_that_says_so(self):
         """The line of its last run, on the content of now; never a short one, nor the one of a test that passed."""
@@ -187,6 +204,60 @@ class List(unittest.TestCase):
         self.assertEqual(sorted(tests), sorted([FREIGHT, 'python3 -m unittest order/tests/test_total.py']))
         self.assertEqual(plan['callers'], ['order/show.py'])
 
+    def test_one_call_proves_the_change(self):
+        """Every test of it runs once; a failure says why, with no need to read its log."""
+        control = ('--change-control', CONTROL)
+        self.price(10)
+        found = self.prove(*control)
+        self.assertEqual([item['test'] for item in found['passed']], [FREIGHT])
+        found = self.prove(*control)
+        self.assertEqual((found['passed'], found['already']), ([], 1))
+        self.price(12)
+        failed = self.prove(*control, code=1)['failed'][0]
+        self.assertEqual((failed['test'], '12 != 10' in failed['message']), (FREIGHT, True))
+        self.assertTrue(os.path.isfile(failed['log']))
+        self.price(10)
+        self.assertEqual(self.prove('--only', FREIGHT)['already'], 1)
+
+    def test_a_protection_is_no_failure(self):
+        """The line of its refusal comes with it."""
+        self.write('freight/price.py', "raise SystemExit('git: refused: a commit on developer')\n")
+        found = self.prove('--change-control', CONTROL, code=1)
+        self.assertEqual((found['failed'], found['barred'][0]['line']), ([], 'git: refused: a commit on developer'))
+
+    def test_what_no_test_reaches_is_said_and_stops_the_proof(self):
+        """Until the project says how it is proven; never the tests themselves, nor what its language needs none of."""
+        control = ('--change-control', CONTROL)
+        self.price(10)
+        self.write('order/show.py', 'print(1)\n')
+        self.write('order/tests/helper.py', 'ONE = 1\n')
+        self.write('README.md', '# Billing\n')
+        found = self.prove(*control, code=3)
+        self.assertEqual((found['not-tested'], found['passed']), (['order/show.py'], []))
+        self.assertEqual(self.prove(*control, *self.config({'none': {'order/show.py': 'a demo'}}))['not-tested'], [])
+        line = self.config({'paths': {'order/show.py': ['tax/tests/test_price.py']}})
+        found = self.prove(*control, *line)
+        self.assertEqual([item['test'] for item in found['passed']], ['python3 tax/tests/test_price.py'])
+
+    def test_the_test_of_a_folder(self):
+        """It runs when anything in it changes, a command too; it proves no file by itself, and is said when gone."""
+        control = ('--change-control', CONTROL)
+        self.write('order/show.py', 'print(1)\n')
+        rules = {'order/': ['tax/tests/test_price.py', 'grep -c print {files}', 'order/tests/gone.py']}
+        plan = json.loads(self.call('list', *control, '--json', *self.config({'paths': rules})))
+        self.assertEqual(
+            [item['test'] for item in plan['run']], ['grep -c print order/show.py', 'python3 tax/tests/test_price.py']
+        )
+        self.assertEqual((plan['not_tested'], plan['gone']), (['order/show.py'], ['order/: order/tests/gone.py']))
+
+    def test_a_check_of_a_file_that_fails(self):
+        """What change-control finds wrong in it stops the proof."""
+        self.write('README.md', '# Billing\n\n[a route of the site](/orders)\n')
+        self.write('web/tsconfig.app.json', '// the options of the app\n{}\n')
+        self.assertEqual(self.prove('--change-control', CONTROL)['checks'], [])
+        self.write('README.md', '# Billing\n\n[the api](api.md)\n')
+        self.assertIn('link to missing api.md', self.prove('--change-control', CONTROL, code=1)['checks'][0])
+
     def test_nothing_changed(self):
         """No test."""
         self.assertEqual(self.list(), ([], {}))
@@ -203,21 +274,64 @@ class Runners(unittest.TestCase):
         self.assertIsNone(test_runners.command_of(test_runners.UNKNOWN + 'a/b.ts', runners[1:]))
         self.assertEqual(test_runners.command_of('bash a.sh', []), 'bash a.sh')
 
-    def test_it_is_kept_by_project(self):
-        """The last one of a folder, and never one of a whole suite."""
-        data = tempfile.mkdtemp()
-        for line in cases('it_is_kept_by_project'):
-            test_runners.keep(data, 'billing-api', line)
-        self.assertEqual(test_runners.of(data, 'billing-api'), ['api => b {name}', 'web => c {path}'])
-        self.assertEqual(test_runners.of(data, 'other'), [])
+    def test_never_the_whole_suite(self):
+        """A line that names no file is refused."""
         for line in cases('a_runner_of_the_whole_suite'):
-            self.assertRaises(ValueError, test_runners.keep, data, 'billing-api', line)
+            self.assertRaises(ValueError, test_runners.parse, line)
 
     def test_a_line_holds_every_test_with_none(self):
         """In the clone it names, when there is more than one."""
         for clones, lines, files, why in cases('a_line_holds_every_test_with_none'):
             with self.subTest(lines=lines, files=files):
                 said = tests_of.runner_wrong(clones, lines, files)
+                self.assertEqual(bool(said), bool(why))
+                self.assertIn(why, said)
+
+
+class Config(unittest.TestCase):
+    """What the languages and the project say of the tests."""
+
+    def test_the_place_of_each_language(self):
+        """Beside the file, or the nearest one elsewhere; never the test of another part."""
+        files = cases('files_of_the_languages')
+        config = tests_config.of_project([], 'billing-api')
+        for path, tests in cases('the_place_of_each_language'):
+            with self.subTest(path=path):
+                self.assertEqual(tests_config.by_language(path, config, files), tests)
+
+    def test_who_uses_a_file_leads_to_its_tests(self):
+        """The tests that import or name it, else those of the files that do; a file of the same name elsewhere does
+        not count, nor what is two steps away."""
+        texts = cases('texts_of_the_files')
+        config = tests_config.of_project([], 'billing-api')
+
+        def search(pattern):
+            return [path for path, text in texts.items() if re.search(pattern, text)]
+
+        for path, tests in cases('who_uses_a_file_leads_to_its_tests'):
+            with self.subTest(path=path):
+                self.assertEqual(tests_config.by_use(path, config, list(texts), search, texts.get), tests)
+
+    def test_the_project_comes_first(self):
+        """Its language over the one of the program, its lines added; another project has none of it."""
+        path = os.path.join(tempfile.mkdtemp(), 'new', 'tests-config.json')
+        for part in cases('what_a_project_keeps'):
+            tests_config.keep(path, 'billing-api', part)
+        config = tests_config.of_project([path], 'billing-api')
+        self.assertEqual(config['paths'], {'src/': ['a.test.ts', 'b.test.ts']})
+        self.assertEqual(config['runners'], {'web': 'c {path}'})
+        self.assertEqual(tests_config.by_language('a.go', config, ['a.check.go', 'a_test.go']), ['a.check.go'])
+        self.assertEqual(tests_config.needs_none('b.go', config), 'made by the build')
+        self.assertEqual(tests_config.of_project([path], 'other')['paths'], {})
+
+    def test_what_a_session_says_of_a_file(self):
+        """Each file has a test that is there, or a reason; never a command, nor a file that was not asked."""
+        clone = tempfile.mkdtemp()
+        with open(os.path.join(clone, 'a.test.ts'), 'w', encoding='utf-8'):
+            pass
+        for lines, why in cases('what_a_session_says_of_a_file'):
+            with self.subTest(lines=lines):
+                said = tests_of.proofs_wrong([clone], lines, ['a.yml', 'b.yml'])
                 self.assertEqual(bool(said), bool(why))
                 self.assertIn(why, said)
 

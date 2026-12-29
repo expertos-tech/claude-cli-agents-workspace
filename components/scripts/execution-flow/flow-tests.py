@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """flow-tests: what to test in a change, and only that. It asks change-control, which does not change, and leaves out
-the tests that only share a name with what changed and the ones that already passed on this same content. The test of
-a file that calls what changed is added, one level only.
+the tests that only share a name with what changed and the ones that already passed on this same content. It adds the
+test of a file that calls what changed, one level only, and those the languages and the project give
+(execution_flow/tests_config.py). A changed file none of them reaches is said: NOT TESTED.
 
 Usage:
   flow-tests.py list   --repo <dir> --data <dir> --change-control <file> [--base <ref>] [--config <file>]
-                       [--runner "<folder> => <command>"]... [--json]
+                       [--tests-config <file>]... [--project <name>] [--json]
   flow-tests.py run    --repo <dir> --data <dir> [--through <command>] -- <test> [<argument>]...
   flow-tests.py left   (the options of list)
   flow-tests.py passed --repo <dir> --data <dir> <test>...
@@ -26,8 +27,8 @@ Inputs:
   --data <dir>             where the results are kept, the same for every clone: a pass holds in all of them
   --through <command>      what runs the test in place of the shell, as the execution record of a workspace; it gets
                            the test after its own words
-  --runner <line>          how one test file of a folder runs, when only the project knows it: "web => npm --prefix web
-                           test -- {inside}" (execution_flow/test_runners.py); a test with none is said, never run
+  --tests-config <file>    what the project says of its tests, over tests-config.json; the last one given wins
+  --project <name>         the part of those files that is read, beside "*"
   --change-control <file>  its entry, called as it is; --base and --config are given to it
 
 Exit: list: 0, "too-long" over 15 minutes, for the person to decide; run: the one of the test; passed, barred: 0 all, 1
@@ -43,7 +44,6 @@ import functools
 import hashlib
 import json
 import os
-import re
 import shlex
 import subprocess
 import sys
@@ -52,12 +52,11 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from execution_flow import selection, test_runners  # noqa: E402
+from execution_flow import proof, selection, test_runners, tests_config  # noqa: E402
 from execution_flow.config import any_of, section  # noqa: E402
 from execution_flow.ledger import Ledger, content_of  # noqa: E402
 
 LISTS = section('tests')
-COLORS = re.compile(r'\x1b\[[0-9;]*m')
 
 
 class Failed(Exception):
@@ -82,17 +81,22 @@ def ask(options):
     return json.loads(done.stdout)
 
 
+def of_change_control(options):
+    """(its functions on test files, its functions on how one runs, the tree of now)."""
+    sys.path.insert(0, os.path.dirname(options.change_control))
+    from change_control import runners, tree
+    from change_control import selection as base
+
+    return base, runners, tree.Tree(options.repo, None)
+
+
 def tests_of_callers(options, report, changes, files):
     """The tests of the code that calls what changed, which change-control names and does not list: ({test: (its path,
     the paths it is for, why)}, the callers with no test)."""
     callers = selection.callers(report['dependents'], changes)
     if not callers:
         return {}, []
-    sys.path.insert(0, os.path.dirname(options.change_control))
-    from change_control import runners, tree
-    from change_control import selection as base
-
-    now = tree.Tree(options.repo, None)
+    base, runners, now = of_change_control(options)
     by_stem, found, bare = base.tests_by_stem(base.test_files(now)), {}, []
     for caller, called in callers.items():
         tests = by_stem.get(runners.stem_key(os.path.basename(caller)), [])
@@ -105,10 +109,55 @@ def tests_of_callers(options, report, changes, files):
     return found, bare
 
 
+def holding(repo, pattern):
+    """The files with a line of this pattern, the ones not committed too."""
+    return git(repo, 'grep', '-lIE', '--untracked', '-e', pattern).splitlines()
+
+
+def tests_of_config(options, config, changed, files):
+    """The tests the languages and the project give to what changed: ({test: (its path, the paths it is for, why)},
+    the changed files they are for, the tests of the project that are not there). The one of a folder is a rule of all
+    of it: no proof of each file."""
+    _base, runners, now = of_change_control(options)
+    found, proven, gone = {}, set(), []
+
+    def add(test, path, paths, why):
+        """A test, for more paths each time."""
+        _path, before, whys = found.get(test, (path, [], ''))
+        whys = whys if why in whys else f'{whys}, {why}'.strip(', ')
+        found[test] = (path, sorted({*before, *paths}), whys)
+
+    for path in changed:
+        for test in tests_config.by_language(path, config, files):
+            add(runners.test_command(now, test), test, [path], f'{path}, by its name')
+            proven.add(path)
+        for where, test in tests_config.by_project(path, config):
+            if ' ' in test:
+                mine = [one for one in changed if (where, test) in tests_config.by_project(one, config)]
+                add(test.replace('{files}', shlex.join(mine)), '', mine, where)
+            elif test in files:
+                add(runners.test_command(now, test), test, [where], where)
+            else:
+                gone.append(f'{where}: {test}')
+                continue
+            if not where.endswith('/'):
+                proven.add(path)
+        if path in proven:
+            continue
+        for test in tests_config.by_use(path, config, files, functools.partial(holding, options.repo), now.read):
+            add(runners.test_command(now, test), test, [path], f'{path}, which it uses')
+            proven.add(path)
+    for language in config['languages']:
+        mine = [path for path in changed if tests_config.language_of(path, config) is language]
+        if mine and language.get('script'):
+            add(language['script'].replace('{files}', shlex.join(mine)), '', mine, ', '.join(language['files']))
+            proven |= set(mine)
+    return found, proven, sorted(set(gone))
+
+
 def plan_path(options):
     """The last list of a repository."""
-    name = os.path.realpath(options.repo).strip('/').replace('/', '-')
-    return os.path.join(options.data, 'tests', f'list-{name}.json')
+    return proof.list_path(options.repo, options.data)
 
 
 @functools.cache
@@ -119,21 +168,30 @@ def commit_of(repo, path):
 
 
 def choose(options):
-    """The list: {"verdict", "run": [...], "skip": [...], "seconds", "unknown", "no_runner", "write",
-    "callers"}."""
+    """The list: {"verdict", "run": [...], "skip": [...], "seconds", "unknown", "no_runner", "not_tested", "gone",
+    "checks", "callers"}."""
     report, ledger = ask(options), Ledger(options.data)
+    config = tests_config.of_project(options.tests_config, options.project)
     changes = {change['path']: change['status'][0] for change in report['changes']}
+    material = {one['path'] for one in report['changes'] if selection.material(one['path'], one['roles'])}
+    changed = [path for path, status in changes.items() if status != 'D' and path not in material]
     now = functools.cache(lambda name: content_of(options.repo, name))
     files = git(options.repo, 'ls-files', '--cached', '--others', '--exclude-standard').splitlines()
     run, skip, no_runner = [], [], []
-    runners = [test_runners.parse(line) for line in options.runner]
+    runners = [test_runners.parse(f'{folder} => {command}') for folder, command in config['runners'].items()]
     called, bare = tests_of_callers(options, report, changes, files)
-    for test in sorted({*report['tests'], *called}):
-        path = selection.path_of(test, options.repo)
-        kept, left = selection.judge(report['tests'].get(test, []), changes, path, files)
+    given, proven, gone = tests_of_config(options, config, changed, files)
+    for test in sorted({*report['tests'], *called, *given}):
+        path, reasons = selection.path_of(test, options.repo), report['tests'].get(test, [])
+        kept, left = selection.judge(reasons, changes, path, files)
         why = ', '.join(f'{name} ({commit_of(options.repo, name)})' for name in kept)
+        proven |= selection.named_in(reasons, changes) & set(kept)
         if not kept and test in called:
             path, kept, why = called[test]
+            proven |= set(kept)
+        if test in given:
+            path, more, by = given[test]
+            kept, why = [*kept, *more], why or by
         if not kept:
             skip.append({'test': test, 'why': '; '.join(left)})
             continue
@@ -145,7 +203,13 @@ def choose(options):
         held = ledger.holding(test, paths, now)
         if held:
             with_what = f' ({held["arguments"]})' if held['arguments'] else ''
-            skip.append({'test': test, 'why': f'passed on this content at {held["at"]}, {held["commit"]}{with_what}'})
+            skip.append(
+                {
+                    'test': test,
+                    'proven': True,
+                    'why': f'passed on this content at {held["at"]}, {held["commit"]}{with_what}',
+                }
+            )
             continue
         item = {'test': test, 'paths': paths, 'why': why, 'seconds': ledger.seconds(test)}
         # a suite that is all new changed whole: it runs whole
@@ -153,26 +217,37 @@ def choose(options):
             item['suite'] = [name for name in kept if any_of(LISTS['files']).search(os.path.basename(name))]
         run.append(item)
     seconds = sum(item['seconds'] or 0 for item in run)
-    verdict = (
-        'no-runner'
-        if no_runner
-        else 'none'
-        if not run
-        else 'too-long'
-        if seconds > LISTS['askAfterMinutes'] * 60
-        else 'some'
-    )
-    unknown = [item['test'] for item in run if item['seconds'] is None]
-    return {
-        'verdict': verdict,
+    plan = {
+        'verdict': '',
         'run': run,
         'skip': skip,
         'seconds': seconds,
-        'unknown': unknown,
+        'unknown': [item['test'] for item in run if item['seconds'] is None],
         'no_runner': no_runner,
-        'write': report['write_a_test'],
+        'not_tested': [path for path in changed if path not in proven and not tests_config.needs_none(path, config)],
+        'gone': gone,
+        'checks': wrong_in(report),
         'callers': bare,
     }
+    plan['verdict'] = verdict_of(plan)
+    return plan
+
+
+def wrong_in(report):
+    """What change-control found wrong in a file, less what is right there: a tsconfig with comments, a link to a route
+    of the site."""
+    found = [f'{name}: {what}' for status, name, what in report['checks_ran'] if status == 'FAIL']
+    return [line for line in found if not any_of(LISTS['notWrong']).search(line)]
+
+
+def verdict_of(plan):
+    """What comes first in a list: what stops it, else its tests."""
+    for name, verdict in (('no_runner', 'no-runner'), ('checks', 'failed'), ('not_tested', 'not-tested')):
+        if plan[name]:
+            return verdict
+    if plan['run'] and plan['seconds'] > LISTS['askAfterMinutes'] * 60:
+        return 'too-long'
+    return 'some' if plan['run'] else 'none'
 
 
 def of_suite(item):
@@ -193,11 +268,15 @@ def show(plan):
     for item in plan['skip']:
         print(f'  {item["test"]}\n      {item["why"]}')
     for name in plan['no_runner']:
-        print(f'NO RUNNER: {name}: give the command that runs one test file of the project, --runner')
+        print(f'NO RUNNER: {name}: the configuration of the project does not say how one test file of it runs')
     for name in plan['callers']:
         print(f'CALLS WHAT CHANGED, WITH NO TEST: {name}')
-    for name in plan['write']:
-        print(f'NO TEST YET: {name}')
+    for name in plan['not_tested']:
+        print(f'NOT TESTED: {name}: no pattern and no test reaches it')
+    for name in plan['gone']:
+        print(f'NOT THERE: {name}: the configuration of the project names it')
+    for name in plan['checks']:
+        print(f'FAILED: {name}')
     if plan['verdict'] == 'too-long':
         print(
             f'TOO LONG: about {plan["seconds"] / 60:.0f} minutes. Show both lists to the person and ask before running.'
@@ -278,7 +357,7 @@ def passed(options):
 
 def plain(text):
     """A text with no color and one space between words."""
-    return ' '.join(COLORS.sub('', text).split())
+    return ' '.join(proof.COLORS.sub('', text).split())
 
 
 def printed(path, line):
@@ -316,7 +395,8 @@ def main():
             sub.add_argument('--change-control', required=True, type=os.path.abspath)
             sub.add_argument('--base')
             sub.add_argument('--config', type=os.path.abspath)
-            sub.add_argument('--runner', action='append', default=[])
+            sub.add_argument('--tests-config', action='append', default=[], type=os.path.abspath)
+            sub.add_argument('--project', default='')
             sub.add_argument('--json', action='store_true')
         else:
             if name == 'run':
@@ -331,7 +411,7 @@ def main():
         plan = choose(options)
         if options.command_name == 'left':
             show(plan)
-            return 1 if plan['run'] or plan['no_runner'] else 0
+            return 1 if any(plan[name] for name in ('run', 'no_runner', 'not_tested', 'checks')) else 0
         os.makedirs(os.path.dirname(plan_path(options)), exist_ok=True)
         with open(plan_path(options), 'w', encoding='utf-8') as file:
             json.dump(plan, file, ensure_ascii=False, indent=2)

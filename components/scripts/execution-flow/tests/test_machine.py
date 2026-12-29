@@ -124,7 +124,10 @@ class FreeText(Case):
         self.done('failed', 'failures=test_order', 'message=86 != 100')
         self.at('fix')
         self.done('fixed')
-        self.assertEqual(self.now['allows'], {'run-test': {'command': '', 'only': ['test_order']}})
+        self.assertEqual(
+            self.now['allows'],
+            {'prove': {'command': '', 'only': None}, 'run-test': {'command': '', 'only': ['test_order']}},
+        )
         self.done('failed', 'failures=test_order', 'message=86 != 100')
         self.at('fix')
         self.done('fixed')
@@ -167,7 +170,7 @@ class Token(Case):
         self.call('check', token, 'run-test', 'test_order')
         self.assertIn('not in the tests', self.call('check', token, 'run-test', 'test_all', code=3).stderr)
         self.call('check', token, 'run-test', code=3)
-        self.assertIn('it authorizes: run-test', self.call('check', token, 'commit', code=3).stderr)
+        self.assertIn('it authorizes: prove, run-test', self.call('check', token, 'commit', code=3).stderr)
         self.done('passed')
         self.call('check', self.now['token'], 'commit')
         self.assertEqual(self.now['allows']['commit']['command'], f'commit.py {self.now["token"]}')

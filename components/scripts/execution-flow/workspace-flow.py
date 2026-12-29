@@ -10,7 +10,8 @@ Commands of a session:
   where [<token>]                                     the current step again, after the context was lost
   again <token>                                       once more a step of the program that failed
   run <token> commit|commit-request -- <command>      git add or git commit, when the step authorizes it
-  test <token> "<test>" [<argument>]...               a test of the list
+  prove <token>                                       runs the tests of the step, then goes to the next one
+  test <token> "<test>" [<argument>]...               a test of the list, alone: one of a suite, with its cases
   diff <token> [<path>]...                            what the work changed, from its base: only read
   ask <token>|all "<what is wrong>"                   asks the person to release a flow that is wrong
 Command of the hooks: hook prompt|session|stop|write|bash (execution_flow/hooks.py, hooks.json)
@@ -103,6 +104,48 @@ def test(side, words):
     go('flow-facade.py', *line, '--', *myself(side), '_test', words[0].partition('-')[0], *words[1:])
 
 
+def through(side, run, clone):
+    """What runs a test: the execution record of the workspace."""
+    level = '3' if run['skill'] == 'merge' else '1'
+    return quoted(*side.config['command'], 'run', side.name_of(clone), '--level', level, '--')
+
+
+def prove(side, words):
+    """All the tests of the step, behind the facade."""
+    line = ['--data', side.data, '--token', words[0], '--action', 'prove']
+    go('flow-facade.py', *line, '--', *myself(side), '_prove', words[0])
+
+
+def run_prove(side, words):
+    """The tests themselves, then the answer of the step by what they did; it stays there when a suite is left."""
+    from execution_flow import tests_of
+    from execution_flow.request_actions import tests_of_step
+    from execution_flow.store import Store
+
+    run = Store(side.data).read(words[0].partition('-')[0])
+    found = tests_of.prove(side, run['data']['clones'], tests_of_step(run), lambda clone: through(side, run, clone))
+    for item in found['passed']:
+        print(f'PASSED {item["test"]} ({item["seconds"]:.0f} s)')
+    failed, barred = found['failed'], found['barred']
+    if failed:
+        say = [f'failures={item["test"]}' for item in failed]
+        say += [f'message={item["test"]}: {item["message"]}; log: {item["log"]}' for item in failed]
+        answer = 'failed'
+    elif found['suites']:
+        print(
+            '\n'.join(
+                f'LEFT {test}: by run-test, with the names of its cases; then prove again' for test in found['suites']
+            )
+        )
+        return 1
+    else:
+        say = [f'barred={item["test"]}' for item in barred] + [f'refusal={item["line"]}' for item in barred]
+        answer = 'barred' if barred else 'passed'
+    sys.stdout.flush()
+    given = [word for one in say for word in ('--set', one)]
+    go('execution-flow.py', 'done', '--data', side.data, words[0], answer, *given)
+
+
 def run_test(side, words):
     """The test itself, through the execution record of the workspace."""
     from execution_flow.store import Store
@@ -110,9 +153,7 @@ def run_test(side, words):
 
     run = Store(side.data).read(words[0])
     clone, command = unlabel(run['data']['clones'], words[1])
-    level = '3' if run['skill'] == 'merge' else '1'
-    through = quoted(*side.config['command'], 'run', side.name_of(clone), '--level', level, '--')
-    line = ['--repo', clone, '--data', side.data, '--through', through]
+    line = ['--repo', clone, '--data', side.data, '--through', through(side, run, clone)]
     os.chdir(side.root)
     go('flow-tests.py', 'run', *line, '--', *shlex.split(command), *words[2:])
 
@@ -156,7 +197,16 @@ def main():
     side, words = Side(options.root, options.side), options.words
     # a terminal of the person has no environment of a session: the scripts of the workspace find the components here
     os.environ.setdefault('AIWP_COMPONENTS', os.path.dirname(HERE))
-    inside = {'start': start, 'run': run_script, 'test': test, '_test': run_test, 'diff': diff, '_actions': actions}
+    inside = {
+        'start': start,
+        'run': run_script,
+        'test': test,
+        '_test': run_test,
+        'prove': prove,
+        '_prove': run_prove,
+        'diff': diff,
+        '_actions': actions,
+    }
     try:
         if options.command in inside:
             return inside[options.command](side, words) or 0

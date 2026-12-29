@@ -18,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, '..'), HERE]
 
 from cases import cases  # noqa: E402
-from execution_flow import commit_message, contradictions, flow, hooks, next_request, release, request_actions  # noqa: E402
+from execution_flow import commit_message, contradictions, flow, hooks, next_request, release, request_actions, tests_of  # noqa: E402
 from execution_flow.machine import Machine, Refused  # noqa: E402
 from execution_flow.side import Side, SideError  # noqa: E402
 from execution_flow.store import Store  # noqa: E402
@@ -197,6 +197,26 @@ class Run(Workspace):
                     with self.assertRaises(SideError):
                         command.run_script(self.side, ['abc123-0', action, '--', *line])
                     go.assert_not_called()
+
+
+class Prove(Workspace):
+    """What the tests did, as the answer of the step."""
+
+    def test_each_end_answers_by_itself(self):
+        """A failure comes first; a suite left holds the step."""
+        self.at('test', data={**self.run_of['data'], 'tests': ['a', 'b']})
+        command = program()
+        for kinds, answer in cases('each_end_answers_by_itself'):
+            found = {'passed': [], 'failed': [], 'barred': [], 'suites': [], **kinds}
+            with (
+                self.subTest(kinds=kinds),
+                mock.patch.object(tests_of, 'prove', return_value=found) as prove,
+                mock.patch.object(command, 'go') as go,
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                left = command.run_prove(self.side, ['abc123-0'])
+                self.assertEqual(prove.call_args.args[2], ['a', 'b'])
+                self.assertEqual(list(go.call_args.args[5:]) if go.called else left, answer)
 
 
 class Diff(Workspace):

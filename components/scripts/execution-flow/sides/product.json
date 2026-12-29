@@ -6,6 +6,7 @@
   "drafts": ".work/requests",
   "custom": "custom",
   "projects": "projects",
+  "testsConfig": "custom/tests-config.json",
   "changeControl": "scripts/components/change-control/change-control.py",
   "index": "scripts/index.py",
   "requestFormat": "scripts/request-format.py",
