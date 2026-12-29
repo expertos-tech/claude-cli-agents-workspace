@@ -94,7 +94,11 @@
     ["bash scripts/aiwp-cmds.sh status; bash scripts/aiwp-cmds.sh gate --merge w/c 0", true],
     ["bash scripts/flow.sh run abc123-0 commit -- bash -c \"git add a && git commit -m 'fix: the test'\"", false],
     ["bash scripts/flow.sh run abc123-0 commit -- git commit -m \"$(cat <<'EOF'\nfix: the \"price\"\n\n- git commit; pytest\nEOF\n)\"", false],
-    ["bash scripts/flow.sh run abc123-0 commit -- git commit -F - <<EOF\nfix: it's the price\npytest\nEOF\npytest", true]
+    ["bash scripts/flow.sh run abc123-0 commit -- git commit -F - <<EOF\nfix: it's the price\npytest\nEOF\npytest", true],
+    ["scripts/components/execution-flow/workspace-flow.py --root . --side s.json _actions merge act enter", true],
+    ["echo {} | timeout 60 python3 -I scripts/components/execution-flow/flow-tests.py run x", true],
+    ["bash -c \"python3 scripts/components/execution-flow/execution-flow.py done --data x\"", true],
+    ["grep -n python3 scripts/components/execution-flow/workspace-flow.py", false]
   ],
   "the_turn_ends_at_the_person_or_at_the_end": [
     ["implement", true],
@@ -445,6 +449,7 @@
     ["request", "check-rules", "contradictions"],
     ["new-request", "identify", "against-rules"],
     ["new-request", "check-request", "contradictions"],
-    ["new-request", "compare-rules", "some"]
+    ["new-request", "compare-rules", "some"],
+    ["request", "check-file", "contradictions"]
   ]
 }

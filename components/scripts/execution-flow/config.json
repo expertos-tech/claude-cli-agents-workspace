@@ -20,8 +20,9 @@
     ],
     "readers": ["cat", "ls", "wc", "head", "tail", "grep", "sed -n", "git", "diff", "stat", "file", "less", "sort", "echo"],
     "readsTheChange": ["\\bgit( -\\S+| -C \\S+)* (diff|show)"],
+    "judgedByToken": ["run", "test", "prove", "copy", "diff"],
     "programs": [
-      "\\bpython3?(\\.\\d+)? (-\\S+ )*\\S*\\b(workspace-flow|execution-flow|flow-facade|flow-tests|ask-free)\\.py\\b"
+      "\\s*(\\w+=\\S*\\s+)*((timeout \\S+|env|exec|nohup|(ba)?sh( -\\w+)*) +[\"']?)*(python3?(\\.\\d+)? (-\\S+ )*)?\\S*\\b(workspace-flow|execution-flow|flow-facade|flow-tests|ask-free)\\.py\\b"
     ],
     "byTheProgram": ["open", "start", "step (start|done)", "merged", "close", "drop", "repair", "index (add|set|move)"],
     "gate": ["gate"]

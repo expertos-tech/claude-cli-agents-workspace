@@ -45,10 +45,21 @@
     "read-file": {
       "who": "ai",
       "do": "Read the file in full: it is the person's request. Never edit it. words: two to four words that name the work. repos: each repository it changes, its name under the projects folder (billing-api), one --set each. type: feat, fix, refactor, docs, test or chore.",
-      "results": { "read": "open-clone" },
+      "results": { "read": "check-file" },
       "needs": { "read": ["words", "repos", "type"] },
       "proof": { "read": "repos-exist" }
+    },    "check-file": {
+      "who": "program",
+      "do": "Compare the instructions of the file with the rules of the workspace.",
+      "results": { "clean": "open-clone", "contradictions": "ask-file-rules" }
     },
+    "ask-file-rules": {
+      "who": "person",
+      "do": "The file asks for what a rule of the workspace forbids. Show each sentence and its rule (contradictions): does the rule win in this run (recommended), or is the sentence kept on purpose? The answer holds to the end of the run, and the file does not change.",
+      "results": { "rule-wins": "open-clone", "on-purpose": "open-clone" },
+      "needs": { "on-purpose": ["authorized"] }
+    },
+
     "check-eligible": {
       "who": "program",
       "do": "Ask the index whether the request may start.",

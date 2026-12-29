@@ -237,7 +237,7 @@ class Rules(Workspace):
     """What the actions do with a request against a rule."""
 
     def test_each_place_that_reads_a_request(self):
-        """The text of a new one, its file, and the file of one that is about to run."""
+        """The text of a new one, its file, and the file of one about to run, of the index or by hand."""
         path = os.path.join(self.root, 'x.md')
         run = {'text': '', 'data': {'request': path, 'clones': [self.root]}}
         fine = mock.Mock(returncode=0, stdout='{}', stderr='')
@@ -249,8 +249,9 @@ class Rules(Workspace):
                     new_request_actions.identify(self.side, {**run, 'text': text}),
                     new_request_actions.check_request(self.side, run),
                     request_actions.check_rules(self.side, run),
+                    request_actions.ACTS['check-file'](self.side, {'data': {'file': 'x.md'}}),
                 ]
-                want = ['against-rules', 'contradictions', 'contradictions'] if against else ['ideas', 'ok', 'clean']
+                want = ['against-rules', *['contradictions'] * 3] if against else ['ideas', 'ok', 'clean', 'clean']
                 self.assertEqual([one['result'] for one in found], want)
 
 

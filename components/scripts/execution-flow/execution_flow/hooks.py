@@ -167,8 +167,8 @@ def bare(line):
 
 def besides(side, line):
     """The line without its calls of the short command that a token judges: what is chained to one is judged too."""
-    program = re.escape(os.path.basename(side.entry))
-    call = re.compile(rf'\s*(?:\w+=\S*\s+)*(?:ba)?sh\s+["\']?\S*{program}["\']?\s+(?:run|test|prove|copy|diff)\b')
+    program, judged = re.escape(os.path.basename(side.entry)), '|'.join(LISTS['judgedByToken'])
+    call = re.compile(rf'\s*(?:\w+=\S*\s+)*(?:ba)?sh\s+["\']?\S*{program}["\']?\s+(?:{judged})\b')
     if call.search(line):
         line = HEREDOC.sub(lambda found: found['rest'], line)  # the message of a commit
     return ' ; '.join(part for part in PART.findall(line) if not call.match(part))
@@ -189,7 +189,8 @@ def bash(side, given):
         )
     if side.config['data'] + '/' in line or side.data + '/' in line:
         return deny(f'The files of the flow are for its program: {side.entry} where shows it.')
-    if re.search(rf'{entry}["\']?\s+["\']?_', line) or any_of(LISTS['programs']).search(line):
+    behind = any_of(LISTS['programs'])
+    if re.search(rf'{entry}["\']?\s+["\']?_', line) or any(map(behind.match, PART.findall(line))):
         return deny(f'That is of the program itself, which no step authorizes: {side.entry} where says the call.')
     whole = side.path(side.entry.split()[-1])
     if re.search(rf'(^|[\s"\'=]){re.escape(whole)}\b', line):

@@ -177,10 +177,10 @@ STAGE CLOSED: <request> — <stage>
 
 Commits:    <sha and title of each, branch pushed; the small fixes made>
 Verified:   <the tests execute-before-commit.sh named: passed or failed, each in the footer; each skip named>
-Left:       <next stages, with effort | /caw-merge | <name> in progress: <work> | nothing>
-Pending:    <decisions for the owner, findings, refused push | none>
-Warnings:   <the decision of each warning of the board: W-1 accept, W-2 fix in <sha>, W-3 request <file> | none>
-Request:    <its path, from index show> | .work/request.md | none
+Left:       <next stages, with effort | /caw-merge | <name> in progress: <work>>
+Pending:    <decisions for the owner, findings, refused push>
+Warnings:   <the decision of each warning of the board: W-1 accept, W-2 fix in <sha>, W-3 request <file>>
+Request:    <its path, from index show> | .work/request.md
 ➜ Next: <the command to run, and where: /caw-merge from the clone, /caw-request <the name of index next>>[; <name> in progress: <work>, each request in doing]
 
 ━━━ TESTS: <branch> ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

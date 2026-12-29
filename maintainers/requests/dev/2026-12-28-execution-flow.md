@@ -104,6 +104,12 @@ first two change nothing, and were put there on purpose; those of the third are 
   contradictions in the three places that read a request, a typed text with no entry in the index until the merge, the
   hooks and the denied commands of the settings, one level only of callers. Run again after it: `test_workspace` 35,
   `test_machine` 13, `test_flow_command.py` 6 and the changed test of `test_tests`, all passed, not recorded.
+- **Found by the review of the merge, and corrected:** two blockers. A request given by a file (`/request <path>`, or
+  `.work/request.md`) never met the check against the rules: it goes through `check-file` now, and the person is asked.
+  `models.md` had lost the exception a merge of several works done by hand needs: it is back. Smaller: the hook knows
+  the programs behind `flow.sh` only as commands, never as files read; the list of calls a token judges is in the JSON;
+  the boards of `git.md` and `process.md` have no `none`; the changelog says how several works enter. Run again:
+  `test_workspace` 35 and `test_machine` 13, passed, not recorded.
 - **Warnings:** none in the stages.
 - **Left:** the maintenance's own side file of the flows; the other skills (`/promote`, `/bugfix`); the groups of
   projects of each workspace; scaffolds; mutation for more languages; the points not proven above.

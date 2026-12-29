@@ -72,8 +72,8 @@ def branch_of(data):
 
 
 def check_rules(side, run):
-    """A request written before a rule, or by hand, never met the check of /new-request."""
-    with open(side.path(run['data']['request']), encoding='utf-8') as file:
+    """A request written before a rule, or a file written by hand, never met the check of /new-request."""
+    with open(side.path(run['data'].get('request') or run['data']['file']), encoding='utf-8') as file:
         found = contradictions.find(file.read(), contradictions.load())
     return result('contradictions', contradictions=contradictions.named(found)) if found else result('clean')
 
@@ -397,6 +397,7 @@ def stop_written(side, run):
 ACTS = {
     'identify': identify,
     'open-clone': open_clone,
+    'check-file': check_rules,
     'check-eligible': check_eligible,
     'check-rules': check_rules,
     'open-request': open_request,

@@ -18,6 +18,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   in `dev`, already concluded.
 - Only the tests of what changed run, never again one that passed on the same content; `/merge` puts errors in the
   changed code to see that the tests catch them, and an agent reads the tests only where none could be put.
+- `/merge` takes several works one after the other, in the session itself, no longer in parallel subagents.
 - The closing board opens with a summary of the work for the person, and its next request is of the same project or
   group.
 

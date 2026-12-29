@@ -89,7 +89,7 @@ An investigation stops itself. A higher effort is the human's choice, here, neve
 - A long, noisy check (a full suite, `scripts/validate.sh`) may run through `verifier`, which returns only the result lines.
 - At most 4 subagents at once. Two writers on overlapping files run one after the other, or each in its own clone (`rules/git.md` "Work area").
 - The `reviewer` runs after the implementation is complete, never beside the writer it reviews.
-- Subagents never commit, merge or push: the main session does. The exception, in its own clones only, whose hooks push: a project subagent of `/normalize-projects` commits (`rules/skills/normalize-projects/SKILL.md` "Several projects").
+- Subagents never commit, merge or push: the main session does. The exceptions, in their own clones only, whose hooks push: in a merge done by hand, with no flow, a work subagent commits and brings its destination in (`rules/skills/merge/procedure.md` "Several works"); a project subagent of `/normalize-projects` commits (`rules/skills/normalize-projects/SKILL.md` "Several projects").
 
 ## Brief
 
