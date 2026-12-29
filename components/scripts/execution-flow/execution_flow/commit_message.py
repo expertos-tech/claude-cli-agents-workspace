@@ -11,10 +11,14 @@ import os
 import re
 import shlex
 
+from .config import any_of, section
+
+LISTS = section('commit')
+
 
 def in_shell(line):
     """Whether a command line gives a text to a shell."""
-    return len(line) > 2 and os.path.basename(line[0]) in ('bash', 'sh') and re.fullmatch(r'-\w*c', line[1])
+    return len(line) > 2 and os.path.basename(line[0]) in LISTS['shells'] and re.fullmatch(r'-\w*c', line[1])
 
 
 def commands_of(text):
@@ -43,23 +47,26 @@ def _git(line, commands):
     if line[:1] != ['git'] or words[:1] == [] or words[0] not in commands:
         return False
     options = words[1 : words.index('--')] if '--' in words else words[1:]
-    return words[0] != 'commit' or not any(re.fullmatch(r'--no-ver\w*|-[a-lo-zA-Z]*n[a-zA-Z]*', one) for one in options)
+    return words[0] != 'commit' or not any(any_of(LISTS['skipHooks']).fullmatch(one) for one in options)
 
 
 def not_a_commit(line):
     """Why a command is not the commit of a step; '' when it is."""
-    why = 'only git add and git commit run here, with the hooks of the repository: git [-C <dir>] add|commit ...'
+    may = '|'.join(LISTS['commands'])
+    why = f'only git {may} runs here, with the hooks of the repository: git [-C <dir>] {may} ...'
     if not in_shell(line):
-        return '' if _git(line, ('add', 'commit')) else why
+        return '' if _git(line, LISTS['commands']) else why
     outside = re.sub(r"'[^']*'", '', line[2])
-    if len(line) > 3 or re.search(r'[$`<>()]', outside) or '\n' in re.sub(r'"[^"]*"', '', outside):
+    if len(line) > 3 or any_of(LISTS['notInShell']).search(outside) or '\n' in re.sub(r'"[^"]*"', '', outside):
         return f'{why}; in a bash -c, no $, `, redirection, parenthesis or new line out of single quotes'
     try:
         commands = commands_of(line[2])
     except ValueError as error:
         return f'{why}; {error}'
-    pushes = [words in (['git', 'push'], ['git', '-C', *words[2:3], 'push']) for words in commands]
-    good = [_git(words, ('add', 'commit')) or push for words, push in zip(commands, pushes, strict=True)]
+    pushes = [
+        words[-1] in LISTS['afterThem'] and words[:-1] in (['git'], ['git', '-C', *words[2:3]]) for words in commands
+    ]
+    good = [_git(words, LISTS['commands']) or push for words, push in zip(commands, pushes, strict=True)]
     return '' if commands and all(good) else why
 
 

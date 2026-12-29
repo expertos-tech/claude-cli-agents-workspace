@@ -10,7 +10,6 @@ from .machine import as_list
 from .side import SideError, git, not_clean, said, slug_of
 from .tests_of import keep_runners, list_all, not_barred, not_passed, runner_wrong
 
-TYPES = ('feat', 'fix', 'refactor', 'perf', 'docs', 'test', 'chore', 'build', 'ci')
 CONFLICT = 3  # the exit of step start with a conflict to resolve
 HELD = 3  # the exit of index eligible for a request held by its order, which the person may start anyway
 NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')
@@ -263,7 +262,8 @@ def repos_exist(side, run):
     if wrong:
         return f'no repository of the workspace: {", ".join(wrong)}'
     kind = run['data'].get('type', 'feat')
-    return '' if kind in TYPES else f'{kind} is no type: {", ".join(TYPES)}'
+    types = side.config['commit']['types']
+    return '' if kind in types else f'{kind} is no type: {", ".join(types)}'
 
 
 def draft_updated(side, run):

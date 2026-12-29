@@ -11,9 +11,10 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [os.path.join(HERE, '..'), os.path.join(HERE, '..', '..', 'repo-marks')]
+sys.path[:0] = [os.path.join(HERE, '..'), os.path.join(HERE, '..', '..', 'repo-marks'), HERE]
 
 import marks  # noqa: E402
+from cases import cases  # noqa: E402
 from execution_flow import selection, test_runners, tests_of  # noqa: E402
 
 PROGRAM = os.path.join(HERE, '..', 'flow-tests.py')
@@ -50,7 +51,7 @@ class List(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         """The one repository of these scenarios."""
-        for role in ('AUTHOR', 'COMMITTER'):
+        for role in cases('git_roles'):
             os.environ.update({f'GIT_{role}_NAME': 'acme', f'GIT_{role}_EMAIL': 'dev@example.com'})
         cls.world = tempfile.mkdtemp()
         cls.pair = marks.Pair(os.path.join(cls.world, 'root'), build)
@@ -197,11 +198,7 @@ class Runners(unittest.TestCase):
     def test_the_nearest_folder_wins(self):
         """And a file with a space stays one word."""
         runners = [test_runners.parse(line) for line in ('. => all {path}', 'web/ => web {inside} {name}')]
-        for path, command in (
-            ('a/b.spec.ts', 'all a/b.spec.ts'),
-            ('web/src/b.spec.ts', 'web src/b.spec.ts b'),
-            ('webs/a b.ts', "all 'webs/a b.ts'"),
-        ):
+        for path, command in cases('the_nearest_folder_wins'):
             self.assertEqual(test_runners.command_of(test_runners.UNKNOWN + path, runners), command)
         self.assertIsNone(test_runners.command_of(test_runners.UNKNOWN + 'a/b.ts', runners[1:]))
         self.assertEqual(test_runners.command_of('bash a.sh', []), 'bash a.sh')
@@ -209,22 +206,16 @@ class Runners(unittest.TestCase):
     def test_it_is_kept_by_project(self):
         """The last one of a folder, and never one of a whole suite."""
         data = tempfile.mkdtemp()
-        for line in ('web => a {path}', 'api => b {name}', 'web => c {path}'):
+        for line in cases('it_is_kept_by_project'):
             test_runners.keep(data, 'billing-api', line)
         self.assertEqual(test_runners.of(data, 'billing-api'), ['api => b {name}', 'web => c {path}'])
         self.assertEqual(test_runners.of(data, 'other'), [])
-        for line in ('web => npm test', 'npm test {path}'):
+        for line in cases('a_runner_of_the_whole_suite'):
             self.assertRaises(ValueError, test_runners.keep, data, 'billing-api', line)
 
     def test_a_line_holds_every_test_with_none(self):
         """In the clone it names, when there is more than one."""
-        for clones, lines, files, why in (
-            (['/w/a'], ['. => x {path}'], ['b.ts'], ''),
-            (['/w/a'], ['web => x {path}'], ['b.ts'], 'no folder of these holds b.ts'),
-            (['/w/a'], ['. => x'], ['b.ts'], 'whole suite'),
-            (['/w/a', '/w/c'], ['c: . => x {path}'], ['c: b.ts'], ''),
-            (['/w/a', '/w/c'], ['c: . => x {path}'], ['a: b.ts'], 'no folder of these holds a: b.ts'),
-        ):
+        for clones, lines, files, why in cases('a_line_holds_every_test_with_none'):
             with self.subTest(lines=lines, files=files):
                 said = tests_of.runner_wrong(clones, lines, files)
                 self.assertEqual(bool(said), bool(why))
@@ -238,15 +229,7 @@ class Judge(unittest.TestCase):
         """Changed, by name, named, and one it does not know: when in doubt the test stays."""
         changes = {'a/flow.py': 'A', 'b/run.sh': 'M'}
         files = [*changes, 'c/flow.sh', 'c/test-flow.sh', 'c/test-all.sh', 'd/test-flow.sh', 'a/tests/test_flow.py']
-        for reason, test, kept in (
-            ('its test by name: a/flow.py', 'a/tests/test_flow.py', ['a/flow.py']),
-            ('its test by name: a/flow.py', 'c/test-flow.sh', []),
-            ('its test by name: a/flow.py, with x', 'd/test-flow.sh', ['a/flow.py']),
-            ('it names flow.py (line 3 and 1 more)', 'c/test-all.sh', []),
-            ('it names run.sh (line 3)', 'c/test-all.sh', ['b/run.sh']),
-            ('it holds the fixture b/run.sh', 'c/test-all.sh', ['b/run.sh']),
-            ('config: b/run.sh and 1 more', 'c/test-all.sh', ['a/flow.py', 'b/run.sh']),
-        ):
+        for reason, test, kept in cases('each_kind_of_reason'):
             with self.subTest(reason=reason, test=test):
                 self.assertEqual(selection.judge([reason], changes, test, files)[0], kept)
 

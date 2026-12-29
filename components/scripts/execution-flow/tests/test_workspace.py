@@ -13,8 +13,9 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..'))
+sys.path[:0] = [os.path.join(HERE, '..'), HERE]
 
+from cases import cases  # noqa: E402
 from execution_flow import commit_message, contradictions, hooks, next_request, release, request_actions  # noqa: E402
 from execution_flow.side import Side, SideError  # noqa: E402
 from execution_flow.store import Store  # noqa: E402
@@ -38,35 +39,13 @@ class Contradictions(unittest.TestCase):
     def test_the_real_cases(self):
         """Found in both languages; a rule repeated, and an ordinary sentence, are none."""
         rules = contradictions.load()
-        for text, how_many in (
-            ('At the end, run all the tests.', 1),
-            ('No final, roda a suíte completa.', 1),
-            ('Faz push direto na developer.', 1),
-            ('Merge it into developer without review.', 2),
-            ('/merge', 1),
-            ('Commit it, then push to main.', 1),
-            ('Depois promove para produção.', 1),
-            ('The merge into developer runs the review; a push of `main` is refused.', 0),
-            ('Given a merge into developer, then its review runs.', 0),
-            ('Never run the whole suite.', 0),
-            ('Then the whole matrix on the\nfinal code, and the next request read.', 1),
-            ('It starts by merging the branch and running the suites of both\ncomponents.', 1),
-            ('The existing suites pass.', 1),
-            ('Só fecha com a matriz\ninteira verde.', 1),
-            ('A row with no scenario fails the matrix.', 0),
-            ('The tests of the part that changed pass.', 0),
-            ('At the end:\n/merge', 1),
-            ('## Stopped — step1 — 2026-12-14\n\n- `promote main` closes the cycle; the whole suite ran.', 0),
-            ('Não rode todos os testes.', 0),
-            ('An order of 100 reais pays no freight.', 0),
-            ('The report shows every order of the month.', 0),
-        ):
+        for text, how_many in cases('the_real_cases'):
             with self.subTest(text=text):
                 self.assertEqual(len(contradictions.find(text, rules)), how_many)
 
     def test_what_the_person_kept_is_none(self):
         """In the short form and in the long one; another sentence still counts."""
-        for line in ('**Authorized:** "Run all the tests."', '- Authorized by the person: "Run all the tests."'):
+        for line in cases('what_the_person_kept_is_none'):
             text = f'**What:** The freight. Run all the tests.\n{line}\n'
             self.assertEqual(contradictions.find(text, contradictions.load()), [])
             self.assertEqual(len(contradictions.find(text + 'Push it to main.\n', contradictions.load())), 1)
@@ -85,39 +64,14 @@ class Message(unittest.TestCase):
         self.assertEqual(commit_message.wrong([*git, '--no-edit'], rule), '')
         publish = f"git -C custom commit -m 'docs: x' -m '- y; z' -m '{rule['last']}' -- a.md && git -C custom push"
         self.assertEqual(commit_message.wrong(['bash', '-c', publish], rule), '')
-        for bad, how_many in (
-            (['-m', 'wip'], 3),
-            (['-am', 'fix: x.'], 3),
-            ([*good, '-m', 'Co-Authored-By: someone'], 2),
-            (['-m', 'fix: ' + 'x' * 70, *good[2:]], 1),
-        ):
+        for bad, how_many in cases('the_format'):
             with self.subTest(bad=bad):
                 self.assertEqual(len(commit_message.wrong([*git, *bad], rule).splitlines()), how_many)
         self.assertTrue(commit_message.wrong(['bash', '-c', publish.replace('- y', 'y')], rule))
 
     def test_only_a_commit_runs_as_one(self):
         """The step of a commit is no way to run anything else."""
-        for line, good in (
-            (['git', '-C', 'x', 'add', 'a b.md'], True),
-            (['git', '-C', 'x', 'commit', '-m', 'fix: no -n here', '--', 'n.md'], True),
-            (['git', 'commit', '--no-edit'], True),
-            (['git', 'commit', '-am', 'x'], True),
-            (['bash', '-c', "git -C custom commit -m 'a (b) $c' -- a.md && git -C custom push"], True),
-            (['bash', '-c', 'git add a; git commit -m "x\ny" && git push'], True),
-            (['rm', '-r', 'x'], False),
-            (['git', '-c', 'core.hooksPath=/x', 'commit'], False),
-            (['git', '-C', 'x', 'commit', '--no-verify', '-m', 'x'], False),
-            (['git', 'commit', '-nm', 'x'], False),
-            (['git', 'push'], False),
-            (['git', 'reset', '--hard'], False),
-            (['bash', '-c', 'git commit -m "x" && rm -r x'], False),
-            (['bash', '-c', 'git commit -m "$(rm x)"'], False),
-            (['bash', '-c', "git commit -m 'x'\nrm x"], False),
-            (['bash', '-c', 'git push --force'], False),
-            (['bash', '-c', 'git -c core.hooksPath=/x push'], False),
-            (['bash', '-c', 'git commit -m x > a.py'], False),
-            (['bash', '-c', ''], False),
-        ):
+        for line, good in cases('only_a_commit_runs_as_one'):
             with self.subTest(line=line):
                 self.assertEqual(commit_message.not_a_commit(line) == '', good)
 
@@ -177,35 +131,7 @@ class Hooks(Workspace):
     def test_a_command_only_as_the_step_says(self):
         """The step is the one of the tests: they run by the short command only."""
         self.at('test')
-        for line, denied in (
-            ('git status', False),
-            ('git -C x commit -m y', True),
-            ('python3 -m unittest test_a.py', True),
-            ('bash tests/test-all.sh', True),
-            ('wc -l scripts/a.sh scripts/tests/test-a.sh', False),
-            ('grep -n x tests/test_a.py | head; ls tests', False),
-            ('ls tests && timeout 60 bash tests/test-all.sh', True),
-            ('cat a.sh; pytest', True),
-            ('bash scripts/node.sh npx ng test ui --no-watch', True),
-            ('bash scripts/aiwp-cmds.sh run w/c -- node --test scripts/a.test.mjs', True),
-            ('bash scripts/node.sh npm run lint', False),
-            ('sleep 590', True),
-            ('sleep 20; ls; sleep 20', True),
-            ("bash -c 'sleep 1m'", True),
-            ('sleep 5 && ls', False),
-            ('grep "sleep 590" a.sh', False),
-            ('bash scripts/flow.sh test abc123-0 "python3 -m unittest test_a.py"', False),
-            ('bash scripts/aiwp-cmds.sh merged w/c', True),
-            ('bash scripts/aiwp-cmds.sh index show x', False),
-            ('bash scripts/aiwp-cmds.sh gate --merge w/c 0', True),
-            ('bash scripts/flow.sh free --all', True),
-            ('python3 a/free-flow.py --data x', True),
-            ('cat .work/flow/runs/abc123.json', True),
-            ("bash scripts/flow.sh done abc123-0 some --set warnings='the git commit has no body, pytest too'", False),
-            ('git -C "a b" commit -m "the \\"tests\\" of x"', True),
-            ('bash -c "git -C x commit -m y"', True),
-            ('bash "scripts/aiwp-cmds.sh" merged w/c', True),
-        ):
+        for line, denied in cases('a_command_only_as_the_step_says'):
             with self.subTest(line=line):
                 self.assertEqual(self.denied('bash', command=line), denied)
         self.at('commit')
@@ -226,11 +152,11 @@ class Hooks(Workspace):
 
     def test_the_turn_ends_at_the_person_or_at_the_end(self):
         """At a step of the session it is held, not for ever."""
-        for state, held in (('implement', True), ('ask-person', False), ('end', False)):
+        for state, held in cases('the_turn_ends_at_the_person_or_at_the_end'):
             self.at(state, token=f'abc123-{state}')
             self.assertEqual(self.denied('stop'), held, state)
         self.at('implement', token='abc123-7')
-        for status, held in (('running', False), ('completed', True)):
+        for status, held in cases('the_turn_ends_while_a_task_works'):
             self.assertEqual(self.stopped([{'type': 'subagent', 'status': status}]), held, status)
         self.at('implement', token='abc123-8')
         release.ask(self.side.data, 'abc123', 'it breaks')
@@ -238,7 +164,7 @@ class Hooks(Workspace):
         release.grant(self.side.data, 'abc123', 'it breaks')
         release.end(self.side.data, 'abc123')
         self.at('implement', token='abc123-9')
-        self.assertEqual([self.denied('stop') for _ in range(4)], [True] * hooks.STOPS + [False] * (4 - hooks.STOPS))
+        self.assertEqual([self.denied('stop') for _ in range(4)], [True, True, False, False])
 
 
 class Typed(Workspace):
@@ -247,12 +173,7 @@ class Typed(Workspace):
     def test_an_option_arrives_whole(self):
         """The first -- is of the command line; the ones of the person stay."""
         command = program()
-        for words, text in (
-            (['request', '--', '--status'], '--status'),
-            (['request', '--', '--drop x why'], '--drop x why'),
-            (['request', 'add-export'], 'add-export'),
-            (['merge', '--', ''], ''),
-        ):
+        for words, text in cases('an_option_arrives_whole'):
             with self.subTest(words=words), mock.patch.object(command, 'go') as go:
                 command.start(self.side, words)
                 self.assertEqual(go.call_args.args[-1], text)
@@ -263,13 +184,8 @@ class Run(Workspace):
 
     def test_nothing_but_a_commit(self):
         """Another action of a step, or another command as a commit, never reaches the facade."""
-        command, commit = program(), ['git', '-C', 'x', 'add', 'a']
-        for action, line, runs in (
-            ('commit', commit, True),
-            ('write-clone', commit, False),
-            ('run-test', ['pytest'], False),
-            ('commit', ['rm', 'x'], False),
-        ):
+        command = program()
+        for action, line, runs in cases('nothing_but_a_commit'):
             with self.subTest(action=action, line=line), mock.patch.object(command, 'go') as go:
                 if runs:
                     command.run_script(self.side, ['abc123-0', action, '--', *line])
@@ -297,7 +213,7 @@ class Barred(Workspace):
     def test_the_others_pass_and_its_line_was_printed(self):
         """A test out of the step is none."""
         run = {**self.run_of, 'state': 'test'}
-        for barred, others, why in (('a', '', ''), ('a', 'b did not pass', 'b did not pass'), ('c', '', 'not a test')):
+        for barred, others, why in cases('the_others_pass_and_its_line_was_printed'):
             run['data'] = {'clones': ['x'], 'tests': ['a', 'b'], 'barred': barred, 'refusal': 'git: refused'}
             with (
                 self.subTest(barred=barred, others=others),
@@ -316,7 +232,7 @@ class Barred(Workspace):
         left = request_actions.leave_barred(self.side, run)['data']['unproven']
         self.assertEqual(left, ['a', 'z'])
         run['data']['unproven'] = left
-        for tests, verdict in ((['a', 'b'], 'some'), (['a'], 'none')):
+        for tests, verdict in cases('what_the_person_goes_on_without_leaves_the_list'):
             listed = ('some', {'tests': tests, 'not_run': []})
             with (
                 mock.patch.object(request_actions, 'list_all', return_value=listed),
@@ -333,11 +249,7 @@ class Names(Workspace):
     def test_they_may_come_inside_the_quotes(self):
         """The step authorizes the test, whatever follows it; another test stays another."""
         self.at('test', data={**self.run_of['data'], 'tests': ['bash a/test-a.sh', 'bash a/test-b.sh']})
-        for given, found in (
-            ('bash a/test-a.sh --only Price', ['bash a/test-a.sh', '--only', 'Price']),
-            ('bash a/test-a.sh', ['bash a/test-a.sh']),
-            ('bash a/test-all.sh', ['bash a/test-all.sh']),
-        ):
+        for given, found in cases('they_may_come_inside_the_quotes'):
             self.assertEqual(program().listed(self.side, 'abc123-0', given), found)
         self.assertEqual(program().listed(self.side, 'ffffff-0', 'bash a/test-a.sh x'), ['bash a/test-a.sh x'])
 

@@ -8,20 +8,19 @@ import re
 import sys
 
 from . import commit_message, next_request
+from .config import any_of, section
 from .machine import as_list
 from .request_actions import clone_clean, result, runner_valid, save_runner, tests_barred, tests_recorded
 from .side import SideError, git, not_clean, quoted, said, slug_of
 from .tests_of import PROGRAM, list_all, with_runners
 
 ENTER = re.compile(r'gate --merge \S+ (?P<sha>[0-9a-f]{40})')
-DOCUMENT = re.compile(r'\.(md|mmd)$|(^|/)docs/')
-ONLY_REQUESTS = re.compile(r'(requests|plans|archive)/')
-TAIL = 40  # the lines of a refusal worth showing
+LISTS = section('merge')
 
 
 def tail(done):
     """The end of what a command printed."""
-    return '\n'.join(said(done).splitlines()[-TAIL:])
+    return '\n'.join(said(done).splitlines()[-LISTS['linesOfRefusal'] :])
 
 
 def target(side, clone):
@@ -36,7 +35,9 @@ def changed(side, clone):
 
 def only_requests(side, clone):
     """Whether a clone brings only plans and requests of the custom layer."""
-    return os.path.basename(clone) == side.config['custom'] and all(map(ONLY_REQUESTS.match, changed(side, clone)))
+    return os.path.basename(clone) == side.config['custom'] and all(
+        map(any_of(LISTS['requestFolders'], after='/').match, changed(side, clone))
+    )
 
 
 def brought_focus(side, clone):
@@ -103,7 +104,7 @@ def list_tests(side, run):
 
 def test_option(side, clone):
     """How the gate knows the tests: documents have none; else that nothing is left to run on this content."""
-    if all(map(DOCUMENT.search, changed(side, clone))) or only_requests(side, clone):
+    if all(map(any_of(LISTS['documents']).search, changed(side, clone))) or only_requests(side, clone):
         return ['--docs-only']
     control = side.path(side.config['changeControl'])
     line = [sys.executable, '-I', '-B', PROGRAM, 'left', '--repo', clone, '--data', side.data]

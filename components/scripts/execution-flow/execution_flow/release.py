@@ -19,9 +19,10 @@ import os
 import re
 import secrets
 
+from .config import section
+
 WORKSPACE = 'workspace'
-LOCKED = ('gate', 'gate-merge', 'merged', 'close-work')  # the actions of a merge: no release reaches them
-HOURS = 24  # how long the release of everything lasts
+LISTS = section('release')  # neverReleased: the actions of a merge
 WAY_OUT = (
     'Refused again for the same reason, or the flow itself is wrong: stop trying and ask for its '
     'release:\n  {ask} '
@@ -113,7 +114,7 @@ def grant(data, name, reason):
     prefix = 'all' if name == WORKSPACE else f'{name}-all'
     given = {'token': f'{prefix}-{secrets.token_hex(6)}', 'reason': reason, 'at': now().strftime(FORMAT)}
     if name == WORKSPACE:
-        given['until'] = (now() + datetime.timedelta(hours=HOURS)).strftime(FORMAT)
+        given['until'] = (now() + datetime.timedelta(hours=LISTS['hoursOfAll'])).strftime(FORMAT)
     _write(_path(data, f'{name}.json'), given)
     drop_ask(data, name)
     return given

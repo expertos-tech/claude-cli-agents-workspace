@@ -12,8 +12,9 @@ import sys
 
 from test_machine import DRAFT, FREE_TEXT, HERE, Case
 
-sys.path.insert(0, os.path.join(HERE, '..'))
+sys.path[:0] = [os.path.join(HERE, '..'), HERE]
 
+from cases import cases  # noqa: E402
 from execution_flow import release  # noqa: E402
 
 FACADE = os.path.join(HERE, '..', 'flow-facade.py')
@@ -76,7 +77,7 @@ class Merge(Shared):
         self.assertIn('takes no release', self.facade(self.now['token'], 'run-test', code=3))
         self.facade(self.now['token'], 'commit')
         self.facade(everything, 'commit')
-        for action in release.LOCKED:
+        for action in release.LISTS['neverReleased']:
             self.facade(everything, action, code=3)
 
 
@@ -93,11 +94,11 @@ class Release(Shared):
         self.assertEqual((self.now['state'], self.now['token']), ('commit', free))
         self.assertTrue(self.now['mayEndTurn'])
         self.answers(FREE_TEXT, **{'proof clone-clean-and-pushed': {'ok': False, 'why': '1 file not committed'}})
-        for result in ('committed', 'none', 'written', 'ready'):
+        for result in cases('a_released_run_goes_on'):
             self.done(result)
         self.at('end')
         outside = '\n'.join(self.now['outside'])
-        for part in ('commit: test does not authorize', 'went to commit', '1 file not committed'):
+        for part in cases('what_a_release_leaves_said'):
             self.assertIn(part, outside)
         self.assertNotIn('run-test', outside.replace('authorizes: run-test', ''))
         self.facade(free, 'commit', code=3)
@@ -203,7 +204,7 @@ class Release(Shared):
         spec = importlib.util.spec_from_file_location('free_flow', FREE)
         program = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(program)
-        for typed, released in ((['1', 'n'], False), (['9'], False), (['1', 'y'], True)):
+        for typed, released in cases('the_person_chooses_then_says_yes_or_no'):
             self.start()
             self.ask('--token', self.now['token'], 'list-tests fails')
             answers, shown = iter(typed), []

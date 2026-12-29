@@ -11,14 +11,14 @@ import json
 import os
 import re
 
+from .config import any_of, section
+
 RULES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'flows', 'rules.json')
-# "no" is left out: in Portuguese it is "in the" ("no final, roda...").
-NEGATION = re.compile(r"\b(never|not|don't|nunca|n[aã]o|jamais)\b", re.IGNORECASE)
+# negations: "no" is left out, in Portuguese it is "in the" ("no final, roda...")
+LISTS = section('contradictions')
 HEADING = re.compile(r'^(?P<marks>#+)\s+(?P<title>.*)')
-RECORD = re.compile(r'(Stopped|Execution)\b')
 START = re.compile(r'^\s*(?:[-+*]\s|\d+\.\s|\||\*\*|```)')
 COMMAND = re.compile(r'^\s*/[a-z][a-z-]+(\s|$)')
-NEAR = 60  # how far before the match a negation still belongs to it
 AUTHORIZED = re.compile(r'^\s*(?:- Authorized by the person:|\*\*Authorized:\*\*)(?P<text>.*)$', re.MULTILINE)
 
 
@@ -35,7 +35,7 @@ def blocks(text):
     for line in [*text.splitlines(), '']:
         heading = HEADING.match(line)
         if heading and len(heading['marks']) <= 2:
-            record = bool(RECORD.match(heading['title']))
+            record = bool(any_of(LISTS['sectionsOfRecord'], after=r'\b').match(heading['title']))
         command = COMMAND.match(line) and (not block or block[-1].rstrip().endswith(':'))
         if block and (not line.strip() or heading or START.match(line) or command or HEADING.match(block[0])):
             yield ' '.join(' '.join(block).split())
@@ -52,6 +52,12 @@ def sentences(text):
                 yield sentence.strip()
 
 
+def denied(before):
+    """Whether a negation right before a match turns it into the rule itself."""
+    negation = any_of(LISTS['negations'], before=r'\b', after=r'\b', flags=re.IGNORECASE)
+    return bool(negation.search(before[-LISTS['negationReach'] :]))
+
+
 def find(text, rules):
     """The contradictions not authorized: [(sentence, rule)]."""
     allowed = ' '.join(' '.join(match['text'].split()) for match in AUTHORIZED.finditer(text))
@@ -61,7 +67,7 @@ def find(text, rules):
             continue
         for rule in rules:
             match = re.search(rule['pattern'], sentence, re.IGNORECASE) if rule.get('pattern') else None
-            if match and not NEGATION.search(sentence[max(0, match.start() - NEAR) : match.start()]):
+            if match and not denied(sentence[: match.start()]):
                 found.append((sentence, rule['rule']))
     return found
 

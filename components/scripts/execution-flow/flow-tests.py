@@ -53,10 +53,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from execution_flow import selection, test_runners  # noqa: E402
+from execution_flow.config import any_of, section  # noqa: E402
 from execution_flow.ledger import Ledger, content_of  # noqa: E402
 
-LIMIT = 15 * 60  # seconds: over it, the person decides
-SHORT = 12  # the letters under which a line says nothing
+LISTS = section('tests')
 COLORS = re.compile(r'\x1b\[[0-9;]*m')
 
 
@@ -150,10 +150,18 @@ def choose(options):
         item = {'test': test, 'paths': paths, 'why': why, 'seconds': ledger.seconds(test)}
         # a suite that is all new changed whole: it runs whole
         if path and changes.get(path) != 'A' and selection.is_suite(options.repo, path):
-            item['suite'] = [name for name in kept if selection.TEST_FILE.search(os.path.basename(name))]
+            item['suite'] = [name for name in kept if any_of(LISTS['files']).search(os.path.basename(name))]
         run.append(item)
     seconds = sum(item['seconds'] or 0 for item in run)
-    verdict = 'no-runner' if no_runner else 'none' if not run else 'too-long' if seconds > LIMIT else 'some'
+    verdict = (
+        'no-runner'
+        if no_runner
+        else 'none'
+        if not run
+        else 'too-long'
+        if seconds > LISTS['askAfterMinutes'] * 60
+        else 'some'
+    )
     unknown = [item['test'] for item in run if item['seconds'] is None]
     return {
         'verdict': verdict,
@@ -285,7 +293,7 @@ def printed(path, line):
 def barred(options):
     """Whether the tests given ran, did not pass, and printed the line."""
     line, left = plain(options.line), []
-    if len(line) < SHORT:
+    if len(line) < LISTS['shortestLine']:
         raise Failed(f'"{line}" says nothing: give the whole line of the protection')
     ledger = Ledger(options.data)
     for test in options.tests:

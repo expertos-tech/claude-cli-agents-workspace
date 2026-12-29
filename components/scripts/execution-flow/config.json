@@ -1,0 +1,59 @@
+{
+  "purpose": "What the program compares with and its limits. A pattern is a regular expression; the ones of a list are joined by or.",
+  "hooks": {
+    "stopsPerStep": 2,
+    "sleepSeconds": 30,
+    "sleepUnits": { "": 1, "s": 1, "m": 60, "h": 3600, "d": 86400 },
+    "tests": [
+      "(?<![\\w./-])python3? (-\\S+ )*-m (unittest|pytest)",
+      "(?<![\\w./-])pytest",
+      "\\bgo test",
+      "\\bng test",
+      "\\bnode (-\\S+ )*--test\\b",
+      "\\bdotnet test",
+      "\\bcargo test",
+      "\\bmvn\\S* .*test",
+      "gradlew? .*test",
+      "\\b(npm|pnpm|yarn)( run)? test",
+      "\\bnpx (jest|vitest|playwright)",
+      "\\b(bash|sh|python3?) (-\\S+ )*\\S*\\btest[-_][\\w.-]+"
+    ],
+    "readers": ["cat", "ls", "wc", "head", "tail", "grep", "sed -n", "git", "diff", "stat", "file", "less", "sort", "echo"],
+    "byTheProgram": ["open", "start", "step (start|done)", "merged", "close", "drop", "repair", "index (add|set|move)"],
+    "gate": ["gate"]
+  },
+  "commit": {
+    "actions": ["commit", "commit-request"],
+    "commands": ["add", "commit"],
+    "afterThem": ["push"],
+    "shells": ["bash", "sh"],
+    "skipHooks": ["--no-ver\\w*", "-[a-lo-zA-Z]*n[a-zA-Z]*"],
+    "notInShell": ["\\$", "`", "[<>]", "[()]"]
+  },
+  "tests": {
+    "askAfterMinutes": 15,
+    "shortestLine": 12,
+    "folders": ["test", "tests", "__tests__", "spec", "specs"],
+    "files": ["^test[-_.]", "^conftest", "[-_.](test|spec)\\.", "Tests?\\."],
+    "suites": ["unittest discover", "\\btest[-_]\\*", "\\bpytest\\b", "--only\\b"],
+    "foldersOutOfContent": [".git", "__pycache__"]
+  },
+  "contradictions": {
+    "negations": ["never", "not", "don't", "nunca", "n[aã]o", "jamais"],
+    "negationReach": 60,
+    "sectionsOfRecord": ["Stopped", "Execution"]
+  },
+  "merge": {
+    "documents": ["\\.(md|mmd)$", "(^|/)docs/"],
+    "requestFolders": ["requests", "plans", "archive"],
+    "linesOfRefusal": 40
+  },
+  "newRequest": { "fields": ["summary", "keywords", "focus", "type", "steps", "criticality", "priority"] },
+  "release": {
+    "neverReleased": ["gate", "gate-merge", "merged", "close-work"],
+    "hoursOfAll": 24,
+    "yes": ["y", "yes", "s", "sim"],
+    "sessionVariables": ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID"]
+  },
+  "stepsShown": 20
+}

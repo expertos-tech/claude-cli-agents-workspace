@@ -23,12 +23,10 @@ sys.path.insert(0, HERE)
 
 from execution_flow import release  # noqa: E402  never the machine: it may be what is broken
 
-SESSION = ('CLAUDECODE', 'CLAUDE_CODE_SESSION_ID')
-
 
 def answer(data, name, why, ask, say):
     """y or n for one release; anything but y is n."""
-    if ask('Release it? (y/n) ').lower() not in ('y', 'yes', 's', 'sim'):
+    if ask('Release it? (y/n) ').lower() not in release.LISTS['yes']:
         release.drop_ask(data, name)
         return say('Not released.')
     release.grant(data, name, why)
@@ -56,7 +54,7 @@ def main():
     parser.add_argument('--all', action='store_true')
     parser.add_argument('--lock', action='store_true')
     options = parser.parse_args()
-    if any(os.environ.get(name) for name in SESSION):
+    if any(os.environ.get(name) for name in release.LISTS['sessionVariables']):
         print('refused: this is a Claude Code session: only the person releases a flow, in a terminal', file=sys.stderr)
         return 3
     try:

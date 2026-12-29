@@ -35,6 +35,7 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/workspace-flow.py` | The flows on a workspace, by one short command |
 | `./execution-flow/ask-free.py` | The request of a session to release a flow that is wrong |
 | `./execution-flow/free-flow.py` | The answer to those requests, yes or no, for the person alone: it refuses a session |
+| `./execution-flow/execution_flow/config.py` | Reads that file |
 | `./execution-flow/execution_flow/flow.py` | Reads a flow and names what is wrong with it: a state never reached, one with no way to the end |
 | `./execution-flow/execution_flow/store.py` | The runs on disk, one file each |
 | `./execution-flow/execution_flow/machine.py` | The state machine: start, done, again, check |
@@ -49,12 +50,14 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/execution_flow/contradictions.py` | The instructions of a request against a rule of the workspace |
 | `./execution-flow/execution_flow/next_request.py` | The next request, inside the group of projects |
 | `./execution-flow/execution_flow/hooks.py`, `hooks.json` | The hooks of a session, and their settings |
+| `./execution-flow/config.json` | Every list and limit of the program: the commands that count as a test, the ones that only read, what a commit may run, the minutes before asking. No list is written in the code |
 | `./execution-flow/permissions.json` | What the settings of a workspace allow for the flows: a closed list, each command by its name |
 | `./execution-flow/sides/` | The side file of each workspace |
 | `./execution-flow/skills/` | The skills of the flows: how to follow one, with no step in them |
 | `./execution-flow/flows/request.json`, `merge.json`, `new-request.json` | The flow of each skill |
 | `./execution-flow/flows/rules.json` | The rules a request may contradict |
 | `./execution-flow/test-execution-flow.sh` | Its tests (`--tmp <dir>`, then the names of the ones to run) |
+| `./execution-flow/tests/cases.json` | The tables of cases of the tests |
 | `./execution-flow/tests/simulation/` | A throwaway workspace to prove a flow with an agent that has no context (`build.sh --help`), and one on the real scripts of the product (`build-workspace.sh --help`) |
 
 ## On a workspace

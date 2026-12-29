@@ -49,12 +49,12 @@ import os
 import shlex
 import sys
 
-PAST = 20  # the last steps shown where the flow is
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from execution_flow import flow as flows  # noqa: E402
 from execution_flow import release  # noqa: E402
+from execution_flow.config import section  # noqa: E402
 from execution_flow.machine import ActionError, Machine, Refused  # noqa: E402
 from execution_flow.store import Store  # noqa: E402
 
@@ -148,7 +148,7 @@ def show(seen, whole):
         print(f'TEXT   {seen["text"]}')
         for rule in seen['never']:
             print(f'NEVER  {rule}')
-        for past in seen['past'][-PAST:]:
+        for past in seen['past'][-section('stepsShown') :]:
             print(f'PAST   {past}')
     for name, value in seen['data'].items():
         if value in ([], '') or not (whole or name in seen['new']):

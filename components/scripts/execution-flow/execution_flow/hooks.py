@@ -20,22 +20,12 @@ import sys
 
 from . import flow as flows
 from . import release
+from .config import any_of, section
 from .store import Store
 
-STOPS = 2  # how many times one step holds the end of the turn, before letting it go
-SLEEP = 30  # the seconds a command may sleep: Claude Code itself calls the session back when a task ends
+LISTS = section('hooks')
 SLEEPS = re.compile(r'(?<![\w./-])sleep\s+(?P<time>\d+(?:\.\d+)?)(?P<unit>[smhd]?)\b')
-UNITS = {'': 1, 's': 1, 'm': 60, 'h': 3600, 'd': 86400}
-TESTS = re.compile(
-    r'(?<![\w./-])(python3? (-\S+ )*-m (unittest|pytest)|pytest'
-    r'|go test|\bng test|\bnode (-\S+ )*--test\b|dotnet test|cargo test|mvn\S* .*test|gradlew? .*test'
-    r'|(npm|pnpm|yarn)( run)? test|npx (jest|vitest|playwright)|(bash|sh|python3?) (-\S+ )*\S*\btest[-_][\w.-]+)'
-)
 COMMIT = re.compile(r'\bgit\b[^|;&]*\bcommit\b')
-BY_PROGRAM = re.compile(r'\b(open|start|step (start|done)|merged|close|drop|repair|index (add|set|move))\b')
-MERGE = re.compile(r'\bgate\b')
-# a command that only reads: a test it names does not run
-READER = re.compile(r'\s*(cat|ls|wc|head|tail|grep|sed -n|git|diff|stat|file|less|sort|echo)\b')
 QUOTED = re.compile(r"""(?P<before>\S*\s*)(?P<text>"(?:\\.|[^"\\])*"|'[^']*')""")
 
 
@@ -100,7 +90,7 @@ def released(side, run):
 
 
 def stop(side, given):
-    """Holds the end of the turn at a step of the session or of the program, at most STOPS times each."""
+    """Holds the end of the turn at a step of the session or of the program, at most stopsPerStep times each."""
     run = current(side, given.get('session_id', ''))
     asked = run and any(one['name'] in (run['id'], release.WORKSPACE) for one in release.asked(side.data))
     if run is None or asked or released(side, run) or run.get('broken', 0) > 1:
@@ -116,7 +106,7 @@ def stop(side, given):
     except (OSError, ValueError):
         stops = {}
     times = stops.get(run['token'], 0) + 1
-    if times > STOPS:
+    if times > LISTS['stopsPerStep']:
         return None
     with open(path, 'w', encoding='utf-8') as file:
         json.dump({run['token']: times}, file)
@@ -173,7 +163,7 @@ def bare(line):
 
 def slept(line):
     """The seconds a command sleeps."""
-    return sum(float(found['time']) * UNITS[found['unit']] for found in SLEEPS.finditer(line))
+    return sum(float(found['time']) * LISTS['sleepUnits'][found['unit']] for found in SLEEPS.finditer(line))
 
 
 def bash(side, given):
@@ -189,24 +179,27 @@ def bash(side, given):
     name = os.path.basename(side.config['command'][-1])
     called = re.search(rf'{re.escape(name)}["\']?\s+(?P<words>[^|;&]*)', line)
     run = current(side, given.get('session_id', ''))
-    if called and MERGE.match(called['words']) and '--help' not in line:
+    if called and any_of(LISTS['gate'], after=r'\b').match(called['words']) and '--help' not in line:
         return deny('The gate runs inside the flow of /merge, which the person types.')
     if run is None or released(side, run):
         return None
-    if slept(line) > SLEEP:
+    if slept(line) > LISTS['sleepSeconds']:
         return deny(
-            f'No sleep over {SLEEP} seconds. To wait for an agent or a command in the background, end your turn now: '
+            f'No sleep over {LISTS["sleepSeconds"]} seconds. '
+            'To wait for an agent or a command in the background, end your turn now: '
             'you are called back when it ends. If it already ended, go on with its answer.'
         )
     if re.search(rf'{re.escape(os.path.basename(side.entry))}["\']?\s+(run|test)\b', line):
         return None  # the facade judges it, with its token
-    if called and BY_PROGRAM.match(called['words']):
+    if called and any_of(LISTS['byTheProgram'], after=r'\b').match(called['words']):
         return refuse(side, run, f'{name} {called["words"].split()[0]}: the program does it at its step', [])
     if COMMIT.search(line):
         if set(allowed(run)) & {'commit', 'commit-request'}:
             return deny(f'The commit goes by the command of the step, which checks its message: {side.entry} where.')
         return refuse(side, run, 'a commit', [])
-    if any(TESTS.search(part) for part in re.split(r'[;&|]+', line) if not READER.match(part)):
+    # a command that only reads: a test it names does not run
+    reads = any_of(LISTS['readers'], before=r'\s*', after=r'\b')
+    if any(any_of(LISTS['tests']).search(part) for part in re.split(r'[;&|]+', line) if not reads.match(part)):
         return deny(f'Tests run only from the list, by {side.entry} test <token> "<test>", at the step of the tests.')
     return None
 

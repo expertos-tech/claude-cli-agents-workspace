@@ -11,14 +11,12 @@ Example:
 import os
 import re
 
+from .config import any_of, section
 from .test_runners import UNKNOWN
 
 BY_NAME = re.compile(r'its test by name: (?P<path>.+?)(?:, with .+)?')
 NAMES = re.compile(r'it names (?P<name>.+?)(?: \(line .+| and its changed section .+)?')
-TEST_FOLDERS = ('test', 'tests', '__tests__', 'spec', 'specs')
-# a script that runs the test files of a folder, or that takes the names of its cases
-MANY = re.compile(r'unittest discover|\btest[-_]\*|\bpytest\b|--only\b')
-TEST_FILE = re.compile(r'^(test[-_.]|conftest)|[-_.](test|spec)\.|Tests?\.')
+LISTS = section('tests')
 
 
 def path_of(command, repo):
@@ -38,7 +36,7 @@ def covers(test, files):
     folder = os.path.dirname(test) if test in files else test
     parts = folder.split('/') if folder else []
     for number, part in enumerate(parts):
-        if part in TEST_FOLDERS:
+        if part in LISTS['folders']:
             return '/'.join(parts[:number])
     return folder
 
@@ -51,7 +49,7 @@ def is_suite(repo, test):
     if not test.endswith(('.sh', '.bash')):
         return False
     with open(full, encoding='utf-8', errors='replace') as file:
-        return bool(MANY.search(file.read()))
+        return bool(any_of(LISTS['suites']).search(file.read()))
 
 
 def _stem(path):
@@ -64,7 +62,11 @@ def own_subject(test, path, files):
     folder = covers(test, files)
     if not folder or path.startswith(folder + '/'):
         return ''
-    inside = (name for name in files if name.startswith(folder + '/') and not TEST_FILE.search(os.path.basename(name)))
+    inside = (
+        name
+        for name in files
+        if name.startswith(folder + '/') and not any_of(LISTS['files']).search(os.path.basename(name))
+    )
     return next((name for name in inside if _stem(name) == _stem(path)), '')
 
 
@@ -73,7 +75,7 @@ def callers(dependents, changes):
     found = {}
     for entry in dependents:
         for path, *_ in entry.get('calls', []):
-            if path not in changes and not TEST_FILE.search(os.path.basename(path)):
+            if path not in changes and not any_of(LISTS['files']).search(os.path.basename(path)):
                 found.setdefault(path, set()).add(entry['path'])
     return {path: sorted(called) for path, called in sorted(found.items())}
 

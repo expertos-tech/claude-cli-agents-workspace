@@ -13,6 +13,8 @@ import hashlib
 import json
 import os
 
+from .config import section
+
 
 def content_of(repo, path):
     """The fingerprint of a file, or of every file of a folder; None when it is not there."""
@@ -20,7 +22,7 @@ def content_of(repo, path):
     if os.path.isdir(full):
         seen = hashlib.sha256()
         for folder, folders, names in os.walk(full):
-            folders[:] = sorted(name for name in folders if name not in ('.git', '__pycache__'))
+            folders[:] = sorted(name for name in folders if name not in section('tests')['foldersOutOfContent'])
             for name in sorted(names):
                 inside = os.path.relpath(os.path.join(folder, name), repo)
                 seen.update(f'{inside} {content_of(repo, inside)}\n'.encode())

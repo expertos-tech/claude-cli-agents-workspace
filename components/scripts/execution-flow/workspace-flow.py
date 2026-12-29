@@ -30,6 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from execution_flow import commit_message  # noqa: E402
+from execution_flow.config import section  # noqa: E402
 from execution_flow.side import Side, SideError, quoted  # noqa: E402
 
 PYTHON = [sys.executable, '-I', '-B']
@@ -67,7 +68,7 @@ def run_script(side, words):
     """A script behind the facade."""
     cut = words.index('--')
     target = words[words.index('--target') + 1] if '--target' in words[:cut] else ''
-    if words[1] not in ('commit', 'commit-request'):
+    if words[1] not in section('commit')['actions']:
         raise SideError(f'run is only for a commit, not for {words[1]}')
     why = commit_message.not_a_commit(words[cut + 1 :])
     if why:

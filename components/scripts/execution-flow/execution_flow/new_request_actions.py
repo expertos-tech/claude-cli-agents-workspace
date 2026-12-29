@@ -7,11 +7,10 @@ import os
 import sys
 
 from . import contradictions
+from .config import section
 from .machine import as_list
 from .request_actions import NAME, result
 from .side import SideError, git, said, slug_of
-
-FIELDS = ('summary', 'keywords', 'focus', 'type', 'steps', 'criticality', 'priority')
 
 
 def index_of(side, run, *arguments):
@@ -52,7 +51,7 @@ def open_clone(side, run):
 def fields_of(run):
     """The fields of the entry of the request, as the index takes them."""
     data, fields = run['data'], ['ready=true']
-    for name in FIELDS:
+    for name in section('newRequest')['fields']:
         if data.get(name):
             value = json.dumps(as_list(data[name])) if name == 'keywords' else data[name]
             fields.append(f'{name}={value}')
