@@ -6591,6 +6591,37 @@
     },
     {
       "kind": "request",
+      "name": "remove-tests-stubs",
+      "path": "maintainers/requests/to-do/remove-tests-stubs.md",
+      "status": "to-do",
+      "summary": "the three stubs at the old paths of the maintenance's scripts removed once no old clone or session uses them",
+      "keywords": [
+        "stubs",
+        "tests",
+        "scripts",
+        "hooks",
+        "facade"
+      ],
+      "created": "2026-12-29",
+      "since": "2026-12-29",
+      "history": [
+        {
+          "at": "2026-12-29T18:40:21Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "git-flow",
+      "criticality": "low",
+      "criticalityInferred": true,
+      "priority": "low",
+      "target": "maintenance",
+      "ready": true,
+      "type": "refactor"
+    },
+    {
+      "kind": "request",
       "name": "request-in-progress",
       "path": "maintainers/requests/dev/request-in-progress.md",
       "status": "dev",
