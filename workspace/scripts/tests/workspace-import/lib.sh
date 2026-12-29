@@ -79,7 +79,7 @@ export PATH="$BASE/bin:$PATH"
 # import copies those files as they are, and the value is never printed, nor in any other file or in any commit.
 ENV_VALUE="acme-env-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 
-# The real git binary, behind any facade on PATH (scripts/facade/git, the maintenance's scripts/facade/git): the first
+# The real git binary, behind any facade on PATH (scripts/facade/git, of the product and of the maintenance): the first
 # git of an absolute PATH entry not ending in /facade, else of getconf PATH. Inside a Claude Code session the facade
 # refuses a hooks setting even in a fixture of the older workspace; the fixtures write theirs with this git.
 real_git() {

@@ -565,7 +565,7 @@ def loopback_endpoint(value):
 
 def otel_env(endpoint):
     """The environment a session needs to send its telemetry to the receiver at endpoint, prompts and tool details
-    off; the maintenance's scripts/caw-telemetry.py env prints this one (an installation has no tests/)."""
+    off; the maintenance's scripts/caw-telemetry.py env prints this one (an installation has no caw-telemetry.py)."""
     return {
         'CLAUDE_CODE_ENABLE_TELEMETRY': '1',
         'OTEL_LOGS_EXPORTER': 'otlp',

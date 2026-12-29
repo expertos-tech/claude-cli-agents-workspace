@@ -87,6 +87,10 @@ import textwrap
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 MAP_FILE = os.path.join('scripts', 'proofs.json')
+# The map's place in a tree from before the move of the maintenance's scripts to scripts/ (a work clone opened before
+# it, a fix of qa or main cut before a promotion carried it), read when MAP_FILE is not there: its paths are that
+# tree's. The request remove-tests-stubs removes it.
+OLD_MAP_FILE = os.path.join('tests', 'proofs.json')
 EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
 NO_PROOF = 'no-proof'
 UNMAPPED = 'unmapped'
@@ -206,8 +210,11 @@ def check_map(data):
 
 
 def load(root):
-    """The map of <root>/scripts/proofs.json, checked; Failed when it cannot be read or has another shape."""
+    """The map of <root>/scripts/proofs.json (tests/proofs.json in a tree from before the move, OLD_MAP_FILE),
+    checked; Failed when it cannot be read or has another shape."""
     path = os.path.join(root, MAP_FILE)
+    if not os.path.exists(path) and os.path.isfile(os.path.join(root, OLD_MAP_FILE)):
+        path = os.path.join(root, OLD_MAP_FILE)
     try:
         with open(path, encoding='utf-8') as handle:
             data = json.load(handle)

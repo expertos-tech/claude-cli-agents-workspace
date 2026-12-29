@@ -208,6 +208,19 @@ class Commands(unittest.TestCase):
         code, out, _ = run(self.root, 'list', '--json')
         self.assertEqual((code, json.loads(out)), (0, MAP))
 
+    def test_old_tree_reads_its_map(self):
+        """A tree from before the move to scripts/ (a clone opened before it, a fix cut before a promotion): its map
+        tests/proofs.json is read when scripts/proofs.json is not there; the new place wins when both are."""
+        make_tree(self.root, [])
+        os.makedirs(os.path.join(self.root, 'tests'))
+        os.rename(os.path.join(self.root, 'scripts', 'proofs.json'), os.path.join(self.root, 'tests', 'proofs.json'))
+        self.assertEqual(run(self.root, 'areas', 'docs/a.md'), (0, 'docs/a.md: no-proof\n', ''))
+        data = json.loads(json.dumps(MAP))
+        data['no_proof']['paths'] = ['README.md']
+        with open(os.path.join(self.root, 'scripts', 'proofs.json'), 'w', encoding='utf-8') as handle:
+            json.dump(data, handle)
+        self.assertEqual(run(self.root, 'areas', 'docs/a.md'), (1, 'docs/a.md: unmapped\n', ''))
+
     def test_bad_map_fails(self):
         """A map that is not JSON, or misses a field, or has a wrong accepts: exit 1 with the field named."""
         make_tree(self.root, [])
@@ -809,6 +822,12 @@ class RealMap(unittest.TestCase):
             ('tests/caw-work.sh', ['work-clones']),
             ('tests/caw-guard.sh', ['root-guard']),
             ('tests/facade/git', ['root-guard']),
+            ('tests/caw-guard.py', ['root-guard']),
+            ('tests/caw-language.py', ['hook-language']),
+            ('tests/caw-session-index.py', ['hook-session-index']),
+            ('tests/caw-order.py', ['root-guard']),
+            ('tests/caw-session-name.py', ['hook-session-name']),
+            ('tests/caw-ask-question-format.py', ['hook-ask-question-format']),
             ('scripts/flow-lab.sh', ['no-proof']),
             ('components/scripts/aiwp-cmds/profiles/maintenance.json', ['components']),
             ('.gitattributes', ['components']),

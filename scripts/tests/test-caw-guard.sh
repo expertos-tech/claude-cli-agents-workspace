@@ -106,7 +106,9 @@ fixture() {
   # The stubs at the old paths, for a session started before the move to scripts/ (until remove-tests-stubs).
   cp "$ROOT/tests/caw-guard.sh" "$M/tests/caw-guard.sh"
   cp "$ROOT/tests/facade/git" "$M/tests/facade/git"
+  cp "$ROOT/tests/caw-order.py" "$M/tests/caw-order.py"
   cp "$ROOT/workspace/scripts/lib/aiwp-entry.sh" "$M/workspace/scripts/lib/"
+  cp "$ROOT/workspace/scripts/run-cached.py" "$M/workspace/scripts/"
   # The components the guard runs (session-env, flow-verdict) and the files the entry scripts/caw-work.sh checks.
   cp -R "$components/session-env" "$components/flow-verdict" "$M/components/scripts/"
   for name in workbranch/workbranch.py aiwp-cmds/aiwp-cmds.sh aiwp-cmds/profiles/maintenance.json; do
@@ -536,6 +538,15 @@ test_old_paths_forward() {
   rc_is 0
   [ "$(printf '%s\n' "$OUT" | sed -n 2p)" = 1 ]; check "one facade ran (depth 1)" $?
   [ "$(printf '%s\n' "$OUT" | sed -n '1s/^[0-9]*://p')" -ef "$REAL_GIT" ]; check "the real git ran" $?
+  # The order hook at its old path, run through run-cached.py as that session's UserPromptSubmit hook runs it: the
+  # stub records the order in the main root's store as scripts/ does, never an exit 2 that would block the prompt.
+  rm -rf "$M/.history/merge-orders"
+  echo '{"session_id": "s-old", "prompt": "/caw-promote qa"}' |
+    python3 -I -B "$M/workspace/scripts/run-cached.py" "$M" "$M/tests/caw-order.py"
+  check "the old order hook exits 0" $?
+  grep -qP '^order\t[0-9TZ:-]+\tqa$' "$M/.history/merge-orders/promote/s-old"
+  check "the old order hook records the order" $?
+  rm -rf "$M/.history/merge-orders"
 }
 
 # The refs of the root and of its remote that must not move: qa, main and the tags.

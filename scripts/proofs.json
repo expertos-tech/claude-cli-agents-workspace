@@ -158,10 +158,12 @@
       "paths": [
         "scripts/lib/caw_common.py",
         "scripts/caw-guard.py",
+        "tests/caw-guard.py",
         "scripts/lib/root-verdict.json",
         "scripts/caw-guard.sh",
         "tests/caw-guard.sh",
         "scripts/caw-order.py",
+        "tests/caw-order.py",
         "scripts/facade/",
         "tests/facade/git",
         "scripts/tests/test-caw-guard.sh",
@@ -185,6 +187,7 @@
       "paths": [
         "scripts/lib/caw_common.py",
         "scripts/caw-session-index.py",
+        "tests/caw-session-index.py",
         "scripts/tests/test-caw-session-index.sh",
         "workspace/scripts/session-index.py",
         "workspace/AGENTS.md",
@@ -206,6 +209,7 @@
       "about": "The SessionStart hook that asks for the preferred language when none is set, and its registration.",
       "paths": [
         "scripts/caw-language.py",
+        "tests/caw-language.py",
         "scripts/tests/test-caw-language.sh",
         ".claude/settings.json"
       ],
@@ -224,6 +228,7 @@
       "paths": [
         "scripts/lib/caw_common.py",
         "scripts/caw-ask-question-format.py",
+        "tests/caw-ask-question-format.py",
         "scripts/tests/test-caw-ask-question-format.py",
         "workspace/scripts/ask-question-format.py",
         ".claude/settings.json"
@@ -243,6 +248,7 @@
       "paths": [
         "scripts/lib/caw_common.py",
         "scripts/caw-session-name.py",
+        "tests/caw-session-name.py",
         "scripts/tests/test-caw-session-name.py",
         "workspace/scripts/session-title.py",
         "workspace/scripts/session-rename.py",
