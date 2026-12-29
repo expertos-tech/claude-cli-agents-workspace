@@ -35,6 +35,7 @@ FREE_TEXT = {
     'act identify': {'result': 'text'},
     'act open-clone': {'result': 'opened', 'data': {'work': 'w1', 'branch': 'feat/freight', 'clone': '/w/billing-api'}},
     'act list-tests': {'result': 'some', 'data': {'tests': ['test_freight', 'test_order']}},
+    'act find-failed': {'result': 'some'},
     'act find-review': {'result': 'no-steps'},
     'act find-record': {'result': 'draft'},
 }

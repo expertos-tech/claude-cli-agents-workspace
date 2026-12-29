@@ -182,6 +182,11 @@ def has_life(side, run):
     return bool(name) and len(side.steps(name)) > 1
 
 
+def find_failed(_side, run):
+    """The tests that failed, which run again alone before the list."""
+    return result('some' if run['data'].get('failures') else 'none')
+
+
 def find_review(side, run):
     """The range of the review of a step."""
     if not has_life(side, run):
@@ -260,7 +265,7 @@ def clone_changed(side, run):
 
 def tests_recorded(side, run):
     """The tests of the step passed on the content of now."""
-    names = run['data']['tests'] if run['state'] == 'test' else run['data']['failures']
+    names = run['data']['tests'] if run['state'] == 'test' else run['data'].get('failures', [])
     return not_passed(side, run['data']['clones'], as_list(names))
 
 
@@ -291,6 +296,7 @@ ACTS = {
     'find-step': find_step,
     'start-step': start_step,
     'list-tests': list_tests,
+    'find-failed': find_failed,
     'find-review': find_review,
     'find-record': find_record,
     'finish-step': finish_step,

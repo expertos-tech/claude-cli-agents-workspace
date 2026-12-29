@@ -15,7 +15,7 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..'))
 
-from execution_flow import commit_message, contradictions, hooks, next_request, release  # noqa: E402
+from execution_flow import commit_message, contradictions, hooks, next_request, release, request_actions  # noqa: E402
 from execution_flow.side import Side, SideError  # noqa: E402
 from execution_flow.store import Store  # noqa: E402
 from execution_flow.tests_of import label, unlabel  # noqa: E402
@@ -182,6 +182,11 @@ class Hooks(Workspace):
         for state, held in (('implement', True), ('ask-person', False), ('end', False)):
             self.at(state, token=f'abc123-{state}')
             self.assertEqual(self.denied('stop'), held, state)
+        self.at('implement', token='abc123-8')
+        release.ask(self.side.data, 'abc123', 'it breaks')
+        self.assertFalse(self.denied('stop'), 'it waits for the person')
+        release.grant(self.side.data, 'abc123', 'it breaks')
+        release.end(self.side.data, 'abc123')
         self.at('implement', token='abc123-9')
         self.assertEqual([self.denied('stop') for _ in range(4)], [True] * hooks.STOPS + [False] * (4 - hooks.STOPS))
 
@@ -203,6 +208,17 @@ class Typed(Workspace):
             with self.subTest(words=words), mock.patch.object(program, 'go') as go:
                 program.start(self.side, words)
                 self.assertEqual(go.call_args.args[-1], text)
+
+
+class Correction(Workspace):
+    """Where a correction goes on."""
+
+    def test_only_a_test_that_failed_runs_alone(self):
+        """A blocker of the review has none: the list comes next, and nothing breaks with no failure on record."""
+        self.assertEqual(request_actions.find_failed(self.side, {'data': {}})['result'], 'none')
+        self.assertEqual(request_actions.find_failed(self.side, {'data': {'failures': 'test_a'}})['result'], 'some')
+        run = {'state': 'test-failed', 'data': {'clones': []}}
+        self.assertEqual(request_actions.tests_recorded(self.side, run), '')
 
 
 class Group(Workspace):

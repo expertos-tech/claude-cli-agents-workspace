@@ -87,6 +87,8 @@ test the step does not authorize. A hook that fails has no opinion: it never hol
 - `/merge` takes the works one after the other, with no subagent per work; a fix of `qa` or `main` is not its.
 - `flow-tests.py` knows only the passes made through it: a test proven before it was in use runs once more. The time of
   a test it never ran counts as zero against the 15 minutes.
+- A suite (a script that runs a folder of tests, or that takes the names of its cases) is refused with no name after it,
+  but nothing says whether a name given holds every case of what changed.
 - A test run with only some of its cases counts as its pass, with those names kept beside it: nothing says yet whether
   they were the right ones.
 - A pass is held by the files that made the test run and by the test itself. A change in a deeper dependency, two calls

@@ -82,6 +82,7 @@ ACTS = {
     'identify': lambda run: {'result': 'text'},
     'open-clone': open_clone,
     'list-tests': list_tests,
+    'find-failed': lambda run: {'result': 'some' if run['data'].get('failures') else 'none'},
     'find-review': lambda run: {'result': 'no-steps'},
     'find-record': lambda run: {'result': 'draft'},
 }

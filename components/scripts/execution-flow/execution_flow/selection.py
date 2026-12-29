@@ -14,6 +14,8 @@ import re
 BY_NAME = re.compile(r'its test by name: (?P<path>.+?)(?:, with .+)?')
 NAMES = re.compile(r'it names (?P<name>.+?)(?: \(line .+| and its changed section .+)?')
 TEST_FOLDERS = ('test', 'tests', '__tests__', 'spec', 'specs')
+# a script that runs the test files of a folder, or that takes the names of its cases
+MANY = re.compile(r'unittest discover|\btest[-_]\*|\bpytest\b|--only\b')
 TEST_FILE = re.compile(r'^(test[-_.]|conftest)|[-_.](test|spec)\.|Tests?\.')
 
 
@@ -35,6 +37,17 @@ def covers(test, files):
         if part in TEST_FOLDERS:
             return '/'.join(parts[:number])
     return folder
+
+
+def is_suite(repo, test):
+    """Whether a test (its path) is many: a folder, or a script that runs a folder or can run a part of itself."""
+    full = os.path.join(repo, test)
+    if os.path.isdir(full):
+        return True
+    if not test.endswith(('.sh', '.bash')):
+        return False
+    with open(full, encoding='utf-8', errors='replace') as file:
+        return bool(MANY.search(file.read()))
 
 
 def _stem(path):

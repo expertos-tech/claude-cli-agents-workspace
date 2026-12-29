@@ -98,7 +98,8 @@ def released(side, run):
 def stop(side, given):
     """Holds the end of the turn at a step of the session or of the program, at most STOPS times each."""
     run = current(side, given.get('session_id', ''))
-    if run is None or released(side, run) or run.get('broken', 0) > 1:
+    asked = run and any(one['name'] in (run['id'], release.WORKSPACE) for one in release.asked(side.data))
+    if run is None or asked or released(side, run) or run.get('broken', 0) > 1:
         return None
     if flows.load(run['flow'])['states'][run['state']]['who'] == 'person':
         return None

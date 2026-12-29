@@ -49,7 +49,7 @@
     },
     "test": {
       "who": "ai",
-      "do": "Run the listed tests, no other.",
+      "do": "Run the listed tests, no other. One of suites never runs whole: give it the names of the cases of the functions that changed.",
       "allows": { "run-test": "tests" },
       "results": { "passed": "check", "failed": "fix" },
       "needs": { "failed": ["failures", "message"] },
@@ -80,7 +80,8 @@
     "review": {
       "who": "ai",
       "do": "Have the range reviewed by one reviewer agent with no context: give it the range, the rules and the criteria of the request, never your conclusion.",
-      "results": { "approved": "warnings", "blocker": "fix" }
+      "results": { "approved": "warnings", "blocker": "fix" },
+      "needs": { "blocker": ["findings"] }
     },
     "warnings": {
       "who": "ai",
@@ -128,7 +129,7 @@
       "who": "program",
       "do": "Close the work, when nothing would be lost, and go to the next one.",
       "results": { "closed": "find-work" },
-      "clears": ["shas", "range", "tests", "not_run", "request", "warnings"]
+      "clears": ["shas", "range", "tests", "suites", "not_run", "request", "warnings"]
     },
     "close": {
       "who": "ai",

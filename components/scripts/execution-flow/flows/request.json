@@ -159,7 +159,7 @@
     },
     "test": {
       "who": "ai",
-      "do": "Run the listed tests, no other. In your last reply, say which ran and which did not (not_run), and why.",
+      "do": "Run the listed tests, no other. One of suites never runs whole: give it the names of the cases of the functions that changed. In your last reply, say which ran and which did not (not_run), and why.",
       "allows": { "run-test": "tests" },
       "results": { "passed": "commit", "failed": "fix" },
       "needs": { "failed": ["failures", "message"] },
@@ -169,9 +169,14 @@
       "who": "ai",
       "do": "Read the code of the failure, then fix it.",
       "allows": { "write-clone": null },
-      "results": { "fixed": "test-failed", "need-person": "ask-person" },
+      "results": { "fixed": "find-failed", "need-person": "ask-person" },
       "maxVisits": 2,
       "over": "ask-person"
+    },
+    "find-failed": {
+      "who": "program",
+      "do": "See whether the correction came from a test that failed; one of the review or of a refused commit has none.",
+      "results": { "some": "test-failed", "none": "list-tests" }
     },
     "test-failed": {
       "who": "ai",
@@ -188,7 +193,7 @@
       "allows": { "commit": null },
       "results": { "committed": "find-review", "committed-more-to-do": "implement", "refused": "fix" },
       "proof": { "committed": "clone-clean-and-pushed", "committed-more-to-do": "clone-clean-and-pushed" },
-      "clears": ["not_run", "no_test_yet"],
+      "clears": ["not_run", "no_test_yet", "suites"],
       "resets": ["fix"]
     },
     "find-review": {
@@ -199,7 +204,8 @@
     "review": {
       "who": "ai",
       "do": "Have the range reviewed by one reviewer agent with no context: give it the range, the rules and the criteria of the step, never your conclusion.",
-      "results": { "approved": "warnings", "blocker": "fix" }
+      "results": { "approved": "warnings", "blocker": "fix" },
+      "needs": { "blocker": ["findings"] }
     },
     "warnings": {
       "who": "ai",

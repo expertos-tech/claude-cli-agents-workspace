@@ -121,6 +121,22 @@ class List(unittest.TestCase):
         self.call('run', '--through', f'env -C {self.repo}', '--', *FREIGHT.split())
         self.assertIn('RUN (0)', self.call('left', *control))
 
+    def test_a_suite_never_runs_whole(self):
+        """It takes the names of the cases of what changed; one that is all new runs whole."""
+        suite = 'python3 -m unittest discover -s freight/tests -p "test_*.py" ${1:+-k "$1"}\n'
+        self.write('freight/tests/test-price.sh', suite)
+        whole = 'bash freight/tests/test-price.sh'
+        self.price(10)
+        self.assertNotIn('a suite:', self.call('list', '--change-control', CONTROL))
+        marks.run_git(self.repo, 'add', '-A')
+        marks.run_git(self.repo, 'commit', '-qm', 'test: the suite')
+        self.write('freight/tests/test_price.py', TEST.format(folder='freight', value=11))
+        self.price(11)
+        self.assertIn('a suite: it runs only with the names', self.call('list', '--change-control', CONTROL))
+        self.call('run', '--', *whole.split(), code=2)
+        self.call('run', '--', *whole.split(), '--real', code=2)
+        self.assertNotIn('error', self.call('run', '--', *whole.split(), 'test_price'))
+
     def test_only_a_test_of_the_list_runs(self):
         """With what follows it kept beside the result."""
         self.price(10)

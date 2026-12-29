@@ -11,8 +11,9 @@ Usage:
 
 Commands:
   list    RUN: each test to run, for what change and the time it took last; DOES NOT RUN: each one left out, and why
-  run     runs one test of the last list and keeps its result. Arguments may follow it: a folder to write in, or the
-          names of the cases of the function that changed (they are kept with the result)
+  run     runs one test of the last list and keeps its result; a suite only with the names of its cases. Arguments may
+          follow it: a folder to write in, or the names of the cases of the function that changed (they are kept with
+          the result)
   left    whether no test of the list is left to run: what a merge asks, with no test run again
   passed  whether each of these tests of the last list passed on the content of now
 
@@ -131,7 +132,11 @@ def choose(options):
             with_what = f' ({held["arguments"]})' if held['arguments'] else ''
             skip.append({'test': test, 'why': f'passed on this content at {held["at"]}, {held["commit"]}{with_what}'})
             continue
-        run.append({'test': test, 'paths': paths, 'why': why, 'seconds': ledger.seconds(test)})
+        item = {'test': test, 'paths': paths, 'why': why, 'seconds': ledger.seconds(test)}
+        # a suite that is all new changed whole: it runs whole
+        if path and changes.get(path) != 'A' and selection.is_suite(options.repo, path):
+            item['suite'] = [name for name in kept if selection.TEST_FILE.search(os.path.basename(name))]
+        run.append(item)
     seconds = sum(item['seconds'] or 0 for item in run)
     verdict = 'none' if not run else 'too-long' if seconds > LIMIT else 'some'
     unknown = [item['test'] for item in run if item['seconds'] is None]
@@ -146,12 +151,20 @@ def choose(options):
     }
 
 
+def of_suite(item):
+    """How a suite runs: never whole."""
+    changed = f'; its test files that changed: {", ".join(item["suite"])}' if item['suite'] else ''
+    return f'a suite: it runs only with the names of the cases of what changed, after it{changed}'
+
+
 def show(plan):
     """The list as text."""
     print(f'RUN ({len(plan["run"])})')
     for item in plan['run']:
         took = 'time unknown' if item['seconds'] is None else f'{item["seconds"]:.0f} s'
         print(f'  {item["test"]}\n      for {item["why"]}; {took}')
+        if 'suite' in item:
+            print(f'      {of_suite(item)}')
     print(f'DOES NOT RUN ({len(plan["skip"])})')
     for item in plan['skip']:
         print(f'  {item["test"]}\n      {item["why"]}')
@@ -166,10 +179,10 @@ def show(plan):
 
 
 def last_plan(options):
-    """The tests of the last list, run or not: {test: its paths}."""
+    """The tests of the last list, run or not: {test: what the list says of it}."""
     try:
         with open(plan_path(options), encoding='utf-8') as file:
-            return {item['test']: item['paths'] for item in json.load(file)['run']}
+            return {item['test']: item for item in json.load(file)['run']}
     except FileNotFoundError as error:
         raise Failed('no list of this repository yet: flow-tests.py list') from error
 
@@ -181,10 +194,13 @@ def run(options):
     if not found:
         raise Failed(f'{shlex.join(options.command)}: not in the last list')
     test = max(found, key=len)
+    names = [word for word in options.command[len(shlex.split(test)) :] if not word.startswith('-')]
+    if 'suite' in listed[test] and not names:
+        raise Failed(f'{test}: {of_suite(listed[test])}')
 
     def content():
         """The content of what the test is for."""
-        return {path: content_of(options.repo, path) for path in listed[test]}
+        return {path: content_of(options.repo, path) for path in listed[test]['paths']}
 
     before, start = content(), time.monotonic()
     line = [*shlex.split(options.through), *options.command]
@@ -210,8 +226,8 @@ def passed(options):
     """Whether the tests given passed on the content of now."""
     listed, ledger, left = last_plan(options), Ledger(options.data), []
     for test in options.tests:
-        paths = listed.get(test)
-        if paths is None or not ledger.holding(test, paths, lambda name: content_of(options.repo, name)):
+        item = listed.get(test)
+        if item is None or not ledger.holding(test, item['paths'], lambda name: content_of(options.repo, name)):
             left.append(test)
     print('\n'.join(f'no pass on this content: {test}' for test in left) or 'all passed')
     return 1 if left else 0

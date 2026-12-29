@@ -33,8 +33,8 @@ def unlabel(clones, name):
 
 
 def list_all(side, clones, bases):
-    """The list of every clone, from its base: (verdict, {tests, not_run, no_test_yet})."""
-    data = {'tests': [], 'not_run': [], 'no_test_yet': []}
+    """The list of every clone, from its base: (verdict, {tests, suites, not_run, no_test_yet})."""
+    data = {'tests': [], 'suites': [], 'not_run': [], 'no_test_yet': []}
     seconds = 0
     for clone in clones:
         options = ('--change-control', side.path(side.config['changeControl']), '--base', bases[clone], '--json')
@@ -44,6 +44,12 @@ def list_all(side, clones, bases):
         plan = json.loads(done.stdout)
         seconds += plan['seconds']
         data['tests'] += [label(clones, clone, item['test']) for item in plan['run']]
+        data['suites'] += [
+            f'{label(clones, clone, item["test"])}: it runs only with the names of its cases, after it; changed: '
+            f'{", ".join(item["suite"]) or "what it tests"}'
+            for item in plan['run']
+            if 'suite' in item
+        ]
         data['not_run'] += [f'{label(clones, clone, item["test"])}: {item["why"]}' for item in plan['skip']]
         data['no_test_yet'] += [label(clones, clone, name) for name in plan['write'] + plan['callers']]
     return 'none' if not data['tests'] else 'too-long' if seconds > 15 * 60 else 'some', data
