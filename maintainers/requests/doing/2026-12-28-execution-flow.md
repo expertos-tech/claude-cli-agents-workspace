@@ -23,3 +23,11 @@ This prompt is a development environment; our only concern is the security of th
 - The release is for the development only. The merge never uses it: it starts a flow of its own, locked, with its own tokens, whatever was released before (the release of everything for 24 hours included).
 - The work is built over the branch `refactor/aiwp-cmds-switch`, merged here, since much of it is what the workspace will use. It enters `developer` after that one.
 - The list of tests is closed and comes from a facade over `change-control`, which does not change: what passed on the same content never runs again, and the test of who calls what changed runs, one level only.
+- No list is written in the code: the commands, the patterns, the limits and the tables of cases of the tests are JSON files.
+- A sleep over 30 seconds is refused, and the turn may end while an agent works in the background.
+- A test a protection kept from running is barred, never failed: the person decides. The merge enters nothing without its proof.
+- What the settings allow is a closed list, each command by its name (`permissions.json`), which the owner reads before it enters the product. The commit of a step runs only `git add` and `git commit`.
+
+**Proven on a real request (2026-12-29):** a component of an Angular library, one step, on a disconnected copy of a real workspace, from `/request` to the end of `/merge`: 12 minutes of session, 4 test files, each run once, none again at the merge. Not proven there: a request of several steps on that project, the question box, a barred test, the reviewer reading the change by the flow, and the hooks beside the ones of the product.
+
+**Open:** the tests that read every file of a folder (the rules of layers and of style of a project) are not in the list, since nothing in the change names them.
