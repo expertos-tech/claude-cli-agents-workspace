@@ -37,7 +37,9 @@ FREE_TEXT = {
     'act list-tests': {'result': 'some', 'data': {'tests': ['test_freight', 'test_order']}},
     'act find-failed': {'result': 'some'},
     'act find-review': {'result': 'no-steps'},
+    'act find-copy': {'result': 'none'},
     'act find-record': {'result': 'draft'},
+    'act ending': {'result': 'ready'},
 }
 
 # what the step of the draft has to give

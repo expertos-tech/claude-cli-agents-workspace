@@ -88,7 +88,7 @@ The flow probe, temporary, for every operation of its table this skill performs 
 7. The integration (the product's step 8): the review of `.claude/rules/review.md` "CAW rules" on the published
    candidate, its brief with the recorded pass of step 5. A BLOCKER: the candidate stands, the route `/caw-bugfix qa`
    from it. Each warning: the warnings board, decided before the closing board.
-8. The closing board as the product's step 9, `PROMOTED: <tags> → qa (<sha>)`, adding in `Done:` the translations
+8. The closing board as the product's step 9, `PROMOTED: <tags> → qa (<sha>)`, adding in `Commits:` the translations
    and in `Verified:` the validations run against the plan.
 
 ### /caw-promote main
@@ -148,4 +148,4 @@ The flow probe, temporary, for every operation of its table this skill performs 
    `workspace/CHANGELOG.md` this publication released (the tagged one and those `Published within` it) as its notes.
    A fresh installation (`install.sh`) picks up the new `vX.Y.Z`.
 10. The closing board as the product's step 7, `PROMOTED: <tags> → main (<sha>)`, adding in `Verified:` the fixtures
-    and in `Done:` the cycle close.
+    and in `Commits:` the cycle close.

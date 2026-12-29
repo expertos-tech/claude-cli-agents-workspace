@@ -7,7 +7,7 @@ import os
 import re
 import sys
 
-from . import commit_message, next_request, tests_config
+from . import commit_message, ending, next_request, tests_config
 from .config import any_of, section
 from .machine import as_list
 from .request_actions import (
@@ -24,6 +24,7 @@ from .side import SideError, git, not_clean, quoted, said, slug_of
 from .tests_of import PROGRAM, answers_wrong, keep_answers, learned, list_all, with_config
 
 ENTER = re.compile(r'gate --merge \S+ (?P<sha>[0-9a-f]{40})')
+AUDIT = re.compile(r'^audit: (?P<path>\S+)$', re.MULTILINE)
 LISTS = section('merge')
 
 
@@ -79,7 +80,11 @@ def find_work(side, run):
     recorded = next((entry['request'] for entry in open_ones.values() if entry.get('request')), '') or ''
     name = os.path.basename(recorded)[:-3]
     focus = side.item('request', name)['item'].get('focus') if name else brought_focus(side, clones[0])
-    data = {'work': works[0], 'clones': clones, 'branch': open_ones[clones[0]]['branch'], 'name': name}
+    branch = open_ones[clones[0]]['branch']
+    if any_of(LISTS['notItsBranches']).match(branch):
+        why = f'{works[0]}: {branch} is a fix of a version: the person types /bugfix --merge'
+        return result('refused', why=why)
+    data = {'work': works[0], 'clones': clones, 'branch': branch, 'name': name}
     return result('work', **data, focus=focus or os.path.basename(clones[0]).replace('--', '/'))
 
 
@@ -134,15 +139,17 @@ def test_option(side, run, clone):
 
 def check(side, run):
     """The first phase of the gate, on each clone."""
-    shas, notes = {}, []
+    shas, notes, audits = {}, [], []
     for clone in run['data']['clones']:
         done = side.ask('gate', side.name_of(clone), *test_option(side, run, clone))
         found = ENTER.search(said(done))
         if done.returncode or not found:
             return result('failed', message=tail(done))
         shas[clone] = found['sha']
+        audits += [side.path(one['path']) for one in AUDIT.finditer(said(done))]
         notes += [line for line in said(done).splitlines() if line.startswith('WARNING')]
-    return result('passed', shas=shas, notes=notes)
+    titles = [title for clone in shas for title in ending.made(clone, target(side, clone))]
+    return result('passed', shas=shas, notes=notes, audits=audits, titles=titles)
 
 
 def find_range(side, run):
@@ -156,8 +163,9 @@ def find_range(side, run):
         said_range = side.must('step', 'range', side.name_of(clone))
         if 'nothing to review' not in said_range:
             ranges.append(f'{clone}: {said_range.strip()}')
-    more = {name: as_list(data.get(name, [])) for name in ('explained', 'broken')}
-    return result('range', range=ranges, **more) if ranges else result('nothing')
+    unseen = [*as_list(data.get('not_mutated', [])), *as_list(data.get('broken', []))]
+    more = {'explained': as_list(data.get('explained', [])), 'unseen': sorted(set(unseen))}
+    return result('range', range=ranges, **more) if ranges or unseen else result('nothing')
 
 
 def enter(side, run):
@@ -220,15 +228,47 @@ def record(side, run):
     publish_config(side, data['clones'])
     for clone in data['clones']:
         side.must('merged', side.name_of(clone), '--request', data['name'])
-    return result('recorded')
+    title = f'chore(requests): merged {data["name"]} into '
+    probe = ending.moved(side, 'merge', 'merge-dev', data['name'], title)
+    return result(
+        'recorded',
+        moved=[*as_list(data.get('moved', [])), data['name']],
+        probes=[*as_list(data.get('probes', [])), *filter(None, [probe])],
+    )
 
 
 def close_work(side, run):
     """The work closed; one that still holds something stays, and is said."""
     data = run['data']
+    into = side.base_of(data['clones'][0])
+    kept = {
+        'made': [*as_list(data.get('made', [])), *as_list(data.get('titles', []))],
+        'delivered': [*as_list(data.get('delivered', [])), f'{data["name"] or data["branch"]} → {into}'],
+        'footers': [*as_list(data.get('footers', [])), ending.of_work(side, data['work'])],
+    }
     done = side.ask('close', data['work'])
     notes = [f'{data["work"]} stays open: {tail(done)}'] if done.returncode else []
-    return result('closed', entered=data.get('entered', []) + [data['work']], open=data.get('open', []) + notes)
+    return result('closed', entered=data.get('entered', []) + [data['work']], open=data.get('open', []) + notes, **kept)
+
+
+def ending_of(side, run):
+    """The end of the merge: the name of the session, and the board with the telemetry of each work."""
+    data = run['data']
+    moved = as_list(data.get('moved', []))
+    names = ending.renamed(side, run, 'closed')
+    if not names and moved:
+        names = ending.renamed(side, run, 'closed', '--request', moved[0])
+    if 'held' in names:
+        return result('held', **names)
+    values = {
+        'title': '; '.join(as_list(data['delivered'])),
+        'commits': '; '.join(as_list(data['commits'])),
+        'requests': '; '.join(f'{name}, now in dev' for name in moved),
+        'open': '; '.join(as_list(data.get('open', []))),
+        'next': data['next'],
+    }
+    board = ending.board('merge', values, *as_list(data['footers']))
+    return result('ready', board=board, earlier=ending.earlier(side, run), **names)
 
 
 def changelog_written(side, run):
@@ -268,6 +308,7 @@ ACTS = {
     'find-record': find_record,
     'record': record,
     'close-work': close_work,
+    'ending': ending_of,
 }
 PROOFS = {
     'clone-clean': clone_clean,
@@ -287,6 +328,7 @@ def commands(side):
         'write-clone': 'any file of the clones',
         'write-request': 'the file of the request',
         'read-diff': f'{side.entry} diff {{token}} [<path>]...',
+        'record-agent': ending.agent_lines(side),
         'prove': f'{side.entry} prove {{token}}',
         'run-test': f'{side.entry} test {{token}} "<test>"',
         'commit': commit_message.commands(side.entry, side.config['commit']),

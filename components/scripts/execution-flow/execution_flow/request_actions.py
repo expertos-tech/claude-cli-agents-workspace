@@ -4,13 +4,14 @@
 import os
 import re
 
-from . import commit_message, contradictions, next_request
+from . import commit_message, contradictions, ending, next_request
 from .commit_message import sample
+from .config import any_of, section
 from .machine import as_list
-from .side import SideError, git, not_clean, said, slug_of
+from .side import SideError, git, not_clean, quoted, said, slug_of
 from .tests_of import keep_proofs, keep_runners, list_all, not_barred, not_passed, proofs_wrong, runner_wrong
 
-CONFLICT = 3  # the exit of step start with a conflict to resolve
+CONFLICT = 3  # the exit of step start with a conflict to resolve, and of a Docker copy whose network collides
 HELD = 3  # the exit of index eligible for a request held by its order, which the person may start anyway
 NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')
 
@@ -54,7 +55,7 @@ def open_clone(side, run):
     data = run['data']
     branch = f'{data.get("type", "feat")}/{slug_of(data["words"])}'
     verdict, given = side.open(branch, as_list(data['repos']))
-    return result(verdict, **given)
+    return result(verdict, **given, **ending.named(side, 'summary', data['words']))
 
 
 def check_eligible(side, run):
@@ -227,6 +228,63 @@ def next_of(side, run):
     return next_request.of(side, item.get('focus') or as_list(data['repos'])[0])
 
 
+def find_copy(side, run):
+    """Whether a clone has something to publish on Docker, for the person to try."""
+    names = section('copy')['files']
+    some = any(os.path.isfile(os.path.join(clone, name)) for clone in run['data']['clones'] for name in names)
+    return result('some') if some else result('none', copy='')
+
+
+def no_copy(_side, _run):
+    """The person goes on with nothing published."""
+    return result('none', copy='not published: the check of the Docker networks')
+
+
+def publish(side, run):
+    """The Docker copy of each clone, or the project run without Docker: (the result of the step, what it gives)."""
+    rule, lines, command = section('copy'), [], 'playground' if run['state'] == 'run-without-docker' else 'up'
+    for clone in run['data']['clones']:
+        done = side.ask(command, side.name_of(clone))
+        if done.returncode == CONFLICT:
+            return 'network', {'why': said(done)}
+        if done.returncode and rule['none'] not in said(done):
+            return 'failed', {'why': '\n'.join(said(done).splitlines()[-section('merge')['linesOfRefusal'] :])}
+        shown = any_of(rule['linesShown'])
+        lines += [line for line in said(done).splitlines() if shown.search(line) and not done.returncode]
+    return ('published' if lines else 'none'), {'copy': '; '.join(lines)}
+
+
+def ending_of(side, run):
+    """The end of the work: the name of the session, the prompts kept, and the board with its telemetry."""
+    data = run['data']
+    names = ending.renamed(side, run, 'done')
+    if 'held' in names:
+        return result('held', **names)
+    ending.prompts_kept(side)
+    name, clones = data.get('name', ''), data.get('clones', [])
+    commits = [
+        f'{os.path.basename(one)}, {data["branch"]} at {git(one, "rev-parse", "--short=12", "HEAD")}' for one in clones
+    ]
+    left = data.get('left', '')
+    path = side.item('request', name)['item']['path'] if name else data.get('draft') or data.get('file', '')
+    values = {
+        'title': ' — '.join(filter(None, [name or data['branch'], data.get('step', '')])),
+        'commits': '; '.join(commits),
+        'copy': data.get('copy', ''),
+        'left': left or '<what was asked and not done, with why>',
+        'request': path,
+        'next': f'Next step: /request {name}' if left else 'Approved: /merge',
+        'discard': f'{quoted(*side.config["command"])} close {data["work"]} --discard',
+        'then': data.get('next') or next_of(side, run),
+    }
+    telemetry = ending.of_work(side, data['work'], '--since', run['started'])
+    title = f'chore(requests): start {name}'
+    probe = ending.moved(side, 'request', 'start', name, title) if data.get('status') == 'to-do' else ''
+    done = [title for clone, base in bases(side, run).items() for title in ending.made(clone, base)]
+    board = ending.board('request', values, telemetry)
+    return result('ready', board=board, probe=probe, made=done, earlier=ending.earlier(side, run), **names)
+
+
 def find_record(side, run):
     """Where what was done is written."""
     if has_life(side, run):
@@ -240,7 +298,7 @@ def finish_step(side, run):
     """The step recorded as done; what is left of the request."""
     side.must('step', 'done', run['data']['work'])
     left = side.ask('index', 'steps-left', run['data']['name'])
-    return result('recorded', left=said(left), next=next_of(side, run))
+    return result('recorded', left=said(left) if left.returncode == 1 else '', next=next_of(side, run))
 
 
 def drop_request(side, run):
@@ -353,7 +411,10 @@ ACTS = {
     'leave-barred': leave_barred,
     'find-failed': find_failed,
     'find-review': find_review,
+    'find-copy': find_copy,
+    'no-copy': no_copy,
     'find-record': find_record,
+    'ending': ending_of,
     'finish-step': finish_step,
     'drop-request': drop_request,
 }
@@ -384,6 +445,9 @@ def commands(side):
         'read-diff': f'{side.entry} diff {{token}} [<path>]...',
         'prove': f'{side.entry} prove {{token}}',
         'run-test': f'{side.entry} test {{token}} "<test>"',
+        'publish': f'{side.entry} copy {{token}}',
+        'fix-docker': side.config.get('dockerFix', ''),
+        'record-agent': ending.agent_lines(side),
         'commit': commit_message.commands(side.entry, side.config['commit']),
         'commit-request': f'{side.entry} run {{token}} commit-request -- bash -c "{publish}"',
     }

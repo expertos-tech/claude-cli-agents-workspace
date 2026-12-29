@@ -347,5 +347,27 @@
       ["N . node --test scripts/layers.test.mjs"]
     ],
     "no manifest": [{ "a.ts": "" }, ["a.ts"], "a.spec.ts", [], [], []]
-  }
+  },
+  "the_next_of_the_application_first": [
+    {"items": [], "says": "no request ready in billing (billing-api, billing-web)"},
+    {"items": [{"name": "a", "focus": "billing-api", "summary": "one"}, {"name": "b", "focus": "billing-web", "summary": "two"}], "says": "b: two (/request b)"},
+    {"items": [{"name": "a", "focus": "billing-api", "summary": "one"}, {"name": "c", "focus": "billing-api"}], "says": "a, of billing-api: one (/request a)"}
+  ],
+  "a_line_with_nothing_is_left_out": [
+    {"values": {"title": "x", "commits": "c1", "copy": "", "left": "", "request": "r.md", "next": "Approved: /merge", "discard": "d", "then": "b"}, "with": ["Commits:    c1", "Request:    r.md", "➜ Then: b"], "without": ["Copy:", "Left:"]},
+    {"values": {"title": "x", "commits": "c1", "copy": "http://localhost:8080", "left": "step2", "request": "", "next": "Next step: /request x", "discard": "d", "then": "b"}, "with": ["Copy:       http://localhost:8080", "Left:       step2"], "without": ["Request:"]}
+  ],
+  "a_plan_not_merged_yet": [
+    [".work/clones/w/custom/plans/planning/p.md", "p"],
+    [".work/clones/w/billing-api/plans/planning/p.md", ""],
+    ["custom/plans/planning/p.md", ""],
+    [".work/requests/p.md", ""]
+  ],
+  "a_branch_the_merge_never_takes": [
+    ["fix-qa/total", true],
+    ["fix-main/total", true],
+    ["fix-qa-0a1b2c3/total", true],
+    ["fix/qa-total", false],
+    ["feat/fix-qa", false]
+  ]
 }

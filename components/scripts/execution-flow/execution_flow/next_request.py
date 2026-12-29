@@ -1,4 +1,5 @@
-"""The next request to run, inside the group of projects of the work that ended: never one of another subject.
+"""The next request to run: of the same application as the work that ended, else of its group of projects, and never of
+another subject.
 
 The groups are the person's, in the custom layer: {"<group>": ["<project>", ...]}. A project in no group is its own.
 
@@ -25,14 +26,16 @@ def group_of(side, focus):
 
 
 def of(side, focus):
-    """The next one of the group, in the order of the index, as a line for the person."""
+    """The next one of the application, else of its group, in the order of the index, as a line for the person."""
     group, projects = group_of(side, focus)
     aliases = [part for project in projects if project != group for part in ('--group-alias', f'{project}={group}')]
     line = [sys.executable, '-I', '-B', side.path(side.config['index']), '--root', side.path(side.config['custom'])]
-    done = side.run(*line, *aliases, 'next', group, '--json')
+    done = side.run(*line, *aliases, 'next', group, '--all', '--json')
     if done.returncode:
         raise SideError(said(done))
     items = [item for entry in json.loads(done.stdout) for item in entry['items']]
     if not items:
         return f'no request ready in {group} ({", ".join(projects)})'
-    return f'{items[0]["name"]}: {items[0].get("summary", "")} (/request {items[0]["name"]})'
+    item = next((one for one in items if one.get('focus') == focus), items[0])
+    where = '' if item.get('focus') == focus else f', of {item.get("focus", group)}'
+    return f'{item["name"]}{where}: {item.get("summary", "")} (/request {item["name"]})'

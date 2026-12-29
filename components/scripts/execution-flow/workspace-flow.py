@@ -11,10 +11,11 @@ Commands of a session:
   again <token>                                       once more a step of the program that failed
   run <token> commit|commit-request -- <command>      git add or git commit, when the step authorizes it
   prove <token>                                       runs the tests of the step, then goes to the next one
+  copy <token>                                        publishes the Docker copy of the work, then goes to the next step
   test <token> "<test>" [<argument>]...               a test of the list, alone: one of a suite, with its cases
   diff <token> [<path>]...                            what the work changed, from its base: only read
   ask <token>|all "<what is wrong>"                   asks the person to release a flow that is wrong
-Command of the hooks: hook prompt|session|stop|write|bash (execution_flow/hooks.py, hooks.json)
+Command of the hooks: hook prompt|session|stop|write|bash (execution_flow/hooks.py)
 Command of the person, in a terminal of their own:
   free [--all | --lock]                               answers those requests
 
@@ -155,6 +156,22 @@ def run_prove(side, words):
     go('execution-flow.py', 'done', '--given', '--data', side.data, words[0], answer, *given)
 
 
+def copy(side, words):
+    """The Docker copy of the work, behind the facade."""
+    line = ['--data', side.data, '--token', words[0], '--action', 'publish']
+    go('flow-facade.py', *line, '--', *myself(side), '_copy', words[0])
+
+
+def run_copy(side, words):
+    """The copy itself, then the answer of the step by what it did."""
+    from execution_flow.request_actions import publish
+    from execution_flow.store import Store
+
+    answer, gave = publish(side, Store(side.data).read(words[0].partition('-')[0]))
+    given = [word for name, value in gave.items() for word in ('--set', f'{name}={value}')]
+    go('execution-flow.py', 'done', '--given', '--data', side.data, words[0], answer, *given)
+
+
 def run_test(side, words):
     """The test itself, through the execution record of the workspace."""
     from execution_flow.store import Store
@@ -213,6 +230,8 @@ def main():
         '_test': run_test,
         'prove': prove,
         '_prove': run_prove,
+        'copy': copy,
+        '_copy': run_copy,
         'diff': diff,
         '_actions': actions,
     }

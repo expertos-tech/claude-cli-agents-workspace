@@ -1,0 +1,36 @@
+{
+  "purpose": "What a flow ends with. {name} is filled by the program, and a line it has nothing for is left out; what is between < and > is for the session. The labels stay in English.",
+  "width": 84,
+  "trigger": "Launch now, in the background, one agent with model haiku, effort low and this prompt, nothing else: Rename trigger, just say Ok. Its end names this session {name}; say nothing of it.",
+  "request": [
+    "WAVE CLOSED: {title}",
+    "",
+    "<SUMMARY, for a person who did not follow the work, 3 to 6 short lines in plain words: what was asked, what was done in this session, and what changes for who uses it; then what they have to do now, if anything. No file, no command, no number of a commit>",
+    "",
+    "Commits:    {commits}",
+    "Verified:   <what was checked, with its result; what was not, with why>",
+    "Copy:       {copy}",
+    "Test:       <one item for each thing asked: what to do, and what to see>",
+    "Left:       {left}",
+    "Pending:    <what the person has to act on>",
+    "Warnings:   <the decision of each warning>",
+    "Request:    {request}",
+    "➜ {next}   Not approved: {discard}",
+    "➜ Then: {then}"
+  ],
+  "merge": [
+    "MERGED: {title}",
+    "",
+    "<SUMMARY, for a person who did not follow the work, 3 to 6 short lines in plain words: what was asked, what was done in this session, and what changes for who uses it; then what they have to do now, if anything. No file, no command, no number of a commit>",
+    "",
+    "Commits:    {commits}",
+    "Verified:   the gate passed on each commit; <what did not run, with why>",
+    "Review:     <the verdict of each review; each blocker, with its correction>",
+    "Decisions:  <what the person answered>",
+    "Warnings:   <the decision of each warning>",
+    "Requests:   {requests}",
+    "Open:       {open}",
+    "Pending:    <what the person has to act on>",
+    "➜ Next: {next}"
+  ]
+}

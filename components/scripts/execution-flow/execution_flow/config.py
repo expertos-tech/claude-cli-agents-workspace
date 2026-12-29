@@ -11,14 +11,19 @@ import json
 import os
 import re
 
-PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'config.json')
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 @functools.cache
+def read(name):
+    """A JSON file beside this package."""
+    with open(os.path.join(HERE, name), encoding='utf-8') as file:
+        return json.load(file)
+
+
 def section(name):
-    """A section of the file."""
-    with open(PATH, encoding='utf-8') as file:
-        return json.load(file)[name]
+    """A section of config.json."""
+    return read('config.json')[name]
 
 
 @functools.cache

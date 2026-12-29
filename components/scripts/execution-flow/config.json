@@ -64,8 +64,14 @@
   },
   "merge": {
     "documents": ["\\.(md|mmd)$", "(^|/)docs/"],
+    "notItsBranches": ["fix-(qa|main)(-[0-9a-f]+)?/"],
     "requestFolders": ["requests", "plans", "archive"],
     "linesOfRefusal": 40
+  },
+  "copy": {
+    "files": ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"],
+    "none": "no compose file in ",
+    "linesShown": ["^(group|published|network|attention|error|refused|blocked|playground)", "https?://"]
   },
   "newRequest": { "fields": ["summary", "keywords", "focus", "type", "steps", "criticality", "priority"] },
   "release": {

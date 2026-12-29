@@ -1,14 +1,14 @@
 {
   "skill": "merge",
   "purpose": "Take the works of this session, each into the branch it goes into, one at a time.",
-  "source": "workspace/rules/skills/merge/SKILL.md",
+  "source": "workspace/rules/skills/merge/procedure.md",
   "release": false,
   "first": "find-work",
   "states": {
     "find-work": {
       "who": "program",
       "do": "Find the next work of this session that is ready to merge.",
-      "results": { "work": "check-steps", "none": "say-none", "all-merged": "close", "refused": "say-refused" },
+      "results": { "work": "check-steps", "none": "say-none", "all-merged": "ending", "refused": "say-refused" },
       "saves": ["work", "clones", "branch"]
     },
     "check-steps": {
@@ -139,14 +139,14 @@
     },
     "review": {
       "who": "ai",
-      "do": "Have the range reviewed by one reviewer agent with no context: give it the range, the rules and the criteria of the request, never your conclusion. It reads the change with the command of read-diff. It also judges each line of explained: an error put in the code that no test sees, and why it does not matter. A why that hides a test that is missing is a blocker.",
-      "allows": { "read-diff": null },
+      "do": "unseen, when there, comes first: code where no error could be put, so nothing says that its tests would see one. One qa agent (claude-opus-5-5, effort high) with no context reads whether the tests of those files protect the rules and the criteria of the request; its answer goes to the reviewer. Then have the range reviewed by one reviewer agent (claude-opus-5-5, effort medium) with no context: give it the range, the rules and the criteria of the request, audits (what the gate found that leaves the code) and what the person already decided, never your conclusion. Record each agent with record-agent. It reads the change with the command of read-diff. It also judges each line of explained: an error put in the code that no test sees, and why it does not matter. A why that hides a test that is missing is a blocker.",
+      "allows": { "read-diff": null, "record-agent": null },
       "results": { "approved": "warnings", "blocker": "fix" },
       "needs": { "blocker": ["findings"] }
     },
     "warnings": {
       "who": "ai",
-      "do": "Is there something only the person can decide: a problem you cannot solve, a hard rule or a flow it breaks? The warnings of the checks and of the review count only then; the others go in the closing.",
+      "do": "Is there something only the person can decide: a problem you cannot solve, a hard rule or a flow it breaks? So is, always: something of audits or of the review that no request explains, a destruction outside this machine, and a branch that publishes to production when it moves. The warnings of the checks (notes) and of the review count only then; the others go in the closing.",
       "results": { "none": "enter", "some": "ask-warnings" },
       "needs": { "some": ["warnings"] }
     },
@@ -190,11 +190,21 @@
       "who": "program",
       "do": "Close the work, when nothing would be lost, and go to the next one.",
       "results": { "closed": "find-work" },
-      "clears": ["shas", "range", "tests", "suites", "not_run", "not_mutated", "broken", "explained", "request", "warnings"]
+      "clears": ["shas", "titles", "range", "tests", "suites", "not_run", "not_mutated", "broken", "explained", "unseen", "audits", "notes", "request", "warnings"]
+    },
+    "ending": {
+      "who": "program",
+      "do": "Name the session for its end, and make the closing board with the telemetry.",
+      "results": { "ready": "close", "held": "ask-name" }
+    },
+    "ask-name": {
+      "who": "person",
+      "do": "The name this session should end with (held) is still of another session, already finished and open. closed: the person closed it (recommended). suffix: this one takes a number after the name.",
+      "results": { "closed": "ending", "suffix": "ending" }
     },
     "close": {
       "who": "ai",
-      "do": "Get the closing ready: what entered, with its commit, the tests that ran and the ones that did not, and the next request (next). Answer ready first; then it is your final reply.",
+      "do": "Get your final reply ready. It is board, in one text code block, as it is: only what is between < and > is yours to write, in the language of the person; the labels, the lines and the numbers stay, and a line you have nothing for goes. The summary is what the person reads: made has the commits of this work, and earlier the other works of this session, all of it told for who uses the project. Before the board, probes, when there, as they are, in a text code block. renamed, when there: do it first. Answer ready first; then it is your final reply.",
       "results": { "ready": "end" }
     },
     "ask-person": {

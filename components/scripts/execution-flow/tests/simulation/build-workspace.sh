@@ -44,7 +44,6 @@ mkdir -p "$W/projects/billing-api"
 cp "$W/simulated/projects/billing-api/"*.py "$W/simulated/projects/billing-api/.gitignore" "$W/projects/billing-api/"
 rm -rf "$W/simulated"
 repository "$W/projects/billing-api"
-printf '#!/usr/bin/env bash\nexec python3 -I -B "%s/scripts/components/execution-flow/workspace-flow.py" --root "%s" --side "%s/scripts/components/execution-flow/sides/product.json" "$@"\n' "$W" "$W" "$W" >"$W/scripts/flow.sh"
 mkdir -p "$W/custom/requests/to-do"
 SAFE='This prompt is a development environment; our only concern is the security of the data.'
 cat >"$W/custom/requests/to-do/free-freight.md" <<MD
@@ -93,17 +92,9 @@ index add request free-freight summary="orders of 100 reais or more pay no freig
 index add request report-currency summary="the report shows reais and the total" keywords='["report"]' focus=billing-api \
   type=feat ready=true round=2 steps="[{\"id\": \"step1\", $STEP}, {\"id\": \"step2\", $STEP}]"
 repository "$W/custom"
-# The session: the skills, and the hooks of the flow beside the one that records the order of a merge.
-mkdir -p "$W/.claude"
-cp -R "$W/rules/skills" "$W/.claude/skills"
-for skill in request merge new-request; do cp "$HERE/../../skills/$skill/SKILL.md" "$W/.claude/skills/$skill/SKILL.md"; done
-python3 - "$HERE/../../hooks.json" "$W/.claude/settings.json" "$HERE/../../permissions.json" <<'PY'
-import json
-import sys
-
-hooks, target, permissions = json.load(open(sys.argv[1])), sys.argv[2], json.load(open(sys.argv[3]))
-title = 'python3 -I -B "$CLAUDE_PROJECT_DIR/scripts/session-title.py" "$CLAUDE_PROJECT_DIR"'
-hooks['UserPromptSubmit'].insert(0, {'hooks': [{'type': 'command', 'command': title, 'timeout': 10}]})
-json.dump({'hooks': hooks, 'permissions': permissions, 'language': 'portuguese'}, open(target, 'w'), indent=2)
-PY
+# The session: what the product itself sets up, its skills, hooks and permissions, with a home of its own.
+mkdir -p "$W/home" "$W/.claude"
+printf '{"language": "portuguese"}\n' >"$W/.claude/settings.local.json"
+(cd "$W" && HOME="$W/home" CLAUDE_PROJECT_DIR="$W" bash scripts/setup-claude.sh >"$W/home/setup.log" 2>&1) ||
+  { cat "$W/home/setup.log" >&2; exit 1; }
 echo "$W"

@@ -1,7 +1,7 @@
 {
   "skill": "new-request",
   "purpose": "Write a request in to-do from the ideas of the person or from a plan. It never runs one.",
-  "source": "workspace/rules/skills/new-request/SKILL.md",
+  "source": "workspace/rules/skills/new-request/procedure.md",
   "first": "identify",
   "states": {
     "identify": {
@@ -34,7 +34,7 @@
     },
     "name-request": {
       "who": "ai",
-      "do": "Name the request, two to four words in the person's language, with no accents. Is there a doubt with no best alternative? Then doubts; the others are decisions you assume and write in the request.",
+      "do": "Name the request, two to four words in the person's language, with no accents. The program records the name: run no command for it. Is there a doubt with no best alternative? Then doubts; the others are decisions you assume and write in the request.",
       "results": { "named": "open-clone", "doubts": "ask-doubts" },
       "needs": { "named": ["words"], "doubts": ["doubts"] }
     },
@@ -93,12 +93,17 @@
     "record-request": {
       "who": "program",
       "do": "Record the request in to-do and commit it.",
-      "results": { "recorded": "close", "refused": "fix-request" },
+      "results": { "recorded": "ending", "refused": "fix-request" },
       "saves": ["problems"]
+    },
+    "ending": {
+      "who": "program",
+      "do": "Name the session after the request, check the index, and read the telemetry.",
+      "results": { "ready": "close" }
     },
     "close": {
       "who": "ai",
-      "do": "Get the summary ready: the file, what it asks, the decisions you assumed, what the person authorized, and the next commands for the person to type: /merge, then /request <name>. Answer ready first; then it is your final reply.",
+      "do": "Get the summary ready, in plain words, for a person who did not follow the work: first what the request asks and what changes for who uses it, then the decisions you assumed, what the person authorized, the file, and the next commands for the person to type: /merge, then /request <name>. After it, probes and telemetry, as they are, each in a text code block. renamed, when there: do it first. Answer ready first; then it is your final reply.",
       "results": { "ready": "end" }
     },
     "show-status": {

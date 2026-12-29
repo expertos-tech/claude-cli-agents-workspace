@@ -32,12 +32,18 @@ maintenance's, the maintenance much more stable; the maintenance must run the pr
    script. A different behavior: the maintenance writes `scripts/caw-<name>.<ext>`, which
    imports the product's common flow and implements only the difference.
 
-Read that file in full and follow it as the procedure, with the sections below over it: they win where they differ.
+Read that file in full. The product runs it as a flow, whose steps a program gives; here the program has no side file of
+this repository yet, so the procedure is the text below, read in full too and followed step by step:
+
+@workspace/rules/skills/new-request/procedure.md
+
+The sections below are over both: they win where they differ.
 
 ---
 
 ## Ignore from the product skill
 
+- The flow (`bash scripts/flow.sh`, its tokens, its hooks, its release): the maintenance follows the procedure by hand.
 - Saving to `custom/requests/` or `custom/plans/`, the checkout or clone of `custom/` it writes in, and its commit and
   push: here the files go to `maintainers/` of a work clone of this repository (CAW rules).
 - The role of a separate Claude project (`rules/request-writing.md` "Role"): this session drafts from the repository

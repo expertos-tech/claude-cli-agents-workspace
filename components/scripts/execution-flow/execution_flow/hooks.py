@@ -189,7 +189,7 @@ def bash(side, given):
             'To wait for an agent or a command in the background, end your turn now: '
             'you are called back when it ends. If it already ended, go on with its answer.'
         )
-    if re.search(rf'{re.escape(os.path.basename(side.entry))}["\']?\s+(run|test|prove)\b', line):
+    if re.search(rf'{re.escape(os.path.basename(side.entry))}["\']?\s+(run|test|prove|copy)\b', line):
         return None  # the facade judges it, with its token
     if called and any_of(LISTS['byTheProgram'], after=r'\b').match(called['words']):
         return refuse(side, run, f'{name} {called["words"].split()[0]}: the program does it at its step', [])

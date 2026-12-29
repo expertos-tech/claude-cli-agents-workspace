@@ -18,7 +18,20 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, '..'), HERE]
 
 from cases import cases  # noqa: E402
-from execution_flow import commit_message, contradictions, flow, hooks, next_request, release, request_actions, tests_of  # noqa: E402
+from execution_flow import (  # noqa: E402  # noqa: E402
+    commit_message,
+    contradictions,
+    ending,
+    flow,
+    hooks,
+    merge_actions,
+    new_request_actions,
+    next_request,
+    release,
+    request_actions,
+    tests_of,
+)
+from execution_flow.config import any_of, section  # noqa: E402
 from execution_flow.machine import Machine, Refused  # noqa: E402
 from execution_flow.side import Side, SideError  # noqa: E402
 from execution_flow.store import Store  # noqa: E402
@@ -322,11 +335,21 @@ class Group(Workspace):
             self.assertEqual(
                 next_request.of(self.side, 'billing-web'), 'no request ready in billing (billing-api, billing-web)'
             )
-            self.assertEqual(run.call_args.args[-3:], ('next', 'billing', '--json'))
+            self.assertEqual(run.call_args.args[-3:], ('billing', '--all', '--json'))
             self.assertIn('billing-api=billing', run.call_args.args)
             next_request.of(self.side, 'store')
-            self.assertEqual(run.call_args.args[-3:], ('next', 'store', '--json'))
+            self.assertEqual(run.call_args.args[-3:], ('store', '--all', '--json'))
             self.assertNotIn('--group-alias', run.call_args.args)
+
+    def test_the_next_of_the_application_first(self):
+        """The same application, else the first of its group, said with its project."""
+        os.makedirs(os.path.join(self.root, 'custom'))
+        with open(os.path.join(self.root, 'custom', 'project-groups.json'), 'w', encoding='utf-8') as file:
+            json.dump({'billing': ['billing-api', 'billing-web']}, file)
+        for case in cases('the_next_of_the_application_first'):
+            answer = mock.Mock(returncode=0, stdout=json.dumps([{'group': 'billing', 'items': case['items']}]))
+            with self.subTest(says=case['says']), mock.patch.object(self.side, 'run', return_value=answer):
+                self.assertEqual(next_request.of(self.side, 'billing-web'), case['says'])
 
     def test_a_test_of_one_of_several_clones(self):
         """The name of the clone goes in front only when there is more than one."""
@@ -335,6 +358,60 @@ class Group(Workspace):
         self.assertEqual(unlabel(two, label(two, '/w/b', 'pytest x')), ('/w/b', 'pytest x'))
         with self.assertRaises(SideError):
             unlabel(two, 'c: pytest x')
+
+
+class Ending(Workspace):
+    """What a flow ends with."""
+
+    def test_a_line_with_nothing_is_left_out(self):
+        """The summary comes first, and a line the program has nothing for does not appear."""
+        for case in cases('a_line_with_nothing_is_left_out'):
+            with self.subTest(case=case['with']):
+                board = ending.board('request', case['values'], 'the telemetry')
+                self.assertLess(board.index('SUMMARY'), board.index('Commits:'))
+                self.assertTrue(all(one in board for one in case['with']), board)
+                self.assertFalse(any(one in board for one in case['without']), board)
+                self.assertNotRegex(board, r'\{\w+\}')
+
+    def test_the_other_works_of_the_session(self):
+        """Only the ones of this session that made something, never this one."""
+        self.at('implement', data={'made': ['feat: a']})
+        self.at('end', id='def456', text='the  total', data={'made': ['feat: b', 'fix: c']})
+        self.at('end', id='aaa111', session='s2', text='other', data={'made': ['feat: d']})
+        self.at('end', id='bbb222', text='a question', data={})
+        run = {**self.run_of, 'text': ''}
+        self.assertEqual(ending.earlier(self.side, run), ['/request the total: feat: b; fix: c'])
+
+    def test_a_name_another_session_holds(self):
+        """Recorded, held or none; the suffix only once the person chose it."""
+        for code, printed, key in ((0, 'wanted: acme-rq-a', 'renamed'), (3, 'held: acme-rq-a', 'held'), (1, '', None)):
+            run = {'history': [{'result': 'suffix'}]}
+            answer = mock.Mock(returncode=code, stdout=printed)
+            with self.subTest(code=code), mock.patch.object(self.side, 'run', return_value=answer) as call:
+                self.assertEqual(list(ending.renamed(self.side, run, 'done')), [key] if key else [])
+                self.assertEqual(call.call_args.args[-1], '--suffix')
+
+    def test_a_plan_not_merged_yet(self):
+        """Only one of a clone of the custom layer; the request enters with it."""
+        for path, name in cases('a_plan_not_merged_yet'):
+            with self.subTest(path=path):
+                self.assertEqual(new_request_actions.plan_of(self.side, path)[1], name)
+
+    def test_a_branch_the_merge_never_takes(self):
+        """The fix of a version belongs to the person's own command."""
+        for branch, never in cases('a_branch_the_merge_never_takes'):
+            with self.subTest(branch=branch):
+                self.assertEqual(bool(any_of(section('merge')['notItsBranches']).match(branch)), never)
+
+    def test_what_no_mutation_reached_is_reviewed(self):
+        """With nothing left to review, the code no error was put in still is."""
+        data = {'shas': {self.clone: 'a1'}, 'not_mutated': ['a.cs'], 'broken': ['b.ts'], 'name': 'x'}
+        with mock.patch.object(self.side, 'must', return_value='nothing to review'):
+            with mock.patch.object(self.side, 'steps', return_value=['step1', 'step2']):
+                found = merge_actions.find_range(self.side, {'data': data})
+                none = merge_actions.find_range(self.side, {'data': {**data, 'not_mutated': [], 'broken': []}})
+        self.assertEqual((found['result'], found['data']['unseen']), ('range', ['a.cs', 'b.ts']))
+        self.assertEqual(none['result'], 'nothing')
 
 
 if __name__ == '__main__':

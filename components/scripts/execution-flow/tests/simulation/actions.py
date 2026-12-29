@@ -84,7 +84,9 @@ ACTS = {
     'list-tests': list_tests,
     'find-failed': lambda run: {'result': 'some' if run['data'].get('failures') else 'none'},
     'find-review': lambda run: {'result': 'no-steps'},
+    'find-copy': lambda run: {'result': 'none'},
     'find-record': lambda run: {'result': 'draft'},
+    'ending': lambda run: {'result': 'ready'},
 }
 
 FACADE = f'python3 {workspace.program("flow-facade.py")} --data .work/flow --token {{token}} --action'

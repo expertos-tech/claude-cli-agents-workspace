@@ -9,6 +9,12 @@
   "testsConfig": "custom/tests-config.json",
   "changeControl": "scripts/components/change-control/change-control.py",
   "index": "scripts/index.py",
+  "settings": [".claude/settings.local.json", ".claude/settings.json"],
+  "sessionName": ["python3", "-I", "-B", "scripts/session-rename.py"],
+  "record": ["python3", "-I", "-B", "scripts/run-record.py"],
+  "probe": ["python3", "-I", "-B", "scripts/flow-probe.py"],
+  "promptLog": ["python3", "-I", "-B", "scripts/prompt-log.py", "sync", "--scan"],
+  "dockerFix": "python3 -I scripts/docker-network.py fix",
   "requestFormat": "scripts/request-format.py",
   "sessionClones": ["python3", "-I", "-B", "scripts/session-clones.py", "--root", ".", "--namespace", "aiwp", "--json"],
   "commit": {

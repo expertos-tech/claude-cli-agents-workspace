@@ -4,7 +4,7 @@
 
 This prompt is a development environment; our only concern is the security of the data.
 
-**What:** a Python program in `components/scripts/execution-flow/` that keeps the flow of each skill as JSON (its entries, its steps, what it must not do, when it may end) and tells the AI the next step from the real state of the work; built step by step with the owner, `/request` first, for the product and the maintenance alike. Nobody uses it until the owner authorizes it; wiring it to the skills and hooks comes later.
+**What:** a Python program in `components/scripts/execution-flow/` that keeps the flow of each skill as JSON (its entries, its steps, what it must not do, when it may end) and tells the AI the next step from the real state of the work; built step by step with the owner, `/request` first, for the product and the maintenance alike. The owner ordered it wired into the product on 2026-12-29.
 **Where:** `components/scripts/execution-flow/`
 **Done when:** the owner validated each part, each script proven by agents with no context in a simulated real scenario.
 **Effort:** medium
@@ -26,7 +26,7 @@ This prompt is a development environment; our only concern is the security of th
 - No list is written in the code: the commands, the patterns, the limits and the tables of cases of the tests are JSON files.
 - A sleep over 30 seconds is refused, and the turn may end while an agent works in the background.
 - A test a protection kept from running is barred, never failed: the person decides. The merge enters nothing without its proof.
-- What the settings allow is a closed list, each command by its name (`permissions.json`), which the owner reads before it enters the product. The commit of a step runs only `git add` and `git commit`.
+- What the settings allow is a closed list, each command by its name (`workspace/scripts/setup-claude.sh`), which the owner reads before it enters the product. The commit of a step runs only `git add` and `git commit`.
 
 **Proven on a real request (2026-12-29):** a component of an Angular library, one step, on a disconnected copy of a real workspace, from `/request` to the end of `/merge`: 12 minutes of session, 4 test files, each run once, none again at the merge. Not proven there: a request of several steps on that project, the question box, a barred test, the reviewer reading the change by the flow, and the hooks beside the ones of the product.
 
@@ -41,6 +41,9 @@ This prompt is a development environment; our only concern is the security of th
 - The lint is in the proof, and what it says comes back to the session with the tests, in one answer.
 - The build of the project always runs before its tests; with no build, no test starts. The program knows the build by the kind of the project; the project says only what it runs its tools with.
 - Everything is tested, the examples of a catalog too: a line of the project gives a command the files that changed.
+- Every closing board opens with a summary for the person, in plain words, of what was done in the session; the technical
+  lines come after it, and one with nothing to say is left out.
+- The next request offered is of the same application, else of the same group.
 - What a test is worth is measured by altering the code (mutation), not by its coverage. It enters at `/merge`, in the same call as the tests, never by the session's choice (the owner's decision): the script gets who calls, puts the errors only in the lines that changed, and each error no test saw needs a better test or a why the reviewer judges. No score is asked.
 
 **Proven on real projects altered on purpose (2026-12-29), on disconnected copies:** an API in C#, 7 cases, and an Angular library, 8 cases: a right change, a test altered to fail, code altered under a right test, code and test that do not compile, a broken format, an example that breaks only when it opens. Each one gave the answer expected, with the line that says why. A whole proof took 7 to 47 seconds.

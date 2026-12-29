@@ -1,7 +1,7 @@
 {
   "skill": "request",
   "purpose": "Run a request: one that exists, or the free text the person typed.",
-  "source": "workspace/rules/skills/request/SKILL.md",
+  "source": "workspace/rules/skills/request/procedure.md",
   "first": "identify",
   "states": {
     "identify": {
@@ -23,7 +23,7 @@
     },
     "name-session": {
       "who": "ai",
-      "do": "Name the session after the work, two to four words in the person's language, with no accents. They also name the draft and the branch.",
+      "do": "Name the session after the work, two to four words in the person's language, with no accents. They also name the draft and the branch. The program records the name: run no command for it, even when a hook asks.",
       "results": { "named": "write-draft" },
       "needs": { "named": ["words"] }
     },
@@ -61,7 +61,7 @@
     },
     "read-request": {
       "who": "ai",
-      "do": "Read the request in full: it is what the person asks. Name the session after its Session line. repos: each repository it changes, as its path under the projects folder, one --set each.",
+      "do": "Read the request in full: it is what the person asks. repos: each repository it changes, as its path under the projects folder, one --set each.",
       "results": { "read": "check-rules" },
       "needs": { "read": ["repos"] },
       "proof": { "read": "repos-exist" }
@@ -117,7 +117,7 @@
     "find-step": {
       "who": "program",
       "do": "Find the first step not done.",
-      "results": { "step": "start-step", "no-steps": "implement", "all-done": "close" },
+      "results": { "step": "start-step", "no-steps": "implement", "all-done": "ending" },
       "saves": ["step"]
     },
     "start-step": {
@@ -250,26 +250,69 @@
     },
     "review": {
       "who": "ai",
-      "do": "Have the range reviewed by one reviewer agent with no context: give it the range, the rules and the criteria of the step, never your conclusion. It reads the change with the command of read-diff.",
-      "allows": { "read-diff": null },
+      "do": "Have the range reviewed by one reviewer agent (claude-opus-5-5, effort medium) with no context: give it the range, the rules and the criteria of the step, and what the person already decided, never your conclusion. Record it with record-agent. It reads the change with the command of read-diff.",
+      "allows": { "read-diff": null, "record-agent": null },
       "results": { "approved": "warnings", "blocker": "fix" },
       "needs": { "blocker": ["findings"] }
     },
     "warnings": {
       "who": "ai",
       "do": "Is there something only the person can decide: a problem you cannot solve, a hard rule or a flow it breaks? What you left out of the request, and notes, are no warning: they go in the closing.",
-      "results": { "none": "find-record", "some": "ask-warnings" },
+      "results": { "none": "find-copy", "some": "ask-warnings" },
       "needs": { "some": ["warnings"] }
     },
     "ask-warnings": {
       "who": "person",
       "do": "Decide each warning.",
-      "results": { "decided": "find-record", "fix": "implement" }
+      "results": { "decided": "find-copy", "fix": "implement" }
+    },
+    "find-copy": {
+      "who": "program",
+      "do": "See whether the work has something to publish on Docker.",
+      "results": { "some": "publish-copy", "none": "find-record" }
+    },
+    "publish-copy": {
+      "who": "ai",
+      "do": "One call of publish makes the Docker copy of the work, in a group and on ports of its own, for the person to try it, and goes on by itself. Give it a timeout of 600000.",
+      "allows": { "publish": null },
+      "results": { "published": "find-record", "none": "find-record", "network": "ask-docker", "failed": "copy-failed" },
+      "needs": { "published": ["copy"], "network": ["why"], "failed": ["why"] }
+    },
+    "ask-docker": {
+      "who": "person",
+      "do": "Nothing was published: a network of Docker collides with one of this machine. Show why, as it is. fix: correct the networks of Docker (recommended). without-docker: run the project with no Docker. go-on: no copy this time.",
+      "results": { "fix": "fix-docker", "without-docker": "run-without-docker", "go-on": "no-copy" },
+      "maxVisits": 3,
+      "over": "ask-person"
+    },
+    "fix-docker": {
+      "who": "ai",
+      "do": "Run the correction. Docker has to restart: say to the person that its containers stop, and only on a yes run it again with --yes. Exit 3: show the command it prints, for a terminal of the person, and wait until it ran.",
+      "allows": { "fix-docker": null },
+      "results": { "fixed": "publish-copy", "need-person": "ask-docker" }
+    },
+    "run-without-docker": {
+      "who": "ai",
+      "do": "One call of publish runs the project with no Docker, and goes on by itself. Give it a timeout of 600000.",
+      "allows": { "publish": null },
+      "results": { "published": "find-record", "none": "find-record", "network": "ask-docker", "failed": "copy-failed" },
+      "needs": { "published": ["copy"], "network": ["why"], "failed": ["why"] }
+    },
+    "copy-failed": {
+      "who": "ai",
+      "do": "The copy did not start (why). code: the work broke it, and it is to fix; message says what is wrong. machine: Docker or this machine, not the work; copy says it, as: not published: <why>.",
+      "results": { "code": "fix", "machine": "find-record" },
+      "needs": { "code": ["message"], "machine": ["copy"] }
+    },
+    "no-copy": {
+      "who": "program",
+      "do": "Go on with no copy.",
+      "results": { "none": "find-record" }
     },
     "find-record": {
       "who": "program",
       "do": "Where what was done is written.",
-      "results": { "step": "write-stopped", "draft": "update-draft", "file": "close" }
+      "results": { "step": "write-stopped", "draft": "update-draft", "file": "ending" }
     },
     "write-stopped": {
       "who": "ai",
@@ -282,18 +325,28 @@
       "who": "program",
       "do": "Record the step as done.",
       "allows": { "step-done": null },
-      "results": { "recorded": "close" }
+      "results": { "recorded": "ending" }
     },
     "update-draft": {
       "who": "ai",
       "do": "Write in the draft what was decided and done. The merge records it straight in dev, already concluded.",
       "allows": { "write-draft": null },
-      "results": { "written": "close" },
+      "results": { "written": "ending" },
       "proof": { "written": "draft-updated" }
+    },
+    "ending": {
+      "who": "program",
+      "do": "Name the session for its end, and make the closing board with the telemetry.",
+      "results": { "ready": "close", "held": "ask-name" }
+    },
+    "ask-name": {
+      "who": "person",
+      "do": "The name this session should end with (held) is still of another session, already finished and open. closed: the person closed it (recommended). suffix: this one takes a number after the name.",
+      "results": { "closed": "ending", "suffix": "ending" }
     },
     "close": {
       "who": "ai",
-      "do": "Get the closing ready: what was done, what was asked and not done, with why, the tests that ran, and the next command for the person to type: the next step of this request (left), else /merge. Then next, the one after it, as it is: never a request of another subject. Answer ready first; then it is your final reply.",
+      "do": "Get your final reply ready. It is board, in one text code block, as it is: only what is between < and > is yours to write, in the language of the person; the labels, the lines and the numbers stay, and a line you have nothing for goes. The summary is what the person reads: made has the commits of this work, and earlier the other works of this session, all of it told for who uses the project. Before the board, probe, when there, as it is, in a text code block. renamed, when there: do it first. Answer ready first; then it is your final reply.",
       "results": { "ready": "end" }
     },
     "ask-person": {
