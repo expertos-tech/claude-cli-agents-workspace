@@ -137,8 +137,8 @@ below.
 The summary comes first and is what the person reads: what was asked, what was done in this session, every work of it,
 and what changes for who uses the project, in plain words. The technical lines come after it, in that order; one with
 nothing to say is left out, never written `none`. `➜ Next:` offers the next request of the same application as the work
-that ended, else of its group of projects (`bash scripts/aiwp-cmds.sh index next
-<project> --all`), never of another subject; none there: it says so. It never offers a request in `doing` to run: it
+that ended, else of its group of projects (`bash scripts/aiwp-cmds.sh index next <project> --all`), never of another
+subject; none there: it says so. It never offers a request in `doing` to run: it
 names it `<file>.md in progress: <work>` (`rules/git.md` "Waves"). Every field the three skills gave in their summary
 goes to one label:
 

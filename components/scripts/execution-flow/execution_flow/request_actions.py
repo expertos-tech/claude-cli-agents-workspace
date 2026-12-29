@@ -225,7 +225,7 @@ def next_of(side, run):
     """The next request of the group of projects of this one."""
     data = run['data']
     item = side.item('request', data['name'])['item'] if data.get('name') else {}
-    return next_request.of(side, item.get('focus') or as_list(data['repos'])[0])
+    return next_request.of(side, item.get('focus') or side.repo(as_list(data['repos'])[0]))
 
 
 def find_copy(side, run):

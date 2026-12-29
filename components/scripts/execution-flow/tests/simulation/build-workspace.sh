@@ -92,7 +92,9 @@ index add request free-freight summary="orders of 100 reais or more pay no freig
 index add request report-currency summary="the report shows reais and the total" keywords='["report"]' focus=billing-api \
   type=feat ready=true round=2 steps="[{\"id\": \"step1\", $STEP}, {\"id\": \"step2\", $STEP}]"
 repository "$W/custom"
-# The session: what the product itself sets up, its skills, hooks and permissions, with a home of its own.
+# The session: what the product itself sets up, its skills, hooks and permissions. Its alert of the home folder of the
+# person stays out, since every session of this workspace would write it there.
+rm -rf "$W/tools/fable-alert/plugin"
 mkdir -p "$W/home" "$W/.claude"
 printf '{"language": "portuguese"}\n' >"$W/.claude/settings.local.json"
 (cd "$W" && HOME="$W/home" CLAUDE_PROJECT_DIR="$W" bash scripts/setup-claude.sh >"$W/home/setup.log" 2>&1) ||

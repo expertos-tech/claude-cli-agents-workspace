@@ -15,6 +15,7 @@ PRODUCT = pathlib.Path(__file__).resolve().parents[2]
 STAND_IN = 'import json, sys\nprint(json.dumps(sys.argv[1:]))\n'
 
 
+@unittest.skipUnless(shutil.which('bash'), 'flow.sh needs bash')
 class FlowCommand(unittest.TestCase):
     """The product's entry of the flows, on a throwaway workspace."""
 

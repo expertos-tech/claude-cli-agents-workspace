@@ -85,19 +85,23 @@ class Side:
         out = self.must('status', '--json')
         return json.loads(out[out.index('[') :])
 
+    def repo(self, name):
+        """A repository as the commands name it, given with the folder of the projects in front or not."""
+        return name.removeprefix(self.config['projects'] + '/').rstrip('/')
+
     def repositories(self, names):
         """The names that are no repository of the workspace."""
         custom, projects = self.config['custom'], self.config['projects']
         wrong = []
         for name in names:
-            path = self.path(name) if name.split('/')[0] == custom else self.path(projects, name)
+            path = self.path(name) if name.split('/')[0] == custom else self.path(projects, self.repo(name))
             if not os.path.exists(os.path.join(path, '.git')):
                 wrong.append(name)
         return wrong
 
     def open(self, branch, repositories, *options):
         """Opens the clones of a branch: ('opened', {work, branch, clones}) or ('refused', {why})."""
-        done = self.ask('open', branch, *repositories, *options)
+        done = self.ask('open', branch, *map(self.repo, repositories), *options)
         if done.returncode:
             return 'refused', {'why': said(done)}
         clones = [entry['path'] for entry in self.works() if entry['branch'] == branch]

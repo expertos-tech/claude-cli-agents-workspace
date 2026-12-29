@@ -391,6 +391,14 @@ class Ending(Workspace):
                 self.assertEqual(list(ending.renamed(self.side, run, 'done')), [key] if key else [])
                 self.assertEqual(call.call_args.args[-1], '--suffix')
 
+    def test_a_repository_with_the_folder_in_front(self):
+        """The folder of the projects in front of a name, as a session may write it, is the same repository."""
+        os.makedirs(os.path.join(self.root, 'projects', 'billing-api', '.git'))
+        self.assertEqual(self.side.repositories(['billing-api', 'projects/billing-api/', 'store']), ['store'])
+        with mock.patch.object(self.side, 'ask', return_value=mock.Mock(returncode=1, stdout='', stderr='')) as ask:
+            self.side.open('feat/x', ['projects/billing-api', 'custom'])
+        self.assertEqual(ask.call_args.args, ('open', 'feat/x', 'billing-api', 'custom'))
+
     def test_a_plan_not_merged_yet(self):
         """Only one of a clone of the custom layer; the request enters with it."""
         for path, name in cases('a_plan_not_merged_yet'):
