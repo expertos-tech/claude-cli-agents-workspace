@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The old place of the root guard's hook command, kept so a session started before the move of the maintenance's
-# scripts to scripts/ (its hooks read at start: bash tests/caw-guard.sh bash|write) is still judged: a missing file is
-# a non-blocking hook error, and the guard would stop judging that session. It runs scripts/caw-guard.sh with the same
-# arguments and stdin. The request remove-tests-stubs removes it.
-exec bash "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts/caw-guard.sh" "$@"
+# The old place of scripts/caw-guard.sh, kept only to refuse: it runs nothing, so a session or a work clone still
+# holding this path stops and reads the rules again (the owner's decision of 2026-12-29). The request
+# remove-tests-stubs removes it.
+echo 'Scripts moved: read the project rules again in full.' >&2
+exit 2

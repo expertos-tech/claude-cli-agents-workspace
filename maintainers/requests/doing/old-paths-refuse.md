@@ -12,7 +12,8 @@ refused at every prompt and tool until it restarts and reads the rules again; a 
 at every commit and push until `bash scripts/caw-work.sh open <branch> --resume` writes its new hooks. The tests of the
 stubs, the changelog entry and the request `remove-tests-stubs` say so (the owner's decision of 2026-12-29: the message
 in English, applied now).
-**Where:** the nine stubs, `scripts/tests/test-caw-entry.sh`, `scripts/tests/test-caw-guard.sh`, `CHANGELOG.md`,
+**Where:** the nine stubs, `scripts/tests/test-caw-entry.sh`, `scripts/tests/test-caw-guard.sh`, `scripts/check.sh`,
+`scripts/proofs.json`, `CHANGELOG.md`,
 `maintainers/requests/to-do/remove-tests-stubs.md`.
 **Done when:** each stub run with any arguments exits 2 with that one line on stderr and nothing on stdout; the tests
 `workspace/scripts/execute-before-commit.sh` names for its changes pass.

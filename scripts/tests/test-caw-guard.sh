@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests of the root guard of the maintenance (git-flow stage 8): scripts/caw-guard.py (bash, write, facade,
 # session-env) through its hook command scripts/caw-guard.sh, scripts/facade/git and scripts/caw-order.py (and the stubs
-# at the old paths, tests/caw-guard.sh and tests/facade/git), in a throwaway repository: a main root holding copies of
+# at the old paths, which only refuse), in a throwaway repository: a main root holding copies of
 # them and of the product's scripts they read (workspace/scripts/*.py, *.json), developer, qa and main on a local bare
 # remote, and a work clone under its .work/clones/. This repository is never touched, but its .claude/settings.json is
 # read. Run: bash scripts/tests/test-caw-guard.sh [--only <test>]
@@ -106,7 +106,9 @@ fixture() {
   # The stubs at the old paths, for a session started before the move to scripts/ (until remove-tests-stubs).
   cp "$ROOT/tests/caw-guard.sh" "$M/tests/caw-guard.sh"
   cp "$ROOT/tests/facade/git" "$M/tests/facade/git"
-  cp "$ROOT/tests/caw-order.py" "$M/tests/caw-order.py"
+  for name in order guard session-name session-index language ask-question-format; do
+    cp "$ROOT/tests/caw-$name.py" "$M/tests/caw-$name.py"
+  done
   cp "$ROOT/workspace/scripts/lib/aiwp-entry.sh" "$M/workspace/scripts/lib/"
   cp "$ROOT/workspace/scripts/run-cached.py" "$M/workspace/scripts/"
   # The components the guard runs (session-env, flow-verdict) and the files the entry scripts/caw-work.sh checks.
@@ -505,48 +507,36 @@ test_facade_skips_other_facades() {
   [ -z "$(git -C "$C" tag --list v9.9.8)" ]; check "no tag made" $?
 }
 
-# aiwp-cmds-switch step6 D8: a session started before the move of the maintenance's scripts to scripts/ keeps the hooks
-# and the PATH it read at its start, tests/caw-guard.sh and tests/facade; the stubs there run the new ones, so its
-# calls are still judged: a denied line still denied, an allowed one silent, a write inside .git denied; through the old
-# facade folder a move of qa is refused, git status runs, and the real git runs once (depth 1: neither folder is taken
-# for the real git).
-test_old_paths_forward() {
-  local before
-  HOOK_CMD="$M/tests/caw-guard.sh"
-  denied "$C" 'git push origin HEAD:qa'
-  has "qa"
-  silent "$C" 'git status --short'
-  write_hook "$C/.git/config"
-  rc_is 0
-  has '"permissionDecision": "deny"'
-  HOOK_CMD=""
-  OUT="$(bash "$M/tests/caw-guard.sh" nope 2>&1)"
-  RC=$?
+# The owner's decision of 2026-12-29: a session started before the move of the maintenance's scripts to scripts/ keeps
+# the hooks and the PATH it read at its start, and every stub there runs nothing: the hook command, git through the old
+# facade folder and each Python hook through run-cached.py exit 2 with the one line on stderr, so that session stops at
+# every prompt and tool until it restarts; nothing moves and no order is recorded.
+old_refuses() {
+  local what="$1"
   rc_is 2
+  [ -z "$OUT" ]; check "nothing on stdout ($what)" $?
+  [ "$(cat "$BASE/old.err")" = 'Scripts moved: read the project rules again in full.' ]; check "the one line ($what)" $?
+}
+
+test_old_paths_refuse() {
+  local before name
+  RC=0
+  OUT="$(echo '{"tool_name": "Bash", "tool_input": {"command": "git status"}}' |
+    bash "$M/tests/caw-guard.sh" bash 2>"$BASE/old.err")" || RC=$?
+  old_refuses caw-guard.sh
   before="$(root_refs)"
-  OUT="$(PATH="$M/tests/facade:$PATH" git -C "$M" branch qa HEAD 2>&1)"
-  RC=$?
-  [ "$RC" -ne 0 ]; check "qa at the root refused through the old facade folder" $?
-  has "git: refused:"
+  RC=0
+  OUT="$(PATH="$M/tests/facade:$PATH" git -C "$M" branch qa HEAD 2>"$BASE/old.err")" || RC=$?
+  old_refuses "the old facade"
   [ "$(root_refs)" = "$before" ]; check "nothing moved" $?
-  OUT="$(PATH="$M/tests/facade:$PATH" git -C "$C" status --short 2>&1)"
-  RC=$?
-  rc_is 0
-  OUT="$(PATH="$M/tests/facade:$PATH" timeout 20 git -C "$BASE" \
-    -c 'alias.e=!printenv AIWP_GIT_FACADE_EXEC AIWP_GIT_FACADE_DEPTH' e 2>&1)"
-  RC=$?
-  rc_is 0
-  [ "$(printf '%s\n' "$OUT" | sed -n 2p)" = 1 ]; check "one facade ran (depth 1)" $?
-  [ "$(printf '%s\n' "$OUT" | sed -n '1s/^[0-9]*://p')" -ef "$REAL_GIT" ]; check "the real git ran" $?
-  # The order hook at its old path, run through run-cached.py as that session's UserPromptSubmit hook runs it: the
-  # stub records the order in the main root's store as scripts/ does, never an exit 2 that would block the prompt.
   rm -rf "$M/.history/merge-orders"
-  echo '{"session_id": "s-old", "prompt": "/caw-promote qa"}' |
-    python3 -I -B "$M/workspace/scripts/run-cached.py" "$M" "$M/tests/caw-order.py"
-  check "the old order hook exits 0" $?
-  grep -qP '^order\t[0-9TZ:-]+\tqa$' "$M/.history/merge-orders/promote/s-old"
-  check "the old order hook records the order" $?
-  rm -rf "$M/.history/merge-orders"
+  for name in order guard session-name session-index language ask-question-format; do
+    RC=0
+    OUT="$(echo '{"session_id": "s-old", "prompt": "/caw-promote qa"}' |
+      python3 -I -B "$M/workspace/scripts/run-cached.py" "$M" "$M/tests/caw-$name.py" hook 2>"$BASE/old.err")" || RC=$?
+    old_refuses "caw-$name.py"
+  done
+  [ ! -e "$M/.history/merge-orders" ]; check "no order recorded" $?
 }
 
 # The refs of the root and of its remote that must not move: qa, main and the tags.

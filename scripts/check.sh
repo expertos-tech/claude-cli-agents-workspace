@@ -87,8 +87,8 @@ every suite whatever changed): every step below, the suites included. The steps 
      check.
   4. caw-entry: scripts/tests/test-caw-entry.sh, the tests of scripts/caw-work.sh, the maintenance's entry over the
      unified command (its refusals, its help, the maintenance profile passed as it is, the routes of a clone's git
-     hooks), and of the stub at its old path, tests/caw-work.sh, on stub components in a throwaway folder; it makes no
-     repository and never touches this one.
+     hooks), and of the stub at its old path, tests/caw-work.sh, which only refuses, on stub components in a
+     throwaway folder; it makes no repository and never touches this one.
      caw-guard: scripts/tests/test-caw-guard.sh, the scenarios of the root guard (scripts/caw-guard.py and its hook
      command scripts/caw-guard.sh, the facade scripts/facade/git, the orders of scripts/caw-order.py) in a throwaway
      repository, and that .claude/settings.json registers them.

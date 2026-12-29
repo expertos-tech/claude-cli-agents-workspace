@@ -52,7 +52,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Export `AIWP_COMPONENTS=<repository root>/components/scripts` in every terminal and runner that calls
   `bash scripts/caw-work.sh` or `/caw-test-install`; a Claude Code session gets it at its start.
 - Restart every session opened before the update: until then `bash scripts/caw-work.sh` and the hooks of its clones
-  refuse, naming the variable. The stubs left at `tests/` keep the hooks of older sessions and clones working.
+  refuse, naming the variable. A session or work clone opened before the update is refused at its old paths
+  (`Scripts moved: read the project rules again in full.`) until it restarts, or until the clone is resumed with
+  `bash scripts/caw-work.sh open <branch> --resume`.
 - Have no promotion, fix or way-down work open when updating: finish or discard it before the merge.
 - Keep Docker running: clone pushes and publications run the secret scan.
 

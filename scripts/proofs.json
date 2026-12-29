@@ -30,7 +30,7 @@
     },
     {
       "name": "work-clones",
-      "about": "The work in clones: scripts/caw-work.sh, the maintenance's entry of the unified command (open, run, status, close, merged, step, index, the publications and the rest, with the maintenance profile), and workspace/scripts/lib/aiwp-entry.sh, the entry flow it shares with the product's scripts/aiwp-cmds.sh: AIWP_COMPONENTS required, the profile passed as it is, the internal calls of an older clone's hooks routed to their counterparts; and tests/caw-work.sh, the stub at the entry's old path that forwards only those hook calls to scripts/caw-work.sh (until the request remove-tests-stubs). Its proof is the suite of the entry, on stand-ins of the components; the command itself is the components' (the area components).",
+      "about": "The work in clones: scripts/caw-work.sh, the maintenance's entry of the unified command (open, run, status, close, merged, step, index, the publications and the rest, with the maintenance profile), and workspace/scripts/lib/aiwp-entry.sh, the entry flow it shares with the product's scripts/aiwp-cmds.sh: AIWP_COMPONENTS required, the profile passed as it is, the internal calls of an older clone's hooks routed to their counterparts; and tests/caw-work.sh, the stub at the entry's old path, which runs nothing and refuses every call (until the request remove-tests-stubs). Its proof is the suite of the entry, on stand-ins of the components; the command itself is the components' (the area components).",
       "paths": [
         "scripts/caw-work.sh",
         "tests/caw-work.sh",
@@ -171,7 +171,7 @@
     },
     {
       "name": "root-guard",
-      "about": "The root guard of the maintenance: the hook command before each Bash call and each write, the session environment with the git facade first on the PATH, the orders of /caw-promote and /caw-bugfix, the product logic it reads, and their registration in .claude/settings.json; and tests/caw-guard.sh and tests/facade/git, the stubs at their old paths (until the request remove-tests-stubs).",
+      "about": "The root guard of the maintenance: the hook command before each Bash call and each write, the session environment with the git facade first on the PATH, the orders of /caw-promote and /caw-bugfix, the product logic it reads, and their registration in .claude/settings.json; and the stubs at their old paths (tests/caw-guard.sh, tests/facade/git, the Python hooks), which run nothing and refuse (until the request remove-tests-stubs).",
       "paths": [
         "scripts/lib/caw_common.py",
         "scripts/caw-guard.py",

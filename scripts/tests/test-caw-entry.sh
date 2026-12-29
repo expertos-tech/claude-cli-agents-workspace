@@ -2,8 +2,8 @@
 # Tests of the maintenance's entry scripts/caw-work.sh over the unified command: the refusals of AIWP_COMPONENTS and of
 # --profile, its help, the maintenance profile passed as it is (its physical path, the arguments as given, the exit code
 # back), and the routes of the internal commands the git hooks of a clone opened by the old command call (_precommit,
-# _prepush with its stdin, _autopush); and the stub at the entry's old path, tests/caw-work.sh, which hands only those
-# three on to scripts/caw-work.sh and refuses the rest with the line to type. A throwaway folder holds a copy of the
+# _prepush with its stdin, _autopush); and the stub at the entry's old path, tests/caw-work.sh, which runs nothing and
+# refuses every call, those three included, with one line. A throwaway folder holds a copy of the
 # entry, of the stub and of the product's shared library (workspace/scripts/lib/aiwp-entry.sh) and stub components whose
 # aiwp-cmds/aiwp-cmds.sh and workbranch/workbranch.py print their arguments and stdin; a stub git first on PATH answers
 # whether HEAD is attached. No repository is made.
@@ -212,47 +212,21 @@ run_old() {
   OUT="$(cd "$BASE" && bash "$R/tests/caw-work.sh" "$@" 2>&1 </dev/null)" || RC=$?
 }
 
-test_old_path_routes_the_hooks() {
+# The owner's decision of 2026-12-29: the stub at the old path runs nothing. Every call, the three hooks of an older
+# clone among them, exits 2 with the one line on stderr and nothing on stdout, and the entry never runs.
+test_old_path_refuses() {
+  local words err
   fixture
   stand_in
-  run_old _precommit "$CLONE"
-  rc_is 0
-  has "new: [_precommit] [$CLONE]"
-  run_old _autopush "$CLONE" rebase
-  rc_is 0
-  has "new: [_autopush] [$CLONE] [rebase]"
-  RC=0
-  OUT="$(cd "$BASE" && printf 'refs/heads/feat/sample abc refs/heads/feat/sample 000\n' |
-    bash "$R/tests/caw-work.sh" _prepush "$CLONE" origin 'a b' 2>&1)" || RC=$?
-  rc_is 0
-  has "new: [_prepush] [$CLONE] [origin] [a b]"
-  has "stdin: refs/heads/feat/sample abc refs/heads/feat/sample 000"
-  STUB_RC=1 run_old _prepush "$CLONE" origin
-  rc_is 1
-  lacks "moved:"
-}
-
-test_old_path_refuses_the_rest() {
-  fixture
-  stand_in
-  run_old index next
-  rc_is 2
-  has "moved: bash scripts/caw-work.sh index next"
-  lacks "new:"
-  run_old open feat/add-export --request add-export
-  rc_is 2
-  has "moved: bash scripts/caw-work.sh open feat/add-export --request add-export"
-  lacks "new:"
-  for words in --help _precommitx status; do
-    run_old "$words" "$CLONE"
+  err="$BASE/old.err"
+  for words in _precommit _prepush _autopush index open --help ''; do
+    RC=0
+    OUT="$(cd "$BASE" && printf 'refs/heads/feat/sample abc refs/heads/feat/sample 000\n' |
+      bash "$R/tests/caw-work.sh" $words "$CLONE" origin 2>"$err")" || RC=$?
     rc_is 2
-    has "moved: bash scripts/caw-work.sh $words $CLONE"
-    lacks "new:"
+    [ -z "$OUT" ]; check "nothing on stdout ($words)" $?
+    [ "$(cat "$err")" = 'Scripts moved: read the project rules again in full.' ]; check "the one line ($words)" $?
   done
-  run_old
-  rc_is 2
-  has "moved: bash scripts/caw-work.sh"
-  lacks "new:"
 }
 
 tests="$(declare -F | awk '{print $3}' | grep '^test_')"
