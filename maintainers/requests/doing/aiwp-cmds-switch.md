@@ -172,6 +172,20 @@ Why: the maintenance by reference (D-15): its command on the product's with its 
 company-terms scan out, its copies and inferred locations out. Covers: BR-1, BR-4, BR-6, BR-7, BR-14, BR-15, AC-1,
 AC-3, AC-5, AC-10.
 
+### step5: the old code out
+
+Why: the owner's order of 2026-12-29 (BR-2: "deleted only when the owner asks"), after every maintenance scenario of
+the parity has a pass at the switched profile: the commands, libraries and suites the switch replaced, kept unused
+since step3 and step4, are deleted, with the old side of the parity (its recordings, `owner.py`, the stand-in of the
+recognition the switch brought) that has nothing left to compare; every rule, document and map naming them says what
+holds after it. Covers: BR-2, BR-7, AC-5.
+
+### step6: the maintenance's scripts in scripts/
+
+Why: the owner's order of 2026-12-29, the plan `maintenance-scripts-folder`: the maintenance's own code that is not a
+component leaves `tests/` for `scripts/` at the root, each script's tests in `scripts/tests/`, and only what differs
+from the product stays the maintenance's (BR-14); every reference follows. Covers: BR-7, BR-14.
+
 ## What aiwp-cmds-unified found for the switch
 
 Found while `aiwp-cmds-unified` built and proved the unified command (its BR-10): each item is part of this request's

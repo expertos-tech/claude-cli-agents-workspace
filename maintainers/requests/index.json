@@ -597,6 +597,12 @@
           "from": "doing",
           "to": "done",
           "step": "step4"
+        },
+        {
+          "at": "2026-12-29T14:32:13Z",
+          "event": "steps",
+          "from": "step1,step2,step3,step4",
+          "to": "step1,step2,step3,step4,step5,step6"
         }
       ],
       "subject": "tools",
@@ -696,6 +702,24 @@
               "sha": "77cc43b1e485b16d9cf4505f66b182a3094d1db0"
             }
           ]
+        },
+        {
+          "id": "step5",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step6",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
         }
       ]
     },
