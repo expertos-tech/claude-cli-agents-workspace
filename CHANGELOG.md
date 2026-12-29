@@ -21,11 +21,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### One command for the product and the maintenance (minor)
 
+- Product: `aiwp-cmds.sh` on the components' command, installed as `scripts/components/`; the work-branch record read
+  by the gate and the hooks; the company-terms check replaced by a rule; the old flow scripts gone. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `bash scripts/caw-work.sh` runs the same command with the maintenance's profile, and the maintenance's
+  own scripts and their tests live in `scripts/` and `scripts/tests/`; `/caw-merge`, `/caw-promote` and `/caw-bugfix`
+  run on it.
+
 #### Added
 
 - One `aiwp-cmds.sh` in `components/scripts/aiwp-cmds/`, on the standalone components, with a profile for each side,
-  proven by parity to do what the product's and the maintenance's commands do today; nobody uses it until the switch
-  (`aiwp-cmds-switch`).
+  proven by parity to do what the product's and the maintenance's commands did.
 
 #### Changed
 
@@ -33,6 +39,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   until the owner authorizes it.
 - The standalone components gained what both sides need, are tested on one repository pair brought back by git, and
   are split into small libraries, each usable alone with its guide.
+
+#### Removed
+
+- The company-terms scan of what leaves a work clone, `push --accept-terms` and the terms check of the repository:
+  the session reads names before a commit or a push.
+- The maintenance's old command and its scenarios, the flow lab's rehearsal and the parity harness of the unified
+  command.
+
+#### After updating
+
+- Export `AIWP_COMPONENTS=<repository root>/components/scripts` in every terminal and runner that calls
+  `bash scripts/caw-work.sh` or `/caw-test-install`; a Claude Code session gets it at its start.
+- Restart every session opened before the update: until then `bash scripts/caw-work.sh` and the hooks of its clones
+  refuse, naming the variable. The stubs left at `tests/` keep the hooks of older sessions and clones working.
+- Have no promotion, fix or way-down work open when updating: finish or discard it before the merge.
+- Keep Docker running: clone pushes and publications run the secret scan.
 
 ### Changelog update (patch)
 
