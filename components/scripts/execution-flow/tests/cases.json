@@ -377,5 +377,13 @@
     ["git -C /w/a log --oneline", false],
     ["bash scripts/flow.sh diff abc123-0 a.py", false],
     ["cat /w/a/difference.md", false]
+  ],
+  "a_blocker_of_the_qa_never_goes_past": [
+    ["[BLOCKER] `test_report.py:10` — AC-1 is not proven for values below 1", false],
+    [["AC-2 → proven", "BLOCKER: test_a.py:3 passes with the filter gone"], false],
+    ["BLOCKER - test_a.py:3", false],
+    ["BLOCKER: none", true],
+    ["no blocker: each criterion has a test that fails without it", true],
+    [["AC-1 → test_a", "AC-2 → test_b"], true]
   ]
 }

@@ -65,6 +65,7 @@
   },
   "merge": {
     "documents": ["\\.(md|mmd)$", "(^|/)docs/"],
+    "blocker": ["BLOCKER\\]? *[—:`-](?! *(none|nenhum))"],
     "notItsBranches": ["fix-(qa|main)(-[0-9a-f]+)?/"],
     "requestFolders": ["requests", "plans", "archive"],
     "linesOfRefusal": 40

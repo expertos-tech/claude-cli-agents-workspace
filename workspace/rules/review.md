@@ -58,7 +58,7 @@ The `qa` profile (`rules/agents/qa.md`) tests with no context: its brief carries
 | Merge | When the qa runs | What it does |
 | --- | --- | --- |
 | Into `developer` | The range changes code with business rules or their tests; never for documentation or configuration only | The mutation of the difference is run by the program, as a step of the merge (`bash scripts/flow.sh prove`), and what survives is answered there, with no qa. The qa runs only on the changed code no mutation reached (a language with no mutation tool here, a file it could not mutate), and reads whether the tests protect its rules (the AC-n → test list) |
-| A step of a request with more than one step | What the step's review covers (`step range`) changes code with business rules or their tests; effort `high` | Reads whether the tests protect the step's rules and criteria (the AC-n → test list). No mutation: the merge does it |
+| A step of a request with more than one step | What the step's review covers (`step range`) changes code with business rules or their tests; effort `high` | Reads whether the tests protect the step's rules and criteria (the AC-n → test list). No mutation: the merge does it. In the flow of `/request` the reviewer of the step reads the tests too, with no qa |
 | Into `main` (`/promote main`) | The production holds such code | Mutation testing on the most important business rules of the production's difference only, and Bruno, Sonar and screens when the project has them (`rules/quality.md` "QA") |
 
 - The closing board of the merge says in `Review:` whether the qa ran, and why or why not.

@@ -432,11 +432,20 @@ class Ending(Workspace):
         """With nothing left to review, the code no error was put in still is."""
         data = {'shas': {self.clone: 'a1'}, 'not_mutated': ['a.cs'], 'broken': ['b.ts'], 'name': 'x'}
         with mock.patch.object(self.side, 'must', return_value='nothing to review'):
-            with mock.patch.object(self.side, 'steps', return_value=['step1', 'step2']):
+            with (
+                mock.patch.object(self.side, 'steps', return_value=['step1', 'step2']),
+                mock.patch.object(merge_actions, 'target', return_value='origin/developer'),
+            ):
                 found = merge_actions.find_range(self.side, {'data': data})
                 none = merge_actions.find_range(self.side, {'data': {**data, 'not_mutated': [], 'broken': []}})
-        self.assertEqual((found['result'], found['data']['unseen']), ('range', ['a.cs', 'b.ts']))
+        self.assertEqual((found['result'], found['data']['unseen']), ('unseen', ['a.cs', 'b.ts']))
         self.assertEqual(none['result'], 'nothing')
+
+    def test_a_blocker_of_the_qa_never_goes_past(self):
+        """The tests are protected only with an answer that holds none."""
+        for answer, good in cases('a_blocker_of_the_qa_never_goes_past'):
+            with self.subTest(answer=answer):
+                self.assertEqual(merge_actions.qa_found_none(self.side, {'data': {'qa': answer}}) == '', good)
 
 
 if __name__ == '__main__':

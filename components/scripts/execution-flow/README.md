@@ -125,6 +125,9 @@ a command works in the background: Claude Code calls the session back when it en
 - A flow ends with a board that opens with a summary for the person: what was asked, what was done in the session and
   what changes for who uses it. The program gives the commits of the work and what the other flows of the session did,
   so the summary does not depend on the context; a line with nothing to say is left out (`./boards.json`).
+- Where no error could be put in the code (a language with no tool here), one agent with no context reads whether the
+  tests protect the rules. It is a step of its own: a blocker of it is corrected, or goes to the person, and the review
+  never starts over it.
 - The next request offered is of the same project, else of its group, `project-groups.json` in the custom layer
   (`{"billing": ["billing-api", "billing-web"]}`), never of another subject.
 

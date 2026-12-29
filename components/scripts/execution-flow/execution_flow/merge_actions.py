@@ -165,7 +165,10 @@ def find_range(side, run):
             ranges.append(f'{clone}: {said_range.strip()}')
     unseen = [*as_list(data.get('not_mutated', [])), *as_list(data.get('broken', []))]
     more = {'explained': as_list(data.get('explained', [])), 'unseen': sorted(set(unseen))}
-    return result('range', range=ranges, **more) if ranges or unseen else result('nothing')
+    if unseen:
+        whole = [f'{clone}: {target(side, clone)}..{sha}' for clone, sha in data['shas'].items()]
+        return result('unseen', range=ranges or whole, **more)
+    return result('range', range=ranges, **more) if ranges else result('nothing')
 
 
 def enter(side, run):
@@ -285,6 +288,12 @@ def answers_valid(side, run):
     return answers_wrong(as_list(data['answers']), as_list(data['survivors'])) or clone_clean(side, run)
 
 
+def qa_found_none(_side, run):
+    """What the qa answered holds no blocker: one is corrected, or goes to the person, never past them."""
+    blockers = [line for line in as_list(run['data']['qa']) if any_of(LISTS['blocker']).search(line)]
+    return f'the qa found a blocker: weak, or need-person: {blockers[0]}' if blockers else ''
+
+
 def execution_written(side, run):
     """The file of the request says what was done."""
     path = side.path(run['data']['request'])
@@ -319,6 +328,7 @@ PROOFS = {
     'proofs-valid': proofs_valid,
     'answers-valid': answers_valid,
     'execution-written': execution_written,
+    'qa-found-none': qa_found_none,
 }
 
 

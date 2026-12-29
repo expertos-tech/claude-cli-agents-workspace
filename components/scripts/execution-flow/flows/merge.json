@@ -134,12 +134,22 @@
     "find-range": {
       "who": "program",
       "do": "What no review saw yet.",
-      "results": { "range": "review", "nothing": "warnings" },
+      "results": { "range": "review", "unseen": "read-tests", "nothing": "warnings" },
       "saves": ["range"]
+    },
+    "read-tests": {
+      "who": "ai",
+      "do": "In the files of unseen no error could be put, so nothing says that their tests would see one. One qa agent (claude-opus-5-5, effort high) with no context reads whether those tests protect the rules and the criteria of the request: give it the rules, the criteria, the files and the command of read-diff, as it is, the only way it reads the change. Record it with record-agent. qa: what it answered, one --set for each finding, in its words, or the one line that says there is none. Any blocker of it: weak, and you correct it before the review. You do not agree with it: need-person, never protected.",
+      "allows": { "read-diff": null, "record-agent": null },
+      "results": { "protected": "review", "weak": "fix", "need-person": "ask-person" },
+      "needs": { "protected": ["qa"], "weak": ["findings"] },
+      "proof": { "protected": "qa-found-none" },
+      "maxVisits": 4,
+      "over": "ask-person"
     },
     "review": {
       "who": "ai",
-      "do": "unseen, when there, comes first: code where no error could be put, so nothing says that its tests would see one. One qa agent (claude-opus-5-5, effort high) with no context reads whether the tests of those files protect the rules and the criteria of the request; its answer goes to the reviewer. Then have the range reviewed by one reviewer agent (claude-opus-5-5, effort medium) with no context: give it the range, the rules and the criteria of the request, audits (what the gate found that leaves the code) and what the person already decided, never your conclusion. Record each agent with record-agent. Write the command of read-diff, as it is, in the brief of each one: both read the change only by it, never by git, which would ask the person. The reviewer also judges each line of explained: an error put in the code that no test sees, and why it does not matter. A why that hides a test that is missing is a blocker.",
+      "do": "Have the range reviewed by one reviewer agent (claude-opus-5-5, effort medium) with no context: give it the range, the rules and the criteria of the request, qa, when there (what was read of the tests), audits (what the gate found that leaves the code) and what the person already decided, never your conclusion. Record it with record-agent. Write the command of read-diff, as it is, in its brief: it reads the change only by it, never by git, which would ask the person. It also judges each line of explained: an error put in the code that no test sees, and why it does not matter. A why that hides a test that is missing is a blocker.",
       "allows": { "read-diff": null, "record-agent": null },
       "results": { "approved": "warnings", "blocker": "fix" },
       "needs": { "blocker": ["findings"] }
@@ -190,7 +200,7 @@
       "who": "program",
       "do": "Close the work, when nothing would be lost, and go to the next one.",
       "results": { "closed": "find-work" },
-      "clears": ["shas", "titles", "range", "tests", "suites", "not_run", "not_mutated", "broken", "explained", "unseen", "audits", "notes", "request", "warnings"]
+      "clears": ["shas", "titles", "range", "tests", "suites", "not_run", "not_mutated", "broken", "explained", "unseen", "qa", "findings", "audits", "notes", "request", "warnings"]
     },
     "ending": {
       "who": "program",
