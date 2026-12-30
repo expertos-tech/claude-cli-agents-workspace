@@ -609,6 +609,37 @@
     },
     {
       "kind": "request",
+      "name": "2026-12-30-bracket-paths",
+      "path": "maintainers/requests/to-do/2026-12-30-bracket-paths.md",
+      "status": "to-do",
+      "summary": "A file with brackets in its path counts as tested once its test is named",
+      "keywords": [
+        "request",
+        "flow",
+        "proof",
+        "tests config",
+        "brackets",
+        "pattern",
+        "fix"
+      ],
+      "created": "2026-12-30",
+      "since": "2026-12-30",
+      "history": [
+        {
+          "at": "2026-12-30T22:24:28Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "high",
+      "priority": "high",
+      "target": "both",
+      "ready": true,
+      "type": "fix"
+    },
+    {
+      "kind": "request",
       "name": "2026-12-30-instructions-proof-answer",
       "path": "maintainers/requests/qa/2026-12-30-instructions-proof-answer.md",
       "status": "qa",
