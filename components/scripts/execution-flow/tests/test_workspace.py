@@ -539,10 +539,6 @@ class Ending(Workspace):
                 self.assertEqual(merge_actions.qa_found_none(self.side, {'data': {'qa': answer}}) == '', good)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class Instructions(Workspace):
     """What the person writes after the name of a request: instructions that complement it, or else a free text."""
 
@@ -609,3 +605,60 @@ class Instructions(Workspace):
             with self.subTest(more=more):
                 proof = request_actions.instructions_quoted(self.side, {'data': {**given, **more}})
                 self.assertEqual(proof['ok'], ok)
+
+    def test_a_branch_named(self):
+        """A branch is on the remote of each repository, held by no other request, and where this one is open."""
+        for why, repos, missing, works, verdict, said in cases('a_branch_named'):
+            data = {'name': 'acme-identity', 'status': 'doing', 'repos': repos, 'wanted_branch': 'feat/lorem-ipsum'}
+            open_works = [{'branch': branch, 'request': request, 'path': 'x'} for branch, request in works]
+
+            def remote(folder, *line, check=True, missing=missing):
+                """The branch, unless the repository is the one it is missing on."""
+                return '' if missing and folder.endswith(missing) else line[-1]
+
+            with (
+                self.subTest(why=why),
+                mock.patch.object(self.side, 'works', return_value=open_works),
+                mock.patch.object(request_actions, 'git', side_effect=remote),
+            ):
+                found = request_actions.check_instructions(self.side, {'data': data, 'history': []})
+            self.assertEqual(found['result'], verdict, why)
+            self.assertIn(said, found['data'].get('why', ''), why)
+
+    def test_the_way_of_the_status(self):
+        """After the instructions, a request in to-do is checked for its start, one in doing found in progress."""
+        for status, verdict in (('to-do', 'to-do'), ('doing', 'doing')):
+            found = request_actions.route(self.side, {'data': {'status': status}})
+            self.assertEqual(found['result'], verdict)
+        states = flow.load(FLOW)['states']
+        self.assertEqual(states['route']['results'], {'to-do': 'check-eligible', 'doing': 'find-progress'})
+        self.assertEqual(states['ask-step']['results']['current'], 'route')
+
+    def test_the_flow_reads_them_before_anything(self):
+        """identify leads the instructions to the session, whose reading is proven by the person's words."""
+        states = flow.load(FLOW)['states']
+        self.assertEqual(states['identify']['results']['instructions'], 'read-instructions')
+        self.assertEqual(states['read-instructions']['proof'], {'read': 'instructions-quoted'})
+        self.assertEqual(states['read-instructions']['results'], {'read': 'check-instructions'})
+        for state in ('check-instructions', 'route'):
+            self.assertIn(state, request_actions.ACTS)
+
+    def test_the_request_opens_on_the_branch_named(self):
+        """The branch named, taken from the remote, where the request opens and where it is found in progress."""
+        data = {'name': 'acme-identity', 'type': 'feat', 'repos': ['billing-api']}
+        for branch, want, options in (
+            ('feat/lorem-ipsum', 'feat/lorem-ipsum', ['--request', 'acme-identity', '--resume']),
+            (None, 'feat/acme-identity', ['--request', 'acme-identity']),
+        ):
+            given = {**data, **({'wanted_branch': branch} if branch else {})}
+            with self.subTest(branch=branch), mock.patch.object(self.side, 'open', return_value=('refused', {})) as op:
+                request_actions.open_request(self.side, {'data': given, 'history': []})
+                self.assertEqual(op.call_args.args[0], want)
+                self.assertEqual(list(op.call_args.args[2:]), options)
+            with mock.patch.object(self.side, 'works', return_value=[]):
+                found = request_actions.find_progress(self.side, {'data': given})
+            self.assertEqual(found['data']['branch'], want)
+
+
+if __name__ == '__main__':
+    unittest.main()

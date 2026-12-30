@@ -450,7 +450,8 @@
     ["new-request", "identify", "against-rules"],
     ["new-request", "check-request", "contradictions"],
     ["new-request", "compare-rules", "some"],
-    ["request", "check-file", "contradictions"]
+    ["request", "check-file", "contradictions"],
+    ["request", "check-instructions", "contradictions"]
   ],
   "a_request_is_checked_before_its_clone": [
     ["read-file", "check-file"],
@@ -480,5 +481,13 @@
     ["a branch of another request", null, ["pending"], "step1", "feat/other", "refused", "another request"],
     ["this request open on another branch", null, ["pending"], "step1", "feat/lorem-ipsum-2", "refused", "open on feat/mine"],
     ["nothing named", null, ["pending"], "step1", null, "doing", ""]
+  ],
+  "a_branch_named": [
+    ["on the remote of both repositories", ["billing-api", "billing-web"], null, [], "doing", ""],
+    ["missing on the second repository", ["billing-api", "billing-web"], "billing-web", [], "refused", "not on the remote of billing-web"],
+    ["this request open on that same branch", ["billing-api"], null, [["feat/lorem-ipsum", "r/doing/acme-identity.md"]], "doing", ""],
+    ["a work with no request on that branch", ["billing-api"], null, [["feat/lorem-ipsum", ""]], "doing", ""],
+    ["another request's work on that branch", ["billing-api"], null, [["feat/lorem-ipsum", "r/doing/acme-other.md"]], "refused", "another request"],
+    ["this request open on another branch", ["billing-api"], null, [["feat/mine", "r/doing/acme-identity.md"]], "refused", "open on feat/mine"]
   ]
 }
