@@ -32,10 +32,5 @@
     "Open:       {open}",
     "Pending:    <what the person has to act on>",
     "➜ Next: {next}"
-  ],
-  "typedStep": {
-    "other": "{typed} was typed; the index names {current} as current, which runs",
-    "none": "{typed} was typed; the request has no steps, and it runs whole",
-    "done": "{typed} was typed; every step of the request is done"
-  }
+  ]
 }

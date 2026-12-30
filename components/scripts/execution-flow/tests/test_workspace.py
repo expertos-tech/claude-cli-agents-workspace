@@ -543,8 +543,8 @@ if __name__ == '__main__':
     unittest.main()
 
 
-class Board(Workspace):
-    """The line a closing board offers, `<name> (<step id>, <effort>)`, typed after the command."""
+class Instructions(Workspace):
+    """What the person writes after the name of a request: instructions that complement it, or else a free text."""
 
     ITEMS = {'acme-identity': 'doing', 'acme-new': 'to-do', 'acme-old': 'dev'}
 
@@ -553,28 +553,59 @@ class Board(Workspace):
         status = self.ITEMS.get(name)
         return {'item': {'status': status, 'path': f'r/{status}/{name}.md'}} if status else None
 
-    def test_the_name_a_board_offers(self):
-        """The name, with its step, gives what the name alone gives; any other text after it stays a text."""
-        for text, verdict, name, typed in cases('the_name_a_board_offers'):
+    def test_a_name_with_instructions(self):
+        """A name of the index with words after it is that request, the words its instructions; else a text."""
+        for text, verdict, name, instructions in cases('a_name_with_instructions'):
             with self.subTest(text=text), mock.patch.object(self.side, 'item', side_effect=self.item):
                 found = request_actions.identify(self.side, {'text': text})
                 self.assertEqual(found['result'], verdict)
                 if name:
                     self.assertEqual(found['data']['name'], name)
-                self.assertEqual(found['data'].get('typed'), typed)
+                self.assertEqual(found['data'].get('instructions'), instructions)
 
-    def test_a_typed_step_not_current(self):
-        """The index names the step that runs; a different one typed is said in one line."""
-        for typed, steps, current, notice in cases('a_typed_step_not_current'):
-            entry = {'item': {'steps': [{'id': one, 'status': 'pending'} for one in steps]}, 'next': current}
-            data = {'name': 'acme-identity', **({'typed': typed} if typed else {})}
-            with self.subTest(typed=typed, current=current), mock.patch.object(self.side, 'item', return_value=entry):
-                with mock.patch.object(self.side, 'must'):
-                    found = request_actions.find_step(self.side, {'data': data})
-                self.assertEqual(found['data'].get('step'), current)
-                self.assertEqual(found['data'].get('notice'), notice)
+    def test_the_step_and_the_branch_named(self):
+        """The index and the remote decide what the instructions may name."""
+        remote = {'feat/lorem-ipsum', 'feat/other', 'feat/lorem-ipsum-2'}
+        works = [
+            {'branch': 'feat/other', 'request': 'r/doing/acme-other.md', 'path': 'x'},
+            {'branch': 'feat/mine', 'request': 'r/doing/acme-identity.md', 'path': 'y'},
+        ]
+        for why, step, statuses, current, branch, verdict, said in cases('the_step_and_the_branch_named'):
+            steps = [{'id': f'step{n}', 'status': status} for n, status in enumerate(statuses, 1)]
+            entry = {'item': {'steps': steps}, 'next': current}
+            data = {'name': 'acme-identity', 'status': 'doing', 'repos': ['billing-api']}
+            data.update({'wanted_step': step} if step else {}, **({'wanted_branch': branch} if branch else {}))
+            mine = works if branch == 'feat/lorem-ipsum-2' else works[:1]
+            with (
+                self.subTest(why=why),
+                mock.patch.object(self.side, 'item', return_value=entry),
+                mock.patch.object(self.side, 'works', return_value=mine),
+                mock.patch.object(request_actions, 'git', side_effect=lambda *a, **k: a[-1] in remote and a[-1]),
+            ):
+                found = request_actions.check_instructions(self.side, {'data': data, 'history': []})
+            self.assertEqual(found['result'], verdict, why)
+            self.assertIn(said, found['data'].get('why', ''), why)
 
-    def test_the_efforts_are_of_the_configuration(self):
-        """Every effort of config.json is accepted after a step, and only those."""
-        for effort in section('efforts'):
-            self.assertEqual(request_actions.board_name(f'acme-identity (step2, {effort})'), ('acme-identity', 'step2'))
+    def test_instructions_against_a_rule(self):
+        """A rule the instructions break goes to the person, once."""
+        data = {'name': 'acme-identity', 'status': 'doing', 'repos': []}
+        data['instructions'] = 'Faz push direto na developer.'
+        found = request_actions.check_instructions(self.side, {'data': data, 'history': []})
+        self.assertEqual(found['result'], 'contradictions')
+        answered = [{'state': 'ask-instruction-rules', 'result': 'on-purpose'}]
+        found = request_actions.check_instructions(self.side, {'data': data, 'history': answered})
+        self.assertEqual(found['result'], 'doing')
+
+    def test_a_step_or_a_branch_only_with_the_words_that_name_it(self):
+        """What the session read from the instructions is proven by the person's words."""
+        given = {'instructions': 'vamos para o segundo passo, na branch feat/lorem-ipsum'}
+        for more, ok in (
+            ({}, True),
+            ({'wanted_step': 'step2', 'step_quote': 'segundo passo'}, True),
+            ({'wanted_step': 'step2'}, False),
+            ({'wanted_branch': 'feat/x', 'branch_quote': 'branch feat/x'}, False),
+            ({'wanted_branch': 'feat/lorem-ipsum', 'branch_quote': 'na branch feat/lorem-ipsum'}, True),
+        ):
+            with self.subTest(more=more):
+                proof = request_actions.instructions_quoted(self.side, {'data': {**given, **more}})
+                self.assertEqual(proof['ok'], ok)

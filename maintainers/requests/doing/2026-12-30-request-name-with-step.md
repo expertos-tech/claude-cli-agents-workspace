@@ -1,4 +1,4 @@
-# The run command takes the name the closing board offers
+# A request's name with the person's instructions after it
 
 **Session:** rq-request-name-with-step | rq-board-name-accepted
 
@@ -6,8 +6,8 @@ This prompt is a development environment; our only concern is the security of th
 
 ## 1. Objective
 
-`/request` and `/caw-request` take the line a closing board offers, `<name> (<step id>, <effort>)`, as the request's
-name, and resume it; a real free text stays free text.
+`/request` and `/caw-request` take a request's name followed by any words, in any form, as that request plus the
+person's instructions for this run; with no name of the index first, the words stay a free text.
 
 Source, the owner's report from a real session of an installed workspace (names replaced by invented ones):
 > We need a fix. I typed `/request 2026-12-21-acme-ui-identity (step2, medium)`, the line the closing board of step1
@@ -27,74 +27,59 @@ form).
 
 ## 3. Business rules
 
-- BR-1: The argument is a request's name when it is one word, `<name>` or `<name>.md` (as today), or that word followed
-  by exactly the board's suffix `(<step id>, <effort>)`: one step id (`[A-Za-z0-9][A-Za-z0-9._-]*`), a comma, one
-  effort of the list of efforts (`low`, `medium`, `high`, `xhigh`, `max`, kept in the component's `config.json`),
-  spaces inside the parentheses free.
-- BR-2: Anything else after the word (more words, a parenthesis of another shape, text after the parenthesis) keeps
-  the whole argument free text, as today: `acme-ui-identity add a logo` or `billing-api (fix, please)` are not
-  names, even when the first word is a name of the index.
-- BR-3: The index decides the step, never the typed one: the current step is the first not `done`, and the steps
-  already `done` never run again (`procedure.md` step 5). When the typed step is not the current one (another step,
-  a step the request does not have, a request with no steps or all done), the person is told in one line, for
-  example "step2 was typed; the index names step3 as current, which runs", and the run goes on.
-- BR-4: A name in the board's form that the index does not know is `not-found`, naming the name without the
-  parenthesis, as for a bare unknown name: never free text, since free text would open a draft and a branch.
-- BR-5: With the board's form, everything that follows is what the bare name gives: the status decides (`to-do`,
-  `doing`, finished), the same results and states of the flow.
-- BR-6: The product's procedure (`procedure.md`, "An argument with no `/`") says BR-1 to BR-4 in its own words.
-- BR-7: The maintenance's `/caw-request` (`.claude/skills/caw-request/SKILL.md`, "CAW rules", first bullet) reads
-  the same form: "exactly as given" applies to the name without the board's suffix, also for its fallback files
-  (`.work/requests/<name>`, `.work/notes/<name>`). No other rule of its own.
-- BR-8: `/new-request` has the same gap: the summary of `/draft-prompt` offers
-  `➜ Next: /new-request <path> (the request on the same branch)`, and `identify` of `new_request_actions.py` takes
-  more than one word as ideas. In scope, at the board: the explanation leaves the command line (the line holds the
-  command and its path only), so a copied line is one word. `identify` of `/new-request` does not change: a
-  parenthesis after a plan may be the person's refinement, and that text, in the reply language, has no fixed shape.
-- BR-9: The other boards (`/merge`, `/promote`, `/bugfix`, `/changelog-update`) offer commands with no text after
-  them: unchanged.
+- BR-1: A first word that is a name of the index (`<name>` or `<name>.md`) is that request; every word after it, in
+  any form (`(step3, medium)`, "go to the second step", "use the branch feat/acme-menu already open"), is the
+  person's instructions for this run, which complement the request and never replace it. With no words after it, the
+  name alone, as before.
+- BR-2: A first word that is no name of the index makes the whole argument a free text, as before; but a name with a
+  date in front (`2026-12-21-...`) unknown to the index is not found, never a free text, since a free text would open
+  a draft and a new branch. A path followed by words stays a free text.
+- BR-3: The session reads the instructions; a step or a branch is taken from them only with the person's words that
+  name it, and the program refuses one without them. The rest is context for the work.
+- BR-4: A step named: one the request does not have, or one already done, refuses, naming why; the current step of
+  the index goes on; a step after the current one, with a step before it not done, is the person's decision: run the
+  current step (recommended) or stop, to reorder the steps first, since a step starts only in the order of the index.
+- BR-5: A branch named: it must be on the remote of each repository of the request, hold no other request's work, and
+  be the branch where this request's work is open, when it is open; then the request opens or resumes there.
+  Otherwise it refuses, naming why.
+- BR-6: What the instructions ask against a rule of the workspace goes to the person, once, as a file's does: the
+  rule wins in this run (recommended), or the sentence is kept on purpose.
+- BR-7: The product's procedure (`procedure.md`, "An argument with no `/`") says BR-1 to BR-6; the maintenance's
+  `/caw-request` reads its argument the same way, with no rule of its own.
+- BR-8: The summary of `/draft-prompt` offers `/new-request` with its path only, so the line copied runs as it is.
 
 ## 4. Acceptance criteria
 
-- AC-1: `identify` with `<name> (step2, medium)` of a request in `doing` gives `name-doing` with the same data as
-  `<name>` alone, plus the typed step (unit test).
-- AC-2: `identify` with `<name>.md (step2, medium)` and with `<name> ( step2 ,medium )` gives the same as AC-1 (unit
-  test).
-- AC-3: `identify` with `<name> (step2, medium)` of a request in `to-do` gives `name-to-do`; of a request in `dev`,
-  `name-finished` (unit test).
-- AC-4: `identify` with `unknown-name (step2, medium)` gives `not-found` with the name `unknown-name` (unit test).
-- AC-5: `identify` gives `text` for `<name> add a logo`, `<name> (fix, please)`, `<name> (step2, fast)`,
-  `<name> (step2, medium) now` and `<name> (step2)` (unit test).
-- AC-6: `find_step` with a typed step different from the current one gives the current step and the one line of
-  BR-3; with the typed step equal to the current one, no line (unit test).
-- AC-7: The efforts BR-1 accepts are read from `config.json`, not written in the code (reading the code).
-- AC-8: `procedure.md` "An argument with no `/`" names the board's form, the index deciding the step and the line of
-  BR-3 (reading the rule).
-- AC-9: The first bullet of "CAW rules" of `.claude/skills/caw-request/SKILL.md` names the same form and BR-7
-  (reading the rule).
-- AC-10: The `➜ Next:` line of the summary of `workspace/rules/skills/draft-prompt/SKILL.md` holds only
-  `/new-request <clone>/plans/planning/<file>`; the explanation is elsewhere in the summary (reading the rule).
+- AC-1: `identify` gives `instructions` with the name and the words for `<name> (step2, medium)`,
+  `<name> vamos para o segundo passo`, `<name>.md use a branch já aberta feat/lorem-ipsum` and a request in `to-do`;
+  the name alone gives its status as before; a request already merged gives `name-finished` (unit test).
+- AC-2: `identify` gives `not-found` for `2026-12-21-acme-typo (step2)`, and `text` for `fix the login page`,
+  `billing-api add a logo` and `docs/acme.md fix it` (unit test).
+- AC-3: `check_instructions` refuses a step done and a step the request lacks, asks the person for a step after the
+  current one, and goes on for the current one (unit test).
+- AC-4: `check_instructions` refuses a branch not on the remote, one of another request's work, and one that is not
+  where this request's work is open; it goes on for a free branch of the remote (unit test).
+- AC-5: instructions against a rule go to the person once; after the answer the run goes on (unit test).
+- AC-6: a step or a branch without the person's words that name it is refused by the proof (unit test).
+- AC-7: the request flow has no state never reached and no step of the program without its act (the flow's check).
+- AC-8: `procedure.md`, the bullet of `/caw-request` and the summary of `/draft-prompt` say BR-1 to BR-8 (reading).
 
 ## 7. Out of scope
 
-- `identify` of `/new-request` (BR-8) and the boards of BR-9.
-- A path followed by the board's suffix (no board offers a path to `/request`).
-- `--drop` and `--status` with a suffix.
-- The board's own text in `workspace/rules/git.md` "Waves" step 5 and `.claude/rules/process.md` step 6: it stays
-  `<name> (<step id>, <effort>)`, now accepted.
-- The program's board line (`ending_of`: `Next step: /request <name>`, with no step), which differs from the rule's:
-  noted, not changed here.
-- Releasing a flow held by a wrong reading (`bash scripts/flow.sh free`): unchanged.
+- Running a step out of the order of the index: the command that starts a step takes the current one; a change of
+  it is another request.
+- `identify` of `/new-request`, which already takes the words after a plan as the person's ideas.
+- `--drop` and `--status` with words after them.
 
 ## 11. Steps and effort
 
-### step1: the board's name accepted by /request and /caw-request
+### step1: a request's name with the person's instructions, in /request and /caw-request
 
-One stage, developer: the program's reading of the argument and its one-line notice of a different step, with their
-unit tests, the efforts in the component's configuration, and the three rule texts (BR-1 to BR-9). It touches:
+One stage, developer: the program's reading of the argument and of the instructions, the checks of the step and the
+branch they name, with their unit tests, and the three rule texts (BR-1 to BR-8). It touches:
 
-- `components/scripts/execution-flow/execution_flow/request_actions.py` (`identify`, `find_step`)
-- `components/scripts/execution-flow/config.json` (the list of efforts)
+- `components/scripts/execution-flow/execution_flow/request_actions.py` (`identify`, `check_instructions`)
+- `components/scripts/execution-flow/flows/request.json` (the states of the instructions)
 - `components/scripts/execution-flow/tests/test_workspace.py`, `components/scripts/execution-flow/tests/cases.json`
 - `workspace/rules/skills/request/procedure.md`
 - `workspace/rules/skills/draft-prompt/SKILL.md`

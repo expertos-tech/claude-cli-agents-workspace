@@ -552,13 +552,14 @@
       "name": "2026-12-30-request-name-with-step",
       "path": "maintainers/requests/doing/2026-12-30-request-name-with-step.md",
       "status": "doing",
-      "summary": "The run command takes the name the closing board offers",
+      "summary": "A request's name with the person's instructions after it",
       "keywords": [
         "request",
         "flow",
         "argument",
-        "board",
+        "instructions",
         "step",
+        "branch",
         "fix"
       ],
       "created": "2026-12-30",

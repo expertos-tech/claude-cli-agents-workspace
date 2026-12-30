@@ -456,28 +456,29 @@
     ["read-file", "check-file"],
     ["read-request", "check-rules"]
   ],
-  "the_name_a_board_offers": [
-    ["acme-identity (step2, medium)", "name-doing", "acme-identity", "step2"],
-    ["acme-identity.md (step2, medium)", "name-doing", "acme-identity", "step2"],
-    ["acme-identity ( step2 ,medium )", "name-doing", "acme-identity", "step2"],
+  "a_name_with_instructions": [
+    ["acme-identity (step2, medium)", "instructions", "acme-identity", "(step2, medium)"],
+    ["acme-identity vamos para o segundo passo", "instructions", "acme-identity", "vamos para o segundo passo"],
+    ["acme-identity.md use a branch já aberta feat/lorem-ipsum", "instructions", "acme-identity", "use a branch já aberta feat/lorem-ipsum"],
+    ["acme-new (step1, high)", "instructions", "acme-new", "(step1, high)"],
     ["acme-identity", "name-doing", "acme-identity", null],
-    ["acme-new (step1, high)", "name-to-do", "acme-new", "step1"],
-    ["acme-old (step3, low)", "name-finished", "acme-old", "step3"],
-    ["unknown-name (step2, medium)", "not-found", "unknown-name", null],
-    ["acme-identity add a logo", "text", null, null],
-    ["acme-identity (fix, please)", "text", null, null],
-    ["acme-identity (step2, fast)", "text", null, null],
-    ["acme-identity (step2, medium) now", "text", null, null],
-    ["acme-identity (step2)", "text", null, null],
-    ["docs/acme.md (step2, medium)", "text", null, null],
-    ["--status (step2, medium)", "status", null, null]
+    ["acme-old (step3, low)", "name-finished", "acme-old", null],
+    ["2026-12-21-acme-typo (step2)", "not-found", "2026-12-21-acme-typo", null],
+    ["unknown-name", "not-found", "unknown-name", null],
+    ["fix the login page", "text", null, null],
+    ["billing-api add a logo", "text", null, null],
+    ["docs/acme.md fix it", "text", null, null],
+    ["--status", "status", null, null]
   ],
-  "a_typed_step_not_current": [
-    ["step2", ["step1", "step2", "step3"], "step2", null],
-    ["step2", ["step1", "step2", "step3"], "step3", "step2 was typed; the index names step3 as current, which runs"],
-    ["step9", ["step1", "step2"], "step2", "step9 was typed; the index names step2 as current, which runs"],
-    [null, ["step1", "step2"], "step2", null],
-    ["step2", [], null, "step2 was typed; the request has no steps, and it runs whole"],
-    ["step2", ["step1", "step2"], null, "step2 was typed; every step of the request is done"]
+  "the_step_and_the_branch_named": [
+    ["step2 the current one", "step2", ["done", "doing", "pending"], "step2", null, "doing", ""],
+    ["step1 already done", "step1", ["done", "doing"], "step2", null, "refused", "step1 is done"],
+    ["a step it does not have", "step9", ["done", "pending"], "step2", null, "refused", "no step step9"],
+    ["a step after the current one", "step3", ["done", "pending", "pending"], "step2", null, "ask-step", ""],
+    ["a branch on the remote, free", null, ["pending"], "step1", "feat/lorem-ipsum", "doing", ""],
+    ["a branch not on the remote", null, ["pending"], "step1", "feat/missing", "refused", "not on the remote"],
+    ["a branch of another request", null, ["pending"], "step1", "feat/other", "refused", "another request"],
+    ["this request open on another branch", null, ["pending"], "step1", "feat/lorem-ipsum-2", "refused", "open on feat/mine"],
+    ["nothing named", null, ["pending"], "step1", null, "doing", ""]
   ]
 }

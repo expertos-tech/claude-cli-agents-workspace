@@ -7,7 +7,35 @@
     "identify": {
       "who": "program",
       "do": "Read the arguments and the index to know what was asked.",
-      "results": { "text": "classify", "name-to-do": "check-eligible", "name-doing": "find-progress", "name-finished": "say-finished", "not-found": "say-not-found", "file": "read-file", "status": "show-status", "drop": "drop-request" }
+      "results": { "text": "classify", "name-to-do": "check-eligible", "name-doing": "find-progress", "name-finished": "say-finished", "instructions": "read-instructions", "not-found": "say-not-found", "file": "read-file", "status": "show-status", "drop": "drop-request" }
+    },
+    "read-instructions": {
+      "who": "ai",
+      "do": "After the name of the request the person wrote instructions for this run (instructions): they complement the request, never replace it. A step they name: wanted_step, its id in the index (step2), with step_quote, their words that name it. A branch they name: wanted_branch, as written, with branch_quote. Everything else is context for the work, read with the request. Never infer one: a step or a branch their words do not name is not given.",
+      "results": { "read": "check-instructions" },
+      "proof": { "read": "instructions-quoted" }
+    },
+    "check-instructions": {
+      "who": "program",
+      "do": "Check the step and the branch the instructions name against the index and the remote; then the way of the request's status.",
+      "results": { "to-do": "check-eligible", "doing": "find-progress", "ask-step": "ask-step", "contradictions": "ask-instruction-rules", "refused": "say-refused" },
+      "saves": ["current"]
+    },
+    "ask-instruction-rules": {
+      "who": "person",
+      "do": "The instructions ask for what a rule of the workspace forbids. Show each sentence and its rule (contradictions): does the rule win in this run (recommended), or is the sentence kept on purpose? The answer holds to the end of the run.",
+      "results": { "rule-wins": "check-instructions", "on-purpose": "check-instructions" },
+      "needs": { "on-purpose": ["authorized"] }
+    },
+    "ask-step": {
+      "who": "person",
+      "do": "The instructions name the step wanted_step, but the index names current as the current step, with a step before the one named not done. A step runs only in the order of the index: the command that starts a step takes the current one. Run current now (recommended), or stop here, to reorder the steps of the request first?",
+      "results": { "current": "route", "stop": "end" }
+    },
+    "route": {
+      "who": "program",
+      "do": "Go on by the request's status.",
+      "results": { "to-do": "check-eligible", "doing": "find-progress" }
     },
     "classify": {
       "who": "ai",
@@ -151,7 +179,7 @@
     },
     "implement": {
       "who": "ai",
-      "do": "Do what was asked, only in the clones; in a request with steps, only the current step. A notice in the data: say it to the person in one line first. Run no test, lint or build here, by any command: the next step finds and runs them.",
+      "do": "Do what was asked, only in the clones; in a request with steps, only the current step. The person's instructions after the name of the request (instructions), when there, complement it. Run no test, lint or build here, by any command: the next step finds and runs them.",
       "allows": { "write-clone": null },
       "results": { "done": "list-tests", "need-person": "ask-person" },
       "proof": { "done": "clone-changed" }
@@ -357,7 +385,7 @@
     },
     "close": {
       "who": "ai",
-      "do": "Get your final reply ready. It is board, in one text code block, as it is: only what is between < and > is yours to write, in the language of the person; the labels, the lines and the numbers stay, and a line you have nothing for goes. The summary is what the person reads: made has the commits of this work, and earlier the other works of this session, all of it told for who uses the project. Before the board, probe, when there, as it is, in a text code block. renamed, when there: do it first. A notice in the data: one line of the reply. Answer ready first; then it is your final reply.",
+      "do": "Get your final reply ready. It is board, in one text code block, as it is: only what is between < and > is yours to write, in the language of the person; the labels, the lines and the numbers stay, and a line you have nothing for goes. The summary is what the person reads: made has the commits of this work, and earlier the other works of this session, all of it told for who uses the project. Before the board, probe, when there, as it is, in a text code block. renamed, when there: do it first. Answer ready first; then it is your final reply.",
       "results": { "ready": "end" }
     },
     "ask-person": {

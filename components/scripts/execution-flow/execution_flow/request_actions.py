@@ -14,7 +14,7 @@ from .tests_of import keep_proofs, keep_runners, list_all, not_barred, not_passe
 CONFLICT = 3  # the exit of step start with a conflict to resolve, and of a Docker copy whose network collides
 HELD = 3  # the exit of index eligible for a request held by its order, which the person may start anyway
 NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')
-BOARD = re.compile(r'\(\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*,\s*(\S+?)\s*\)')
+DATED = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}-')  # a name of the index starts so: never the first word of a text
 
 
 def result(verdict, /, **data):
@@ -25,45 +25,82 @@ def result(verdict, /, **data):
 # what the program does
 
 
-def board_name(text):
-    """The name and the step of the line a closing board offers, `<name> (<step id>, <effort>)`: (name, step), else
-    None. The effort is one of config.json's efforts; any other text after the name keeps the whole a text."""
-    first, _, rest = text.strip().partition(' ')
-    found = BOARD.fullmatch(rest.strip())
-    if not found or '/' in first or found[2] not in section('efforts'):
-        return None
-    return first, found[1]
-
-
 def identify(side, run):
-    """What was typed: an option, nothing, a name of the index (alone, or as a closing board offers it), a path, or a
-    text."""
+    """What was typed: an option, nothing, a name of the index (alone, or with the person's instructions after it), a
+    path, or a text."""
     words = run['text'].split()
-    board = board_name(run['text']) if len(words) > 1 and not words[0].startswith('--') else None
-    typed = {'typed': board[1]} if board else {}
-    words = [board[0]] if board else words
     if words[:1] == ['--status']:
         return result('status')
     if words[:1] == ['--drop'] and len(words) > 1:
         rest, _by, substitute = ' '.join(words[2:]).partition('--by ')
         return result('drop', name=words[1], reason=rest.strip(), by=substitute.strip())
-    only = words[0] if len(words) == 1 else '.work/request.md' if not words else ''
-    if not only:
+    if not words:
+        words = ['.work/request.md']
+    first, more = words[0], ' '.join(words[1:])
+    if '/' in first:
+        if more:
+            return result('text')
+        found = os.path.isfile(side.path(first))
+        return result('file', file=first) if found else result('not-found', name=first)
+    if not NAME.fullmatch(first):
         return result('text')
-    if '/' in only:
-        found = os.path.isfile(side.path(only))
-        return result('file', file=only) if found else result('not-found', name=only)
-    if not NAME.fullmatch(only):
-        return result('text')
-    name = only[:-3] if only.endswith('.md') else only
+    name = first[:-3] if first.endswith('.md') else first
     shown = side.item('request', name)
     if shown is None:
-        return result('not-found', name=only)
+        return result('not-found', name=first) if not more or DATED.match(name) else result('text')
     status = shown['item']['status']
     data = {'name': name, 'request': shown['item']['path'], 'status': status, 'type': shown['item'].get('type', 'feat')}
     data['repos'] = [repo['name'] for repo in shown['item'].get('repos', [])]
-    data.update(typed)
-    return result({'to-do': 'name-to-do', 'doing': 'name-doing'}.get(status, 'name-finished'), **data)
+    verdict = {'to-do': 'name-to-do', 'doing': 'name-doing'}.get(status, 'name-finished')
+    if more and verdict != 'name-finished':
+        return result('instructions', instructions=more, **data)
+    return result(verdict, **data)
+
+
+def check_instructions(side, run):
+    """The step and the branch the person's instructions name, against the index and the remote: refused with why, a
+    step out of the order of the index for the person to decide, or the way of the request's status."""
+    data = run['data']
+    found = contradictions.find(data.get('instructions', ''), contradictions.load())
+    if found and not any(past.get('state') == 'ask-instruction-rules' for past in run.get('history', [])):
+        return result('contradictions', contradictions=contradictions.named(found))
+    wanted, branch = data.get('wanted_step'), data.get('wanted_branch')
+    if wanted:
+        shown = side.item('request', data['name'])
+        steps = {step['id']: step for step in shown['item'].get('steps', [])}
+        if wanted not in steps:
+            return result('refused', why=f'the request has no step {wanted}: {", ".join(steps) or "no steps"}')
+        if steps[wanted]['status'] == 'done':
+            return result('refused', why=f'{wanted} is done, and a step done never runs again')
+        if wanted != shown.get('next'):
+            return result('ask-step', current=shown.get('next'))
+    if branch:
+        why = branch_refused(side, data, branch)
+        if why:
+            return result('refused', why=why)
+    return route(side, run)
+
+
+def branch_refused(side, data, branch):
+    """Why the branch the instructions name cannot hold this request; '' when it can: it is on the remote of each
+    repository of the request, no other request's work holds it, and this request's work is open on no other."""
+    for repo in data['repos']:
+        folder = side.path(side.config['projects'], side.repo(repo))
+        if not git(folder, 'ls-remote', '--heads', 'origin', branch, check=False):
+            return f'{branch} is not on the remote of {repo}'
+    mine = f'/{data["name"]}.md'
+    for entry in side.works():
+        request = entry.get('request') or ''
+        if entry['branch'] == branch and request and not request.endswith(mine):
+            return f'{branch} holds the work of another request: {request}'
+        if entry['branch'] != branch and request.endswith(mine):
+            return f'the work of this request is open on {entry["branch"]}: close it, or name that branch'
+    return ''
+
+
+def route(side, run):
+    """The way of the request's status."""
+    return result(run['data']['status'])
 
 
 def open_clone(side, run):
@@ -99,7 +136,9 @@ def open_request(side, run):
     options = ['--request', run['data']['name']]
     if any(past['result'] == 'start-anyway' for past in run['history']):
         options.append('--start-anyway')
-    verdict, given = side.open(branch_of(run['data']), as_list(run['data']['repos']), *options)
+    branch = run['data'].get('wanted_branch')
+    options += ['--resume'] if branch else []
+    verdict, given = side.open(branch or branch_of(run['data']), as_list(run['data']['repos']), *options)
     if verdict == 'opened':
         given['request'] = side.item('request', run['data']['name'])['item']['path']
     return result(verdict, **given)
@@ -123,7 +162,7 @@ def find_progress(side, run):
             f'{entry["uncommitted"]} not committed, {entry["not_pushed"]} not pushed'
         )
     repos = [os.path.basename(entry['path']).replace('--', '/') for entry in clones]
-    branch = clones[0]['branch'] if clones else branch_of(run['data'])
+    branch = clones[0]['branch'] if clones else run['data'].get('wanted_branch') or branch_of(run['data'])
     return result('found', work=work, branch=branch, repos=repos or run['data']['repos'], progress=lines or 'no clone')
 
 
@@ -146,26 +185,16 @@ def start_over(side, run):
     return result(verdict, **given)
 
 
-def typed_step(run, kind, current=''):
-    """The one line for the person when the step typed with the name is not the one the index names; else nothing."""
-    typed = run['data'].get('typed')
-    if not typed or typed == current:
-        return {}
-    return {'notice': ending.BOARDS['typedStep'][kind].format(typed=typed, current=current)}
-
-
 def find_step(side, run):
-    """The first step not done, whatever step was typed with the name; a request with one step is recorded here,
-    with no life of a step."""
+    """The first step not done; a request with one step is recorded here, with no life of a step."""
     shown = side.item('request', run['data']['name'])
     steps = shown['item'].get('steps', [])
     if not steps:
-        return result('no-steps', **typed_step(run, 'none'))
+        return result('no-steps')
     current = next((step for step in steps if step['id'] == shown.get('next')), None)
     if current is None:
-        return result('all-done', **typed_step(run, 'done'))
+        return result('all-done')
     data = {'step': current['id'], 'effort': current.get('effort', ''), 'profile': current.get('profile', [])}
-    data.update(typed_step(run, 'other', current['id']))
     if len(steps) > 1:
         return result('step', **data)
     if current['status'] == 'pending':
@@ -420,8 +449,22 @@ def stop_written(side, run):
     return '' if heading in text else f'{run["data"]["request"]} has no section "{heading}<yyyy-mm-dd>"'
 
 
+def instructions_quoted(side, run):
+    """Each step or branch read from the instructions comes with its words, and they are the person's."""
+    text = ' '.join(run['data'].get('instructions', '').split())
+    for value, quote in (('wanted_step', 'step_quote'), ('wanted_branch', 'branch_quote')):
+        if not run['data'].get(value):
+            continue
+        words = ' '.join(str(run['data'].get(quote, '')).split())
+        if not words or words not in text:
+            return {'ok': False, 'why': f'{value} needs {quote}: the words of the instructions that name it'}
+    return {'ok': True}
+
+
 ACTS = {
     'identify': identify,
+    'check-instructions': check_instructions,
+    'route': route,
     'open-clone': open_clone,
     'check-file': check_rules,
     'check-eligible': check_eligible,
@@ -446,6 +489,7 @@ ACTS = {
     'drop-request': drop_request,
 }
 PROOFS = {
+    'instructions-quoted': instructions_quoted,
     'draft-exists': draft_exists,
     'repos-exist': repos_exist,
     'draft-updated': draft_updated,
