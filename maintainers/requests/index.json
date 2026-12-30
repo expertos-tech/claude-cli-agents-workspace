@@ -550,8 +550,8 @@
     {
       "kind": "request",
       "name": "2026-12-30-instructions-proof-answer",
-      "path": "maintainers/requests/to-do/2026-12-30-instructions-proof-answer.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/2026-12-30-instructions-proof-answer.md",
+      "status": "dev",
       "summary": "The proof of the instructions answers as every proof",
       "keywords": [
         "request",
@@ -568,13 +568,25 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-30T21:34:49Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
         }
       ],
       "criticality": "high",
       "priority": "high",
       "target": "both",
       "ready": true,
-      "type": "fix"
+      "type": "fix",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "baf576e0df552e0efda565a80ed648db98719c6c"
+        }
+      ]
     },
     {
       "kind": "request",
