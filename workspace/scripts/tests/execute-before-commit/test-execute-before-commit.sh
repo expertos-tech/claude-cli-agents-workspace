@@ -54,5 +54,16 @@ bash "$SCRIPT" "$REPO" feat/x no-such-branch > /dev/null 2>&1
 rc=$?
 ok "a base not found is refused with 1" "$([ "$rc" -eq 1 ] && echo 0 || echo 1)"
 
+git -C "$REPO" checkout -q --detach
+bash "$SCRIPT" "$REPO" HEAD > /dev/null 2>&1
+rc=$?
+ok "a detached HEAD that is no release path is refused with 1" "$([ "$rc" -eq 1 ] && echo 0 || echo 1)"
+git -C "$REPO" config release.kind release
+out="$(bash "$SCRIPT" "$REPO" HEAD developer)"
+ok "a release path is named HEAD" "$(case "$out" in *"Work branch: HEAD"*"+++ b/b.txt"*) echo 0 ;; *) echo 1 ;; esac)"
+bash "$SCRIPT" "$REPO" feat/x > /dev/null 2>&1
+rc=$?
+ok "a release path is no work branch" "$([ "$rc" -eq 1 ] && echo 0 || echo 1)"
+
 [ "$FAILED" -eq 0 ] || { echo "failed: $FAILED"; exit 1; }
 echo "ok: all"

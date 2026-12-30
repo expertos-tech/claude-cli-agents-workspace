@@ -148,7 +148,19 @@ class RepoMain:
         return fpm.label_of(max(held, key=fv.Tag.key).name) if held else None
 
     def is_version_commit(self, sha, tag, rc_sha):
-        """True when sha is the version commit of tag on the candidate (or on the join of main to it)."""
+        """True when sha is the version commit of tag on the candidate (or on the join of main to it), or the last of
+        the fixes made on it inside its promotion: commits of one parent each."""
+        words = ('log', '--first-parent', '--format=%H%x00%P%x00%s', sha, f'^{rc_sha}')
+        for line in self.reader.read(*words).splitlines():
+            commit, parents, subject = line.split('\0', 2)
+            if subject == f'chore(release): {tag}':
+                return self.built_on(commit, tag, rc_sha)
+            if len(parents.split()) != 1:
+                return False
+        return False
+
+    def built_on(self, sha, tag, rc_sha):
+        """True when sha alone is the version commit of tag on the candidate, or on the join of main to it."""
         subject, parents = self.subject_parents(sha)
         if subject != f'chore(release): {tag}' or len(parents) != 1:
             return False

@@ -98,9 +98,16 @@ class FakeReader:
         return self.counts.get((tip, exclude), 0)
 
     def read(self, *args):
-        """rev-parse <sha>^{tree} and log -1 --format=%s%x00%P <sha>."""
+        """rev-parse <sha>^{tree}, log -1 --format=%s%x00%P <sha> and log --first-parent <sha> ^<sha>."""
         if args[0] == 'rev-parse':
             return self.trees.get(args[1].split('^')[0], 'T-' + args[1]) + '\n'
+        if '--first-parent' in args:
+            sha, out = args[-2], []
+            while sha != args[-1].lstrip('^') and sha in self.commits:
+                subject, parents = self.commits[sha]
+                out.append(f'{sha}\0{" ".join(parents)}\0{subject}\n')
+                sha = parents[0]
+            return ''.join(out)
         subject, parents = self.commits.get(args[-1], ('feat: x', ['P']))
         return f'{subject}\0{" ".join(parents)}\n'
 
@@ -198,6 +205,25 @@ class TestState(unittest.TestCase):
         )
         self.assertEqual(repo(tags, head, ancestors=base | {('M', 'R')}).state()['action'], 'promote')
         self.assertEqual(repo(tags, head, ancestors=base | {('M', 'R')}, remote='').state()['action'], 'promote')
+
+
+class TestVersionCommit(unittest.TestCase):
+    """The version commit of a production on main, alone or with the fixes made on it inside the promotion."""
+
+    def action(self, **commits):
+        """The action of a candidate R whose production main (M) may hold, from the commits given."""
+        tags = {'v1.0.0': 'A', 'v1.1.0-rc.1': 'R'}
+        base = {('R', 'Q'), ('Q', 'D'), ('A', 'M'), ('M', 'Q')}
+        return repo(tags, {}, ancestors=base, commits=commits).state()['action']
+
+    def test_with_and_without_fixes(self):
+        """main at the last of its fixes: its tag is left; not over a merge, nor on another commit."""
+        made, fix = ('chore(release): v1.1.0', ['R']), ('fix: the rate', ['V'])
+        self.assertEqual(self.action(M=made), 'tag')
+        self.assertEqual(self.action(M=('fix: the notes', ['F']), F=fix, V=made), 'tag')
+        self.assertEqual(self.action(M=('Merge x', ['F', 'X']), F=fix, V=made), 'stop')
+        self.assertEqual(self.action(M=fix, V=('chore(release): v1.1.0', ['Z']), Z=('feat: z', ['R'])), 'stop')
+        self.assertEqual(self.action(M=('fix: the rate', ['R'])), 'stop')
 
 
 class TestPlan(unittest.TestCase):

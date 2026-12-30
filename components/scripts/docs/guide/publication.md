@@ -152,6 +152,12 @@ remote tip of the branch below `<target>` (at the last branch, the candidate it 
 order. The branch below and `<target>` move to it together, with the tags, in one atomic push:
 `branch developer <old>..<new> (version commit on developer)` and `branch qa <old>..<new> (fast-forward to developer)`.
 
+A version commit fixed before its publication is published with its fixes: `--ref` the last of them, commits of one
+parent each in one line on the version commit, with no merge. The version commit under them is the one judged (its
+parent, its subject, the cases below), the branches and the tags go to `--ref`, and one line per fix is printed. The
+module `version_commit` answers alone which commit that is (`release_chain`) and whether the fixes added an entry to
+the version a changelog releases (`require_entries`), for a caller that asks it before publishing.
+
 | The case | Then |
 | --- | --- |
 | Its parent is not the remote tip of the branch below (another commit, a merge, or a tip it does not hold) | Refused, exit `1`, nothing pushed: why, and the commands that build it again on the tip (a worktree, a `cherry-pick`, `prove`, `promote`); never a forced push |
@@ -159,6 +165,8 @@ order. The branch below and `<target>` move to it together, with the tags, in on
 | A join of another shape (another tree, other parents), or a join when the tip of `<target>` is an ancestor of the candidate | Refused, exit `1`, nothing pushed; the second: `a join is only for a <last> that holds commits <below> lacks` |
 | `<target>` the last branch, `--ref` a commit in the history of the branch below (not its tip) that holds the tip of `<target>`: a candidate the branch below went past (below) | `<target>` alone moves to it, with its tags; the branch below is not moved, the `kept:` line after the promote line |
 | `<target>` the last branch, `--ref` one commit on such a candidate (its only parent), holding the tip of `<target>`, its subject `chore(release): <tags>`: a version commit made on it (below) | As above; the branch below lacks that commit: the close merge with `--close`, else the way down left pending |
+| `--ref` the last of fixes in one line on a version commit of any case here | Published at `--ref`, a recorded pass of the plan asked on `--ref` itself: a pass on the version commit, or on an earlier fix, does not count |
+| A merge among those commits | Refused as not one commit on the branch below, exit `1`, nothing pushed |
 | Its subject is not `chore(release): <tags>` (but a candidate the branch below went past, whose subject is not read) | Refused, exit `1`, nothing pushed |
 | A branch or a tag the remote holds at its value already (a run stopped after the push of the branches) | Left out of the push, printed `branch <name> <sha> (already on <remote>)` or `tag ... (already on <remote>)`; only what is missing goes |
 | Everything already there | Refused as nothing to promote, exit `1` |
@@ -781,6 +789,7 @@ On stdout, with no clock and no environment in it:
 | `branch <name> <sha> (already on <remote>)` | `promote --ref`: a branch the remote holds at the commit already, left out of the push |
 | `fetched <sha> from <path>` | `--from`: the commit fetched into `<repo>` |
 | `join: <last> <sha> joined to <below> <sha> (a first production: <last> holds commits never homologated)` | `promote --ref`: a version commit built on a join (the version commit of the caller) |
+| `fix: <sha> on the version commit <sha>: <subject>` | `promote --ref`: each fix made on the version commit before its publication, the oldest first |
 | `kept: <below> holds <n> commit(s) after <sha12>: they stay out` | `promote --to <last> --ref`: a candidate the branch below went past, published on the last branch alone (or a version commit on it) |
 | `way down left: <last> holds <n> commit(s) <below> lacks: <command>` | `promote --to <last> --ref`, a version commit on a candidate the branch below went past, without `--close`: the way down left pending |
 | `tag <name> <commit>` | An annotated tag published; with `(already on <remote>)`, a `--tag` the remote holds on that commit, not pushed again |

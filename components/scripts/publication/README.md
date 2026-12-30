@@ -35,7 +35,8 @@ input) with their version tags, and never rewrites what is published.
   the caller's one-line message (`--tag-message <name>=<text>`), or with its name as its message.
 - The caller's version commit (`promote --ref <sha>`): one commit on the remote tip of the branch below, subject
   `chore(release): <tags>`; the branch below and the target move to it together with the tags, in one atomic push,
-  what the remote holds already left out; `--from <path>` fetches it from a work branch path first. The first
+  what the remote holds already left out; `--from <path>` fetches it from a work branch path first. Fixes made on it
+  before the publication, in one line: `<sha>` the last of them, proven, with one `fix: ...` line each. The first
   production of a last branch that holds commits the candidate lacks: the version commit may be built on a join of
   the two remote tips with the candidate's tree (`join: ...`, a first production), published as any version commit.
   A candidate the branch below went past (`promote --to <last> --ref <sha>`, `<sha>` in the history of the branch

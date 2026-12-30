@@ -28,6 +28,7 @@ from .publishing import PENDING
 from .pull import pull_requests
 from .remote import fetch_from, remote_state
 from .sides import foreign_sides
+from .version_commit import release_chain
 from .versions import dotted, tags_of, version_at
 from .waydown import RELEASE, forced, way_down
 
@@ -202,12 +203,14 @@ def fold(updates, more):
 
 
 def join_of(args, flow, target, tip, old, sha):
-    """promote --to the last branch --ref: the join sha is built on, or None. A join is the only parent of sha, with
-    exactly two parents, old (the remote tip of target) and tip (the remote tip of the branch below, the candidate), in
-    any order, and the tree of tip: the first production of a target that holds commits the candidate lacks."""
+    """promote --to the last branch --ref: the join sha is built on, or None. A join is the only parent of the version
+    commit of sha (release_chain), with exactly two parents, old (the remote tip of target) and tip (the remote tip of
+    the branch below, the candidate), in any order, and the tree of tip:
+    the first production of a target that holds commits the candidate lacks."""
     repo = args.repo
     if target != flow['branches'][-1] or old == tip:
         return None
+    sha = release_chain(repo, sha, tip)[0]
     parents = git(repo, 'rev-list', '--parents', '-n', '1', sha).stdout.split()[1:]
     if len(parents) != 1:
         return None
@@ -219,10 +222,11 @@ def join_of(args, flow, target, tip, old, sha):
 
 
 def built_on(args, flow, source, target, tip, old, sha, join=None):
-    """promote --ref: sha must be one commit on tip, the remote tip of source, its only parent, or on join (join_of),
-    when target holds commits source lacks; otherwise refused, with why and the commands that build it again (never a
-    forced push)."""
+    """promote --ref: the version commit of sha (release_chain: sha itself, or the commit its fixes are on) must be one
+    commit on tip, the remote tip of source, its only parent, or on join (join_of), when target holds commits source
+    lacks; otherwise refused, with why and the commands that build it again (never a forced push)."""
     repo, remote = args.repo, flow['remote']
+    last, sha = sha, release_chain(repo, sha, tip)[0]
     parents = git(repo, 'rev-list', '--parents', '-n', '1', sha).stdout.split()[1:]
     if parents == [tip]:
         return
@@ -234,34 +238,39 @@ def built_on(args, flow, source, target, tip, old, sha, join=None):
                 [f'build the version commit on {remote}/{source} ({short(tip)}) itself, prove it and promote it'],
             )
         return
+    picked = sha if last == sha else f'{sha}^..{last}'
     again = [
         f'build the version commit again on {remote}/{source} ({short(tip)}), prove it and promote it:',
         f'  git -C {shlex.quote(repo)} worktree add --detach <path> {tip}',
-        f'  git -C <path> cherry-pick {sha}  # or make the version commit there again',
+        f'  git -C <path> cherry-pick {picked}  # or make the version commit there again',
         '  ' + command(args, 'prove', '--commit', '<new>', '--base', old, plan=True).replace("'<new>'", '<new>'),
         '  ' + command(args, 'promote', '--to', target, '--ref', '<new>', plan=True).replace("'<new>'", '<new>'),
     ]
-    if not ancestor(repo, tip, sha):
+    if not ancestor(repo, tip, last):
         raise Refused(
-            f'--ref {short(sha)} is not built on {remote}/{source} ({short(tip)}): publishing it would drop '
-            f'the {commits(count(repo, sha, tip))} of {source} it lacks, and this script never forces a push',
+            f'--ref {short(last)} is not built on {remote}/{source} ({short(tip)}): publishing it would drop '
+            f'the {commits(count(repo, last, tip))} of {source} it lacks, and this script never forces a push',
             again,
         )
     said = ', '.join(short(p) for p in parents) or 'none'
     raise Refused(
-        f'--ref {short(sha)} is not one commit on {remote}/{source} ({short(tip)}): its parents are {said}', again
+        f'--ref {short(last)} is not one commit on {remote}/{source} ({short(tip)}), nor fixes in one line on one: '
+        + (f'its parents are {said}' if last == sha else f'the parents of its version commit {short(sha)} are {said}'),
+        again,
     )
 
 
 def past_candidate(repo, flow, target, tip, sha):
     """promote --to the last branch --ref: the candidate the branch below went past that sha publishes, or None: sha
     itself, a commit of the history of tip (the remote tip of the branch below) other than tip; or the only parent of
-    sha, a commit of that history other than tip, when sha is a version commit made on that candidate (its subject
-    chore(release): ..., judged in full by promote_ref as on any version commit); any other commit on it: None."""
+    the version commit of sha (release_chain: sha, or the commit its fixes are on), a commit of that history other than
+    tip, when that is a version commit made on that candidate (its subject chore(release): ..., judged in full by
+    promote_ref as on any version commit); any other commit on it: None."""
     if target != flow['branches'][-1] or sha == tip:
         return None
     if ancestor(repo, sha, tip):
         return sha
+    sha = release_chain(repo, sha, tip)[0]
     parents = git(repo, 'rev-list', '--parents', '-n', '1', sha).stdout.split()[1:]
     subject = git(repo, 'log', '-1', '--format=%s', sha).stdout.strip()
     if len(parents) == 1 and parents[0] != tip and subject.startswith(RELEASE) and ancestor(repo, parents[0], tip):
@@ -278,9 +287,10 @@ def went_past(args, flow, source, target, tip, old, sha):
 
 
 def promote_ref(args, flow, state, run, source, target, sha, order):
-    """promote --ref: the branch below --to and --to move together to the version commit sha, with the tags, in one
-    atomic push; a branch or a tag the remote holds at its value already is left out, so a run resumes by the state
-    of the remote. A candidate the branch below went past (went_past, --to the last branch), sha itself (any commit,
+    """promote --ref: the branch below --to and --to move together to the version commit sha, or to the last of the
+    fixes made on it (release_chain), with the tags, in one atomic push; a branch or a tag the remote holds at its
+    value already is left out, so a run resumes by the state of the remote. A candidate the branch below went past
+    (went_past, --to the last branch), sha itself (any commit,
     its subject not read) or a version commit on it (its subject judged as above): only --to moves to sha, with its
     tags; the branch below keeps the commits after the candidate (kept: ...). A version commit on it, without --close:
     the closing check judges the branch below holding the candidate and leaves the way down of that commit out,
@@ -290,7 +300,8 @@ def promote_ref(args, flow, state, run, source, target, sha, order):
     join, past, above, squashed = ref_judged(args, flow, heads, source, target, tip, old, sha)
     tags, present, reuse, what = ref_tags(args, flow, state, target, old, sha)
     names = sorted(name for name, _sha in tags + present)
-    ref_subject(repo, sha, names, past, above)
+    made, fixes = (sha, []) if past and not above else release_chain(repo, sha, tip if tip != sha else None)
+    ref_subject(repo, made, names, past, above)
     moves = [(source, f'version commit on {source}'), (target, f'fast-forward to {source}')]
     if past:
         moves = [(target, f'fast-forward to {short(sha)} of {source}')]
@@ -311,6 +322,9 @@ def promote_ref(args, flow, state, run, source, target, sha, order):
     )
     if updates or tags:
         logged(args, 'tested', run, source, target, sha)
+        for fix in fixes:
+            subject = git(repo, 'log', '-1', '--format=%s', fix).stdout.strip()
+            print(f'fix: {short(fix)} on the version commit {short(made)}: {subject}')
         ref_lines(args, source, target, tip, old, sha, (join, past, above), what)
     for name, _how in moves:
         if heads[name] == sha:

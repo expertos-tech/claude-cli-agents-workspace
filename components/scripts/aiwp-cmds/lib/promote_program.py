@@ -19,6 +19,7 @@ import sys
 import order_bridge
 from release_basics import Exit, captured, fetch, git, refuse, remote_tip, rev, shows, today
 from release_closing import promotion_closing
+from release_fix import reopened_at, resumed_fixes, route, standing
 from release_log import (
     merged_ref,
     opened_version,
@@ -103,7 +104,8 @@ def program_plan(ctx, projects, majors, target='qa', pins=(), sources=None):
             'the promotion stops before anything changes (above); settle it and run '
             f'{ctx.publication["orders"]["commands"]["promote"]} {target} again'
         )
-    return plan_rows(out, target)
+    rows = plan_rows(out, target)
+    return resumed_fixes(ctx, rows, sources) if target == 'qa' and sources else rows
 
 
 def reopened(ctx, log, src, run, branch, tag, sha):
@@ -127,7 +129,7 @@ def program_open(ctx, argv, projects, majors):
     for _, src in repos:
         fetch(src, ctx.remote)
     sources = dict(repos)
-    made, rows = 0, program_plan(ctx, projects, majors)
+    made, rows = 0, program_plan(ctx, projects, majors, sources=sources)
     for row in rows:
         path, action, tag, sha = row['path'], row['action'], row['tag'], row['sha']
         src = sources.get(path) or os.path.realpath(ctx.profile.path(path))
@@ -136,6 +138,7 @@ def program_open(ctx, argv, projects, majors):
             made += 1
             before = version_logged(ctx.log(src), src, tag, sha)
             if before is not None:
+                before = reopened_at(ctx, src, path, 'qa', before)
                 print(f'version: {path}: {tag}, commit {before[:12]} on developer {sha[:12]} (made before: its log)')
                 reopened(ctx, ctx.log(src), src, 'promote qa', 'developer', tag, before)
                 print(f'prove: {ctx.command} prove {path} {before} --test <its build command> | --untested')
@@ -208,21 +211,9 @@ def program_prove(ctx, argv, repo, sha, command):
     words += [*ctx.lock_words(folder), '--log', log]
     code = shows(ctx.pub(*words))
     if code != 0:
-        if target == 'qa':
-            what, how = (
-                'the build',
-                (
-                    'the normal flow, a fix/<slug> branch opened from developer and its merge, then '
-                    'prove it again and promote qa again (it goes on from where it stopped)'
-                ),
-            )
-        else:
-            what, how = (
-                'the full suites',
-                ('a fix of qa (a new candidate of qa), then prove it and promote main again, on that candidate'),
-            )
+        what = 'the build' if target == 'qa' else 'the full suites'
         print(f'error: {what} of {path} failed on {commit[:12]} (exit {code}); nothing moved on {target} and nothing '
-              f'is tagged: fix it by {how}', file=sys.stderr)  # fmt: skip
+              f'is tagged: {route(ctx, target, path)}', file=sys.stderr)  # fmt: skip
         return code
     run = 'plan' if command is not None else 'plan untested'
     code, out, err = captured(ctx.pub('log', log, 'recorded', '--repo', src, '--run', run, '--branch', target,
@@ -245,7 +236,7 @@ def program_publish(ctx, argv, projects):
         fetch(src, ctx.remote)
     sources = dict(repos)
     follow = []
-    rows, report, missing, publish = program_plan(ctx, projects, []), [], [], []
+    rows, report, missing, publish = program_plan(ctx, projects, [], sources=sources), [], [], []
     for row in rows:
         path, action, tag, sha = row['path'], row['action'], row['tag'], row['sha']
         src = sources.get(path) or os.path.realpath(ctx.profile.path(path))
@@ -261,6 +252,7 @@ def program_publish(ctx, argv, projects):
                 taken_tag(ctx, log, src, sha)
                 refuse(f'no version commit of {tag} on developer {sha[:12]} in {path}: {ctx.command} promote qa --open '
                        f'{" ".join(projects)} makes it; nothing moved')  # fmt: skip
+            commit = standing(ctx, src, path, 'qa', commit)
         elif action in ('push', 'tag', 'done'):
             commit = sha
         elif action == 'reuse':

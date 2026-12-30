@@ -55,6 +55,98 @@ rc_is 1
 has "nothing to promote"
 hasnt "v1.1.0-rc.2"
 
+CASE='ref-fixes-on-the-version-commit'
+fresh ref-fixes
+version_commit v1.1.0-rc.1
+prove "$vc" origin/qa
+change rates.txt rate=3 "fix: the rate"
+change notes.txt n "fix: the notes"
+last="$(g rev-parse HEAD)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$last"
+rc_is 1
+has "${last:0:7} has no recorded pass"
+prove "$last" origin/qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$last"
+rc_is 0
+has "on the version commit ${vc:0:7}: fix: the rate"
+has "on the version commit ${vc:0:7}: fix: the notes"
+has "published: 2 branches and 1 tag to origin in one atomic push"
+has "closing check: passed"
+same "$(remote_sha developer)" "$last" "developer"
+same "$(remote_sha qa)" "$last" "qa"
+same "$(remote_sha 'v1.1.0-rc.1^{commit}')" "$last" "the tag"
+
+CASE='ref-fixes-resume-by-the-remote-state'
+fresh ref-fixes-resume
+version_commit v1.1.0-rc.1
+change rates.txt rate=3 "fix: the rate"
+last="$(g rev-parse HEAD)"
+prove "$last" origin/qa
+g push -q origin "$last:refs/heads/developer" "$last:refs/heads/qa"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$last" --tag v1.1.0-rc.1
+rc_is 0
+has "published: 0 branches and 1 tag"
+same "$(remote_sha 'v1.1.0-rc.1^{commit}')" "$last" "the tag"
+
+CASE='ref-fixes-refused-with-a-merge-or-off-the-tip'
+fresh ref-fixes-merge
+version_commit v1.1.0-rc.1
+g switch -q -c side
+change side.txt s "fix: aside"
+g switch -q developer
+change rates.txt rate=3 "fix: the rate"
+g merge -q --no-ff -m "Merge side" side
+last="$(g rev-parse HEAD)"
+prove "$last" origin/qa
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$last"
+rc_is 1
+has "is not one commit on origin/developer"
+same "$(refs)" "$before" "refs changed"
+fresh ref-fixes-off
+change early.txt e "feat: not on the remote"
+version 1.1.0
+change notes.txt n "chore(release): v1.1.0-rc.1"
+change rates.txt rate=3 "fix: the rate"
+last="$(g rev-parse HEAD)"
+prove "$last" origin/qa
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$last"
+rc_is 1
+has "is not one commit on origin/developer"
+has "the parents of its version commit"
+same "$(refs)" "$before" "refs changed"
+
+CASE='ref-fixes-on-the-production'
+fresh ref-fixes-main
+to_qa
+rc="$(remote_sha qa)"
+change version.txt 1.1.0 "chore(release): v1.1.0"
+change rates.txt rate=3 "fix: the rate"
+last="$(g rev-parse HEAD)"
+prove "$last" origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$last" --close
+rc_is 0
+has "closing check: passed"
+same "$(remote_sha main)" "$last" "main"
+same "$(remote_sha qa)" "$last" "qa"
+same "$(remote_sha developer)" "$last" "developer"
+same "$(remote_sha 'v1.1.0^{commit}')" "$last" "the tag"
+
+CASE='ref-fixes-on-a-past-candidate'
+past_version ref-fixes-past
+g switch -q --detach "$vc"
+change rates.txt rate=9 "fix: the rate"
+last="$(g rev-parse HEAD)"
+g switch -q developer
+prove "$last" origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$last" --close
+rc_is 0
+has "kept: qa holds 1 commit after ${rc:0:12}: they stay out"
+has "closing check: passed"
+same "$(remote_sha main)" "$last" "main"
+if git -C "$O" merge-base --is-ancestor "$last" developer; then ok; else bad "developer lacks the fix"; fi
+
 CASE='ref-promote-refused-off-the-tip'
 fresh ref-off
 version_commit v1.1.0-rc.1

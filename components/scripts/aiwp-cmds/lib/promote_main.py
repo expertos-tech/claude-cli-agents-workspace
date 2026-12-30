@@ -19,6 +19,7 @@ import order_bridge
 from promote_program import program_plan, program_repos, reopened
 from release_basics import Exit, captured, fetch, refuse, remote_tip, shows, today
 from release_closing import production_closing
+from release_fix import reopened_at, route, standing
 from release_log import DUE, main_version_logged, merged_ref, proven
 from release_programs import close_program, documents, lock_commands, merge_config
 from release_steps import left_pending, publish_step, release_requests, resumes
@@ -53,6 +54,7 @@ def program_open_main(ctx, argv, projects, pins, given):
             main = row['main'] if row['main'] not in ('', '-') else ''
             before = main_version_logged(log, src, tag, sha, main)
             if before is not None:
+                before = reopened_at(ctx, src, path, 'main', before)
                 print(f'version: {path}: {tag}, commit {before[:12]} on {row["rc"]} (made before: its log)')
                 reopened(ctx, log, src, 'promote main', 'qa', tag, before)
                 print(f'prove: {ctx.command} prove {path} {before} --test <its full suite> | --untested')
@@ -124,7 +126,7 @@ def program_publish_main(ctx, argv, projects, given):
     rows = program_plan(ctx, projects, [], 'main', (), sources)
     locks = lock_commands(ctx, repos, given)
     report, missing, publish, closes, untested, failed = production_rows(ctx, projects, rows, sources)
-    if production_stops(missing, failed, publish, closes, report):
+    if production_stops(ctx, missing, failed, publish, closes, report):
         return 1
     words = production_dry_runs(ctx, publish, locks)
     if ctx.dry_run:
@@ -165,6 +167,7 @@ def production_rows(ctx, projects, rows, sources):
             if commit is None:
                 refuse(f'no version commit of {tag} on {row["rc"]} in {path}: {ctx.command} promote main --open '
                        f'{" ".join(projects)} makes it; nothing moved')  # fmt: skip
+            commit = standing(ctx, src, path, 'main', commit)
         elif action == 'tag':
             commit = merged_ref(log, src, sha) or sha
         elif action == 'resume':
@@ -193,7 +196,7 @@ def production_rows(ctx, projects, rows, sources):
     return report, missing, publish, closes, untested, failed
 
 
-def production_stops(missing, failed, publish, closes, report):
+def production_stops(ctx, missing, failed, publish, closes, report):
     """Whether the production stops before anything moves, with exit 1, its reason said: a commit with no proof (each
     prove line said), or nothing to promote (the report said); documents with findings are refused."""
     if missing:
@@ -205,8 +208,7 @@ def production_stops(missing, failed, publish, closes, report):
         return True
     if failed:
         refuse(f'the documents of {" ".join(failed)} have findings (above); nothing moved on main and nothing is '
-               'tagged: fix it by a fix of qa (a new candidate of qa), then the promotion to main again, on that '
-               'candidate')  # fmt: skip
+               f'tagged: {route(ctx, "main", *failed)}')  # fmt: skip
     if not publish and not closes and not any(line.startswith('  ') and ': reused ' in line for line in report):
         print('nothing to promote: no repository goes to production (above)')
         for line in report:

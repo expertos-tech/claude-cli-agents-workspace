@@ -148,6 +148,7 @@ bash ./aiwp-cmds/aiwp-cmds.sh --profile <profile> close 2026-12-07-add-export
 TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_line.py        # the command line, each command as workbranch gets it
 TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_bridges.py     # the bridges of lib/, the index in the terms of workbranch
 TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_promotions.py  # promote and prove, the pull request, the orders of a session
+TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_promotion_fixes.py  # a fix made inside a promotion, on a real repository
 TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_fixes.py       # bugfix: a fix, its way down, its records; a fix with no path
 TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_direct.py      # the promotion straight from developer to main
 TMPDIR=<folder> python3 -I ./aiwp-cmds/tests/test_command_major.py       # a promotion to qa opened with --major, published

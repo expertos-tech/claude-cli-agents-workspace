@@ -695,6 +695,7 @@ test_version_programs() {
   version_of_a_fix_and_of_direct
   version_of_the_maintenance
   guides_of_a_promotion
+  fixes_of_a_promotion
   documents_of_a_production
 }
 
@@ -889,6 +890,44 @@ EOF
   rc_is 1
   has "error: workspace/migrations/0.2.5.md named for a version no group of this publication gets"
   has "(workspace/CHANGELOG.md: 0.4.0 Export; 0.3.1 (in qa))"
+  mv "$T/git.kept" "$T/bin/git"
+}
+
+# The changelogs the fixes made inside a promotion need an entry in: the product's, the maintenance's, both, the
+# maintenance's for a record path alone; the product changed with no product tag: refused, with the way out.
+fixes_of_a_promotion() {
+  local caw=(--engine "$T/engine.py" --remote origin --base developer --series vm --changelog CHANGELOG.md
+    --product-series v --product-changelog workspace/CHANGELOG.md --product-version workspace/VERSION
+    --product-path workspace/ --migrations workspace/migrations)
+  mv "$T/bin/git" "$T/git.kept"
+  cat >"$T/bin/git" <<EOF
+#!/usr/bin/env bash
+case " \$* " in
+  *":(exclude)"*) cat "$T/flags/own" ;;
+  *" rev-list --count "*) cat "$T/flags/product" ;;
+esac
+EOF
+  chmod +x "$T/bin/git"
+  local product own tags want
+  while IFS='|' read -r product own tags want; do
+    flag product "$product"
+    flag own "$own"
+    run caw-version.sh "${caw[@]}" fixes qa --path "$T" --start x --tags "$tags"
+    rc_is 0
+    is "${want//;/$'\n'}"
+  done <<'EOF'
+1|0|v1.0.0-rc.1 vm1.0.0-rc.1|changelog=workspace/CHANGELOG.md
+1|1|v1.0.0-rc.1 vm1.0.0-rc.1|changelog=workspace/CHANGELOG.md;changelog=CHANGELOG.md
+0|1|vm1.0.0-rc.1|changelog=CHANGELOG.md
+0|0|vm1.0.0-rc.1|changelog=CHANGELOG.md
+EOF
+  flag product 1
+  run caw-version.sh "${caw[@]}" fixes main --path "$T" --start x --tags vm1.0.0
+  rc_is 1
+  has "this promotion gives it no version (vm1.0.0): cancel the promotion"
+  run caw-version.sh "${caw[@]}" fixes main --start x --tags vm1.0.0
+  rc_is 2
+  has "fixes needs --path"
   mv "$T/git.kept" "$T/bin/git"
 }
 

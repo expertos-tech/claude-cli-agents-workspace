@@ -20,6 +20,8 @@ from down_paths import close_slug, conflict_in, stopped_down, waiting_steps, way
 from down_steps import run_down
 from release_basics import TIMEOUT, Exit, captured, fetch, git, refuse, remote_tip, rev, shows, today
 from release_closing import session_closing
+from release_fix import changelog_entries, data_root_untouched, route
+from release_log import version_under
 from release_plans import plan_commands, plan_program, version_lines
 from release_programs import documents, merge_config
 from release_steps import NO_PROOF, index_in, left_pending, publish_step
@@ -125,7 +127,8 @@ def session_open(ctx, argv, target):
 
 
 def session_commit(ctx, work, sha, verb, target=None):
-    """(the release path's entry, the commit) of a work whose release path holds the version commit sha at HEAD."""
+    """(the release path's entry, the commit) of a work whose release path holds sha at HEAD: the version commit, or
+    the last of the fixes made on it."""
     entry = release_entry(ctx, work, target)
     if entry.get('uncommitted'):
         refuse(f'the release path has files not committed: commit them in "chore(release): {entry.get("tags")}" '
@@ -137,6 +140,25 @@ def session_commit(ctx, work, sha, verb, target=None):
             f'version commit, or prove HEAD and run them again on it; nothing {verb}'
         )
     return entry, commit
+
+
+def session_fixes(ctx, entry, commit, target, verb):
+    """The version commit under the commit of a release path, the fixes made on it checked: nothing of the data root,
+    and the entry of each in every changelog the version program names for what they change (refused by it when they
+    change what the promotion gives no version)."""
+    path = entry['path']
+    made = version_under(path, commit)
+    if made == commit:
+        return made
+    data_root_untouched(ctx, path, made, commit, verb)
+    code, out, err = captured(ctx.version('fixes', target, '--path', path, '--start', made, '--tags',
+                                          entry.get('tags') or ''))  # fmt: skip
+    if code != 0:
+        sys.stderr.write(err)
+        refuse(f'the fixes on the version commit {made[:12]} cannot be published (above); nothing {verb}')
+    changelog_entries(path, [line.partition('=')[2] for line in out.splitlines() if line.startswith('changelog=')],
+                      made, commit, verb)  # fmt: skip
+    return made
 
 
 def to_root(ctx, entry, commit):
@@ -153,6 +175,7 @@ def session_prove(ctx, work, sha):
     """prove <work> <sha>: the plan of the release path's target on its commit, against the remote's tip of it."""
     entry, commit = session_commit(ctx, work, sha, 'proven')
     target = entry.get('flow') or 'qa'
+    session_fixes(ctx, entry, commit, target, 'proven')
     root = ctx.root
     fetch(root, ctx.remote, tags=False)
     to_root(ctx, entry, commit)
@@ -163,8 +186,11 @@ def session_prove(ctx, work, sha):
              '--base', base]  # fmt: skip
     if ctx.dry_run:
         return shows(ctx.pub(*words, '--dry-run'))
-    return shows(ctx.pub(*words, *ctx.lock_words(folder), '--log',
-                         ctx.log(root, target)))  # fmt: skip
+    code = shows(ctx.pub(*words, *ctx.lock_words(folder), '--log', ctx.log(root, target)))
+    if code != 0:
+        print(f'error: the proof of {commit[:12]} did not pass; nothing moved on {target}: {route(ctx, target, work)}',
+              file=sys.stderr)  # fmt: skip
+    return code
 
 
 def candidate_of(root, commit):
@@ -193,9 +219,10 @@ def session_publish(ctx, argv, target, work, sha):
                 code, lines = run_down(ctx, root, work, [], (lower, path), False, production=True)
                 if code != 0:
                     return stopped_down(ctx, root, work, lines, code, close_slug(entry), production=True)
-    parent = candidate_of(entry['path'], commit) if target == 'main' else rev(entry['path'], f'{commit}^')
+    made = session_fixes(ctx, entry, commit, target, 'moved')
+    parent = candidate_of(entry['path'], made) if target == 'main' else rev(entry['path'], f'{made}^')
     name = os.path.basename(entry['path'])
-    code = shows(ctx.workbranch('release', target, '--at', f'{name}={parent}', '--check', commit, '--stage',
+    code = shows(ctx.workbranch('release', target, '--at', f'{name}={parent}', '--check', made, '--stage',
                                 entry['path'])) if index_in(ctx, entry['path']) else 0  # fmt: skip
     if code != 0:
         refuse(
@@ -226,8 +253,7 @@ def session_publish(ctx, argv, target, work, sha):
         main = remote_tip(root, ctx.remote, 'main')
         if main != commit and not documents(ctx, root, main, commit):
             refuse('the documents of the production have findings (above); nothing moved on main and nothing is '
-                   'tagged: fix it by a fix of qa (a new candidate of qa), then the promotion to main again, on that '
-                   'candidate')  # fmt: skip
+                   f'tagged: {route(ctx, target, work)}')  # fmt: skip
         config = merge_config(ctx, root)
         words += ['--close', *(['--merge-config', config] if config else [])]
     words += ctx.pull_request(root, target)

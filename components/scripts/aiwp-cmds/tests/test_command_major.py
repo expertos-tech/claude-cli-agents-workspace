@@ -43,7 +43,10 @@ class OpenedVersion(unittest.TestCase):
 
     def test_the_newest_version_on_the_base(self):
         """The newest entry whose commit's parent is the base, with its tag; another base, none."""
-        with mock.patch.object(release_log, 'rev', side_effect=lambda _src, ref: self.parents.get(ref, '')):
+        with (
+            mock.patch.object(release_log, 'rev', side_effect=lambda _src, ref: self.parents.get(ref, '')),
+            mock.patch.object(release_log, 'version_under', side_effect=lambda _src, sha: sha),
+        ):
             self.assertEqual(release_log.opened_version(self.log, 'src', BASE), ('v2.0.0-rc.1', MAJOR))
             self.assertIsNone(release_log.opened_version(self.log, 'src', 'a' * 40))
             self.assertIsNone(release_log.opened_version(os.path.join(self.folder, 'none.log'), 'src', BASE))
@@ -65,6 +68,7 @@ class PublishAMajor(unittest.TestCase):
             mock.patch.object(promote_program, 'program_plan', return_value=[row]),
             mock.patch.object(promote_program, 'version_logged', return_value=None),
             mock.patch.object(promote_program, 'opened_version', return_value=opened),
+            mock.patch.object(promote_program, 'standing', side_effect=lambda *words: words[-1]),
             mock.patch.object(promote_program, 'taken_tag') as taken,
             mock.patch.object(promote_program, 'proven', return_value=proof),
             redirect_stdout(io.StringIO()),

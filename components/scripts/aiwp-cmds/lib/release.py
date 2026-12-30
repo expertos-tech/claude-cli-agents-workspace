@@ -41,6 +41,12 @@ promote, version "program":
                                                          repository tags each item changed, <item>/vX.Y.Z), promoted
                                                          straight from developer to main in one call (lib/direct.py);
                                                          a call never mixes them with projects
+  promote qa|main --fix <repo>                           a defect found before the publication, fixed by the person's
+                                                         decision: the release path <date>-promote-<target>-<repo> at
+                                                         the version commit of that repository, where the fix is
+                                                         committed (its entry in the changelog of that version); prove
+                                                         <that work> <sha> then makes its last commit the one published
+                                                         (lib/release_fix.py)
 promote, version "session":
   promote qa|main --open                                 the order, the lock, the fetch, the refusals before anything
                                                          is created, the release path <date>-promote-<target>, dated by
@@ -52,7 +58,9 @@ promote, version "session":
                                                          the release path's commit, against the remote's tip of it
   promote qa|main <work> <sha>                           the release path's version commit, its requests checked (main:
                                                          its candidate still the newest of qa, its documents proven),
-                                                         then published with its tags (main: and the close)
+                                                         then published with its tags (main: and the close); <sha>:
+                                                         the version commit, or the last of the fixes the person had
+                                                         made on it in the release path, each in its changelog
 bugfix, both layouts: bugfix plan <work> and bugfix publish <work> (by "program": [--test <repo>=<command>]...
 [--untested <repo>]...). The fix of a work is its paths on one fix-qa/<slug> or fix-main/<slug> branch, based on the
 branch it fixes. By "program": plan prints what each repository publishes (the version program's fix-plan); publish
@@ -106,6 +114,7 @@ from promote_session import session_open, session_prove, session_publish  # noqa
 from release_basics import Exit, captured, fetch, git, refuse, remote_tip, repo_word, shows, today  # noqa: E402, F401
 from release_closing import promotion_closing  # noqa: E402, F401
 from release_context import lock_folder  # noqa: E402
+from release_fix import FIX_WORK, fix_open, fix_ready  # noqa: E402
 from release_log import version_logged  # noqa: E402, F401
 from release_plans import write_plan  # noqa: E402, F401
 from release_steps import publish_step, release_requests  # noqa: E402, F401
@@ -203,7 +212,8 @@ VERBS = ('plan', 'publish', 'down', 'analyze', 'migration')
 USAGE = {
     'program': 'usage: promote qa|main --plan [<project>...] | promote qa --open <project>... [--major <repo>]... | '
     'promote main --open <project>... [--rc <repo>=<tag>]... [--lock <repo>=<command>]... | promote qa <project>... | '
-    'promote main <project>... [--lock <repo>=<command>]...; prove <repo> <sha> --test <command> | --untested',
+    'promote main <project>... [--lock <repo>=<command>]... | promote qa|main --fix <repo>; prove <repo>|<fix work> '
+    '<sha> --test <command> | --untested',
     'session': 'usage: promote qa|main --open | promote qa|main <work> <sha>; prove <work> <sha>',
     'bugfix': {
         'program': 'usage: bugfix plan|down|analyze <work> | bugfix publish <work> [--test <repo>=<command>]... '
@@ -236,6 +246,10 @@ def promote(ctx, argv, words):
         if code == 0 and target == 'main' and not rest[1:] and direct.settings(ctx):
             direct.listing(ctx, [])  # the repositories of the kind after the projects; what it says stands alone
         return code
+    if rest[:1] == ['--fix']:
+        if len(rest) != 2 or not rest[1] or rest[1].startswith('-') or direct.is_direct(ctx, rest[1:]):
+            refuse(f'usage: promote {target} --fix <repo>: the release path of one repository of the promotion', 2)
+        return fix_open(ctx, target, repo_word(rest[1]))
     if direct.is_direct(ctx, rest):
         return direct.no_qa(ctx, rest) if target == 'qa' else direct.promote(ctx, argv, rest)
     opened, projects, majors, pins, locks = rest[:1] == ['--open'], [], [], [], {}
@@ -293,6 +307,8 @@ def prove(ctx, words):
         if len(rest) == 2 and rest[0] == '--test' and rest[1].strip():
             return path_prove(ctx, repo, sha, rest[1])
         refuse(f'a step of a way down is proven by its tests: {ctx.command} prove {repo} <sha> --test <command>', 2)
+    if FIX_WORK.match(repo) and (rest == ['--untested'] or (len(rest) == 2 and rest[0] == '--test')):
+        repo, sha = fix_ready(ctx, repo, sha)
     if rest == ['--untested']:
         return program_prove(ctx, None, repo, sha, None)
     if len(rest) == 2 and rest[0] == '--test' and rest[1].strip():

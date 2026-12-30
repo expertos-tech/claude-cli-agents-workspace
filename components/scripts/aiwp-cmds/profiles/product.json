@@ -27,7 +27,7 @@
   "agent_env": "CLAUDECODE",
   "local_start": true,
   "archive_readme": "../components/scripts/aiwp-cmds/archive-readme.md",
-  "record_keys": ["fix", "held"],
+  "record_keys": ["fix", "tag", "held"],
   "legacy_record": {
     "section": "aiwp",
     "keys": {

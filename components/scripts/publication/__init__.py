@@ -27,6 +27,7 @@ once its parent folder is on sys.path. A module imports only the modules below i
 | proofs.py | The proof of a commit: a plan run against a base, its result in git notes, required to publish |
 | push.py | One atomic push, or one ref at a time, each checked, on a remote that takes no atomic push |
 | waydown.py | The way down the chain: fast-forwards and merges, the version of each step from a caller's program |
+| version_commit.py | The version commit under a commit to publish, the fixes made on it and their changelog entries |
 | publishing.py | The publication: updates and tags printed, then pushed; a flow with no remote moves its local refs |
 | sides.py | The side branches of pull requests and the answers kept for them |
 | pull.py | The pull-request route of a protected branch, and the side branches merged and deleted |

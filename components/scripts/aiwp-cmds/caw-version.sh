@@ -10,6 +10,7 @@
 #        caw-version.sh <options> candidate main --repo <root>
 #        caw-version.sh <options> write qa|main --repo <root> --path <release path> --start <sha> --tags "<tags>"
 #                       [--join <main sha>] [--date <yyyy-mm-dd>]
+#        caw-version.sh <options> fixes qa|main --path <release path> --start <version commit> --tags "<tags>"
 #        caw-version.sh <options> --bugfix <file> fix qa|main --repo <root> --path <fix clone> [--date <yyyy-mm-dd>]
 # Options, all required but --bugfix and --record-path; a path of the repository is relative to it:
 #   --engine <file>              the version program of the changelogs (flow-version.py), absolute
@@ -42,6 +43,10 @@
 # candidates a fix of main replaced named), --product-version, the record of the product's final, and with --join the
 # path's HEAD moved to the join of main and the candidate (its tree the candidate's); then the "version:" and "proof:"
 # lines.
+# fixes: read only, the fixes committed in the release path after its version commit <start>: one "changelog=<file>" line
+# per changelog where they need an entry (the product's when they change a product path; the maintenance's when they
+# change it, or change no product path at all); refused when they change the product and <tags> gives
+# it no version.
 # fix: in the fix clone, after a fetch of its remote: the product's changelog released as the fix's version when the
 # fix changed a product path (and --product-version for main), the maintenance's changelog released as the
 # maintenance's with the record of the product's (flow-bugfix.py version and changelog; the maintenance's patch on a
@@ -143,7 +148,8 @@ while [ $# -gt 0 ]; do
   esac
   shift 2
 done
-[ -n "$repo" ] || die 2 "$mode needs --repo"
+[ "$mode" != fixes ] || repo="$path"
+[ -n "$repo" ] || die 2 "$mode needs $([ "$mode" = fixes ] && echo --path || echo --repo)"
 if [ -z "$start" ]; then
   case "$mode:$target" in plan:main | candidate:main | fix:*) ;; *) die 2 "$mode needs --start" ;; esac
 fi
@@ -545,8 +551,23 @@ fix() {
   echo "version: $mtag, the maintenance's ($mmsg)"
 }
 
+# fixes: what the fixes made on a version commit change, as the changelogs they need an entry in.
+fixes() {
+  if [ "$(changed_count "$start" HEAD "${PRODUCT_PATHS[@]}")" -gt 0 ]; then
+    case " $tags" in
+      *" $PRODUCT_SERIES"[0-9]*) echo "changelog=$product_changelog" ;;
+      *) die 1 "the fixes change the product ($product_and), and this promotion gives it no version ($tags): cancel the promotion, take the fix into $base by a work branch and its merge, and open the promotion again" ;;
+    esac
+  fi
+  if [ "$(changed_count "$start" HEAD "${MAINTENANCE_PATHS[@]}")" -gt 0 ] ||
+    [ "$(changed_count "$start" HEAD "${PRODUCT_PATHS[@]}")" -eq 0 ]; then
+    echo "changelog=$changelog"
+  fi
+}
+
 case "$mode:$target" in
   fix:*) fix ;;
+  fixes:*) fixes ;;
   plan:qa) plan ;;
   plan:main) plan_main ;;
   candidate:main) candidate ;;

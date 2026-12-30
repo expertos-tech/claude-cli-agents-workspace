@@ -1,0 +1,368 @@
+#!/usr/bin/env python3
+"""The tests of the fixes made inside a promotion (lib/release_fix.py and the promotions that publish them), with the
+real workbranch and publication on one throwaway repository and its bare remote, the version program a stand-in: a
+repository given (the release path opened by promote qa|main --fix, its fix proven and published, one cancelled,
+what is refused), and the root (its promotion to qa and to main, each fixed in its own release path).
+
+TMPDIR: an existing folder outside the components' folder, required (scratch.py)."""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+COMMAND = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(COMMAND, 'lib'))
+sys.path.insert(0, HERE)
+
+import promote_session  # noqa: E402
+import release_basics  # noqa: E402
+import release_fix  # noqa: E402
+import scratch  # noqa: E402, F401  (TMPDIR, required: scratch.py)
+
+SCRIPT = os.path.join(COMMAND, 'aiwp-cmds.sh')
+COMPONENTS = os.path.dirname(COMMAND)
+CHANGELOG = '# Changelog\n\n## [Unreleased]\n\n## [1.1.0-rc.1] - 2026-12-01\n\n### Added\n\n- Rates.\n'
+FIXED = CHANGELOG + '\n### Fixed\n\n- The rate is rounded.\n'
+# The version program of the tests: one repository, projects/acme, promoted while developer is not the version of qa.
+VERSION = """import subprocess, sys
+root, words = sys.argv[1], sys.argv[2:]
+src = root + '/projects/acme'
+def git(*args, data=None):
+    done = subprocess.run(['git', '-C', src, *args], input=data, capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+dev, qa, main = (git('rev-parse', 'refs/remotes/origin/' + name) for name in ('developer', 'qa', 'main'))
+def released(base, text, tag):
+    blob = git('hash-object', '-w', '--stdin', data=text)
+    rest = [line for line in git('ls-tree', base).splitlines() if not line.endswith('\\tCHANGELOG.md')]
+    tree = git('mktree', data='\\n'.join([*rest, '100644 blob ' + blob + '\\tCHANGELOG.md']) + '\\n')
+    print(git('commit-tree', tree, '-p', base, '-m', 'chore(release): ' + tag))
+if words[0] == 'repos':
+    print('projects/acme')
+elif words[:2] == ['plan', 'main']:
+    act = 'reuse' if main == qa else 'promote'
+    print('\\t'.join(['projects/acme', 'acme', 'selected', act, 'v1.1.0', '1.1.0', qa, 'v1.1.0-rc.1', main, 'yes', '-',
+                     '-', 'why']))
+elif words[0] == 'final':
+    released(qa, git('show', qa + ':CHANGELOG.md').replace('[1.1.0-rc.1]', '[1.1.0]') + '\\n', 'v1.1.0')
+elif words[0] == 'plan':
+    act = 'reuse' if dev == qa else 'promote'
+    print('\\t'.join(['projects/acme', 'acme', 'selected', act, 'v1.1.0-rc.1', '1.1.0-rc.1', dev, '-', 'why']))
+elif words[0] == 'commit':
+    released(dev, CHANGELOG, 'v1.1.0-rc.1')
+""".replace('CHANGELOG,', f'{CHANGELOG!r},')
+# The document proof of the tests: a finding while the commit published has not the rate 3.
+DOCUMENTS = """import subprocess, sys
+src, _start, commit = sys.argv[1:]
+sys.exit(subprocess.run(['git', '-C', src, 'grep', '-q', 'rate=3', commit, '--', 'rates.txt']).returncode)
+"""
+FLOW = """import sys
+words = sys.argv[1:]
+if words[0] == 'type':
+    print('permanent' if words[-1] in ('developer', 'qa', 'main') else 'feat')
+"""
+
+
+def git(folder, *words):
+    """A git call that must pass; returns its output."""
+    done = subprocess.run(['git', '-C', folder, *words], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+class PromotionFixes(unittest.TestCase):
+    """promote qa --open, --fix, prove and the publication of projects/acme."""
+
+    def setUp(self):
+        """The root, projects/acme with developer ahead of qa and main, its bare remote, and the profile."""
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.top = os.path.realpath(holder.name)
+        self.root, self.src = os.path.join(self.top, 'ws'), os.path.join(self.top, 'ws', 'projects', 'acme')
+        self.remote = os.path.join(self.top, 'acme.git')
+        home = os.path.join(self.top, 'home')
+        for folder in (self.src, home, os.path.join(self.root, 'bin')):
+            os.makedirs(folder)
+        names = {f'GIT_{who}_{what}': value for who in ('AUTHOR', 'COMMITTER')
+                 for what, value in (('NAME', 'Test'), ('EMAIL', 'test@example.com'))}  # fmt: skip
+        keep = {'HOME': home, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', **names}
+        patched = mock.patch.dict(os.environ, keep)
+        patched.start()
+        self.addCleanup(patched.stop)
+        git(self.top, 'init', '-q', '--bare', '-b', 'main', self.remote)
+        git(self.src, 'init', '-q', '-b', 'main')
+        self.write(self.src, 'rates.txt', 'rate=1\n')
+        self.write(self.src, 'CHANGELOG.md', '# Changelog\n\n## [Unreleased]\n\n- Rates.\n')
+        self.commit(self.src, 'chore: first')
+        git(self.src, 'remote', 'add', 'origin', self.remote)
+        git(self.src, 'branch', 'qa')
+        git(self.src, 'switch', '-q', '-c', 'developer')
+        self.write(self.src, 'rates.txt', 'rate=2\n')
+        self.commit(self.src, 'feat: rates')
+        git(self.src, 'push', '-q', 'origin', 'main', 'qa', 'developer')
+        self.write(self.root, 'bin/version.py', VERSION)
+        self.write(self.root, 'bin/flow.py', FLOW)
+        self.write(self.root, 'bin/documents.py', DOCUMENTS)
+        self.write(self.root, 'bin/none.py', '')
+        self.profile = os.path.join(self.top, 'profile.json')
+        with open(self.profile, 'w', encoding='utf-8') as handle:
+            json.dump(self.data(), handle)
+
+    def data(self):
+        """The profile: a repository given, its version by program, no person's order asked (no session)."""
+        flow = ['python3', '-I', '-B', '{root}/bin/flow.py']
+        return {
+            'root': 'ws', 'works': '.work/clones', 'repository': 'given', 'remote': 'origin', 'kind': 'project',
+            'bases': ['projects'],
+            'programs': {'git_flow': flow, 'index_py': 'bin/none.py',
+                         'run_record': self.component('run-record'), 'guard_bash': self.component('shell-line')},
+            'data_root': {'in': 'own', 'repository': 'custom', 'path': '.'},
+            'requests': {'requests': 'requests', 'to_do': 'to-do', 'doing': 'doing', 'delivered': 'dev',
+                         'released': ['qa', 'main'], 'dropped': 'dropped', 'planning': 'planning',
+                         'promoted': 'promoted'},
+            'record_keys': ['fix', 'tag', 'held'], 'locks': {'env': 'SAMPLE_LOCK'},
+            'caller': {
+                'scripts': os.path.relpath(COMPONENTS, self.root), 'session_env': 'SAMPLE_SESSION',
+                'repositories': {'base': 'projects', 'named': {}},
+                'programs': {'git_flow': 'bin/flow.py', 'index': 'bin/none.py', 'session_names': 'bin/none.py'},
+                'publication': {
+                    'flow': {'remote': 'origin', 'branches': ['developer', 'qa', 'main'],
+                             'tags': {'qa': 'v{version}-rc.{n}', 'main': 'v{version}'}, 'changelog': 'CHANGELOG.md',
+                             'proofs': 'refs/notes/proofs'},
+                    'locks': '.work/merges',
+                    'orders': {'folder': '.history/merge-orders', 'commands': {'promote': '/promote',
+                                                                               'bugfix': '/bugfix'}},
+                    'version': {'by': 'program', 'run': ['python3', '{root}/bin/version.py', '{root}']},
+                    'documents': ['python3', '{root}/bin/documents.py'],
+                },
+            },
+        }  # fmt: skip
+
+    def component(self, name):
+        """The program of a component beside the command, relative to the root."""
+        return os.path.relpath(os.path.join(COMPONENTS, name, f'{name}.py'), self.root)
+
+    def write(self, folder, name, text):
+        """Writes a file of a folder."""
+        with open(os.path.join(folder, name), 'w', encoding='utf-8') as handle:
+            handle.write(text)
+
+    def commit(self, folder, message):
+        """Commits everything in a folder; returns the commit."""
+        git(folder, 'add', '-A')
+        git(folder, 'commit', '-qm', message)
+        return git(folder, 'rev-parse', 'HEAD')
+
+    def cmds(self, code, *words):
+        """Runs the command outside a session; checks its exit code and returns all it said."""
+        env = {k: v for k, v in os.environ.items() if k not in ('CLAUDECODE', 'SAMPLE_LOCK', 'SAMPLE_SESSION')}
+        done = subprocess.run(['bash', SCRIPT, '--profile', self.profile, *words], capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, check=False, env=env)  # fmt: skip
+        self.assertEqual(done.returncode, code, f'{words}\n{done.stdout}{done.stderr}')
+        return done.stdout + done.stderr
+
+    def opened(self):
+        """promote qa --open, its proof failed, then --fix: (the version commit, the work, its path)."""
+        said = self.cmds(0, 'promote', 'qa', '--open', 'acme')
+        made = re.search(r'\b[0-9a-f]{40}\b', said).group()
+        said = self.cmds(1, 'prove', 'acme', made, '--test', 'grep -q rate=3 rates.txt')
+        self.assertIn('promote qa --fix projects/acme', said)
+        said = self.cmds(0, 'promote', 'qa', '--fix', 'acme')
+        path = said.splitlines()[-1].removeprefix('path: ')
+        path = os.path.join(self.root, path)
+        self.assertEqual(git(path, 'rev-parse', 'HEAD'), made)
+        return made, os.path.basename(os.path.dirname(path)), path
+
+    def at(self, name):
+        """The commit a name has on the remote."""
+        return git(self.remote, 'rev-parse', f'{name}^{{commit}}')
+
+    def test_a_fix_is_proven_and_published(self):
+        """A fix with no entry in the changelog is refused; a commit after the proof too; the last commit proven, qa,
+        developer and the tag take it, and the release path closes with nothing lost."""
+        made, work, path = self.opened()
+        self.write(path, 'rates.txt', 'rate=3\n')
+        self.commit(path, 'fix: the rate')
+        said = self.cmds(1, 'prove', work, 'HEAD', '--test', 'true')
+        self.assertIn('are not in CHANGELOG.md', said)
+        self.assertIn('is not proven', self.cmds(1, 'promote', 'qa', 'acme'))
+        self.write(path, 'CHANGELOG.md', FIXED)
+        git(path, 'add', '-A')
+        self.cmds(0, 'run', f'{work}/acme', '--', 'git', 'commit', '-qm', 'docs(changelog): the rate')
+        last = git(path, 'rev-parse', 'HEAD')
+        self.cmds(0, 'prove', work, 'HEAD', '--test', 'grep -q rate=3 rates.txt')
+        self.assertIn(f'its release path .work/clones/{work}/acme', self.cmds(0, 'promote', 'qa', '--fix', 'acme'))
+        said = self.cmds(0, 'promote', 'qa', 'acme')
+        self.assertIn(f'on the version commit {made[:7]}: fix: the rate', said)
+        self.assertEqual([self.at(name) for name in ('developer', 'qa', 'v1.1.0-rc.1')], [last] * 3)
+        self.assertIn('already promoted', self.cmds(0, 'promote', 'qa', '--open', 'acme'))
+        self.assertIn('is published on qa already', self.cmds(1, 'promote', 'qa', '--fix', 'acme'))
+        self.cmds(0, 'close', work)
+
+    def test_a_fix_of_the_production(self):
+        """A defect the document proof of main finds: the fix goes to main with the final tag, and
+        down by the cycle close."""
+        made = re.search(r'\b[0-9a-f]{40}\b', self.cmds(0, 'promote', 'qa', '--open', 'acme')).group()
+        self.cmds(0, 'prove', 'acme', made, '--untested')
+        self.cmds(0, 'promote', 'qa', 'acme')
+        made = re.search(r'\b[0-9a-f]{40}\b', self.cmds(0, 'promote', 'main', '--open', 'acme')).group()
+        self.cmds(0, 'prove', 'acme', made, '--untested')
+        said = self.cmds(1, 'promote', 'main', 'acme')
+        self.assertIn('the documents of projects/acme have findings', said)
+        self.assertIn('promote main --fix projects/acme', said)
+        path = os.path.join(self.root, self.cmds(0, 'promote', 'main', '--fix', 'acme').split('path: ')[-1].strip())
+        work = os.path.basename(os.path.dirname(path))
+        self.write(path, 'rates.txt', 'rate=3\n')
+        self.write(path, 'CHANGELOG.md', FIXED.replace('[1.1.0-rc.1]', '[1.1.0]'))
+        last = self.commit(path, 'fix: the rate')
+        self.assertIn('is not proven', self.cmds(1, 'promote', 'main', 'acme'))
+        self.cmds(0, 'prove', work, last, '--test', 'grep -q rate=3 rates.txt')
+        said = self.cmds(0, 'promote', 'main', 'acme')
+        self.assertIn(f'on the version commit {made[:7]}: fix: the rate', said)
+        self.assertEqual([self.at(name) for name in ('main', 'qa', 'developer', 'v1.1.0')], [last] * 4)
+        self.cmds(0, 'close', work)
+
+    def test_a_cancelled_fix_is_never_published(self):
+        """A fix proven, then its release path discarded: the version commit alone is what is left to prove."""
+        made, work, path = self.opened()
+        self.write(path, 'rates.txt', 'rate=3\n')
+        self.write(path, 'CHANGELOG.md', FIXED)
+        self.commit(path, 'fix: the rate')
+        self.cmds(0, 'prove', work, 'HEAD', '--test', 'true')
+        self.cmds(0, 'close', work, '--discard')
+        before = self.at('qa')
+        self.assertIn(f'prove projects/acme {made}', self.cmds(1, 'promote', 'qa', 'acme'))
+        self.assertIn(f'commit {made[:12]}', self.cmds(0, 'promote', 'qa', '--open', 'acme'))
+        self.assertEqual(self.at('qa'), before)
+
+    def test_a_merge_is_no_fix(self):
+        """A merge on the version commit is refused at its proof; so is a promotion with no version commit."""
+        self.assertIn('no version commit of projects/acme', self.cmds(1, 'promote', 'qa', '--fix', 'acme'))
+        self.cmds(2, 'promote', 'qa', '--fix')
+        _made, work, path = self.opened()
+        git(path, 'merge', '-q', '--no-ff', '-m', 'Merge aside',
+            git(path, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'fix: aside'))  # fmt: skip
+        self.assertIn('no merge', self.cmds(1, 'prove', work, 'HEAD', '--test', 'true'))
+
+
+# The version program of the root's tests: a candidate, or the final of the newest one, each a section of its own.
+ROOT_VERSION = """import os, subprocess, sys
+mode, target, words = sys.argv[1], sys.argv[2], sys.argv[3:]
+def option(name):
+    return words[words.index(name) + 1]
+if mode in ('plan', 'candidate') and target == 'main':
+    done = subprocess.run(['git', '-C', option('--repo'), 'rev-parse', 'v1.1.0-rc.1^{commit}'], capture_output=True,
+                          text=True, check=True)
+    print('start=' + done.stdout.strip())
+    print('rc=v1.1.0-rc.1' if mode == 'candidate' else 'tags=v1.1.0')
+elif mode == 'plan':
+    print('tags=v1.1.0-rc.1')
+elif mode == 'write':
+    path = os.path.join(option('--path'), 'CHANGELOG.md')
+    text = open(path, encoding='utf-8').read()
+    old, new = ('[1.1.0-rc.1]', '[1.1.0]') if target == 'main' else ('[Unreleased]', '[1.1.0-rc.1]')
+    open(path, 'w', encoding='utf-8').write(text.replace(old, new))
+elif mode == 'fixes':
+    print('changelog=CHANGELOG.md')
+"""
+
+
+class RootPromotionFixes(PromotionFixes):
+    """promote qa and promote main of the root, each with a defect its proof finds fixed in its release path."""
+
+    test_a_fix_is_proven_and_published = test_a_cancelled_fix_is_never_published = test_a_merge_is_no_fix = None
+    test_a_fix_of_the_production = None
+
+    def data(self):
+        """The profile of the root: its version by session, a plan per target that looks for a rate."""
+        data = super().data()
+        publication = data['caller']['publication']
+        publication['version'] = {'by': 'session', 'run': ['python3', '{root}/bin/root-version.py']}
+        publication['plans'] = {'qa': ['{root}/bin/plan-qa.sh'], 'main': ['{root}/bin/plan-main.sh']}
+        data.update(root='ws/projects/acme', repository='root', record_keys=['fix', 'tag', 'held', 'heldfrom'],
+                    data_root={'in': 'work', 'path': 'records', 'branch': 'developer'})  # fmt: skip
+        del data['bases'], data['caller']['repositories'], publication['documents']
+        data['programs'].update(run_record=self.component('run-record'), guard_bash=self.component('shell-line'))
+        data['caller']['scripts'] = os.path.relpath(COMPONENTS, self.src)
+        return data
+
+    def setUp(self):
+        """The same repository as the root, its programs in bin/, committed on developer and pushed."""
+        super().setUp()
+        self.root = self.src
+        os.makedirs(os.path.join(self.src, 'bin'))
+        for name, text in (('flow.py', FLOW), ('none.py', ''), ('root-version.py', ROOT_VERSION)):
+            self.write(self.src, f'bin/{name}', text)
+        for target, rate in (('qa', 3), ('main', 4)):
+            self.write(self.src, f'bin/plan-{target}.sh', f'#!/usr/bin/env bash\ngrep -q rate={rate} "$1/rates.txt"\n')
+            os.chmod(os.path.join(self.src, f'bin/plan-{target}.sh'), 0o755)
+        self.write(self.src, '.gitignore', '.work/\n.history/\n__pycache__/\n')
+        self.commit(self.src, 'chore: the programs')
+        git(self.src, 'push', '-q', 'origin', 'developer')
+        with open(self.profile, 'w', encoding='utf-8') as handle:
+            json.dump(self.data(), handle)
+
+    def promoted(self, target, tag, rate, branches):
+        """promote <target>: opened, its proof failed, fixed, proven and published on the branches with its tag."""
+        said = self.cmds(0, 'promote', target, '--open')
+        path = os.path.join(self.root, said.splitlines()[-1].removeprefix('path: '))
+        work = os.path.basename(os.path.dirname(path))
+        made = self.commit(path, f'chore(release): {tag}')
+        self.assertIn('fix it in the promotion', self.cmds(1, 'prove', work, made))
+        self.write(path, 'rates.txt', f'rate={rate}\n')
+        fix = self.commit(path, 'fix: the rate')
+        self.assertIn('are not in CHANGELOG.md', self.cmds(1, 'prove', work, fix))
+        self.assertIn('are not in CHANGELOG.md', self.cmds(1, 'promote', target, work, fix))
+        with open(os.path.join(path, 'CHANGELOG.md'), encoding='utf-8') as handle:
+            text = handle.read()
+        self.write(path, 'CHANGELOG.md', f'{text}- The rate is {rate}.\n')
+        last = self.commit(path, 'docs(changelog): the rate')
+        self.assertIn('no recorded passing proof', self.cmds(1, 'promote', target, work, last))
+        self.cmds(0, 'prove', work, last)
+        said = self.cmds(0, 'promote', target, work, last)
+        self.assertIn(f'on the version commit {made[:7]}: fix: the rate', said)
+        self.assertEqual([self.at(name) for name in (*branches, tag)], [last] * (len(branches) + 1))
+        self.cmds(0, 'close', work)
+
+    def test_a_fix_in_qa_then_in_main(self):
+        """qa and developer take the version commit and its fix; then main, qa and developer take those of main."""
+        self.promoted('qa', 'v1.1.0-rc.1', 3, ('developer', 'qa'))
+        self.promoted('main', 'v1.1.0', 4, ('main', 'qa', 'developer'))
+
+
+class RootFixes(unittest.TestCase):
+    """What the fixes of the release path of the root must hold (promote_session.session_fixes)."""
+
+    def judged(self, changed='', code=0, said='changelog=CHANGELOG.md\n'):
+        """session_fixes of a fix 'f' on the version commit 'v'; returns what it asked of the changelogs."""
+        ctx = mock.Mock(by='session', version=lambda *words: ['version', *words])
+        ctx.profile.data = {'data_root': {'in': 'work', 'path': 'records'}}
+        asked = []
+        with (
+            mock.patch.object(promote_session, 'version_under', lambda _path, _sha: 'v'),
+            mock.patch.object(release_fix, 'git', lambda *_words: mock.Mock(stdout=changed)),
+            mock.patch.object(promote_session, 'captured', lambda _words: (code, said, 'error: no version\n')),
+            mock.patch.object(promote_session, 'changelog_entries', lambda _path, logs, *_rest: asked.extend(logs)),
+        ):
+            made = promote_session.session_fixes(ctx, {'path': '/w', 'tags': 'v1 vm1'}, 'f', 'qa', 'moved')
+        self.assertEqual(made, 'v')
+        return asked
+
+    def test_the_changelogs_and_the_data_root(self):
+        """Every changelog the version program names is asked for its entry; a change of the data root, or fixes the
+        version program refuses, stop."""
+        self.assertEqual(self.judged(), ['CHANGELOG.md'])
+        self.assertEqual(self.judged(said='changelog=a/CHANGELOG.md\nchangelog=CHANGELOG.md\n'),
+                         ['a/CHANGELOG.md', 'CHANGELOG.md'])  # fmt: skip
+        for wrong in ({'changed': 'records/requests/index.json\n'}, {'code': 1, 'said': ''}):
+            with self.assertRaises(release_basics.Exit):
+                self.judged(**wrong)
+
+
+if __name__ == '__main__':
+    unittest.main()

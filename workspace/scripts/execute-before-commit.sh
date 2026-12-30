@@ -3,7 +3,8 @@
 #
 # Usage: bash scripts/execute-before-commit.sh <path> <branch> [<base>]
 #   <path>    the folder where the work branch is checked out
-#   <branch>  the name of that work branch (the path must be on it)
+#   <branch>  the name of that work branch (the path must be on it); HEAD for a release path, where a promotion is
+#             fixed: it has no branch
 #   <base>    the merge: the branch the work came from (origin/developer); the diff is then all the work of the
 #             branch, every commit since it left <base> and the local changes, retested once
 #
@@ -15,7 +16,7 @@
 # <base> not found; 2 usage.
 set -euo pipefail
 
-usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; }
 
 case "${1:-}" in
   -h | --help) usage; exit 0 ;;
@@ -32,6 +33,10 @@ fi
 git -C "$path" rev-parse --is-inside-work-tree > /dev/null 2>&1 || { echo "refused: $path is not a git repository" >&2; exit 1; }
 head="$(git -C "$path" rev-parse --verify -q --short HEAD)" || { echo "refused: $path has no commit yet" >&2; exit 1; }
 current="$(git -C "$path" symbolic-ref -q --short HEAD || true)"
+# A release path (where a promotion is fixed) has no branch: it is named HEAD, and only it is.
+if [ -z "$current" ] && [ "$(git -C "$path" config --get release.kind || true)" = release ]; then
+  current=HEAD
+fi
 [ "$current" = "$branch" ] || { echo "refused: $path is on ${current:-a detached HEAD}, not on $branch" >&2; exit 1; }
 
 top="$(git -C "$path" rev-parse --show-toplevel)"

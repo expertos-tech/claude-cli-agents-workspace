@@ -87,6 +87,10 @@ Inputs, the paths absolute:
                       already is left out (branch <name> <sha> (already on <remote>)), so the same command resumes a
                       run by the state of the remote. Not built on that tip: refused, with the commands that build it
                       again, never a forced push. Without --ref, promote moves --to alone, as before.
+                      Fixes made on the version commit before its publication, commits of one parent each in one line
+                      (no merge): --ref the last of them; the version commit under them is the one judged, in every
+                      shape below too, the branches and the tags go to --ref, the pass of the plan is asked on --ref
+                      alone, and one "fix: <sha> on the version commit <sha>: <subject>" line per fix is printed.
                       A join, --to the last branch only: the first production of a last branch that holds commits the
                       candidate lacks. The version commit's only parent may be a join J, judged after the fetch: J has
                       exactly two parents, the remote tips of --to and of the branch below (the candidate), in any
@@ -402,7 +406,8 @@ Refused (exit 1), nothing published:
     with --untested;
   - promote --ref: a commit that is not one commit on the remote tip of the branch below (or, --to the last branch, on
     a join of the two remote tips with the candidate's tree, for a last branch holding commits the candidate lacks,
-    or a commit of the history of the branch below that holds the tip of --to, or one commit on such a commit), or
+    or a commit of the history of the branch below that holds the tip of --to, or one commit on such a commit), nor
+    the last of the fixes in one line on such a version commit, or
     whose subject is not chore(release): <its tags> (but such a candidate or a commit on it); nothing left to publish;
   - a changelog with entries under Unreleased, with no version, or a version not newer than the last released
     (without --tag);
