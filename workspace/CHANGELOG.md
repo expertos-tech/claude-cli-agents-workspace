@@ -4,6 +4,14 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Instructions after a request's name (patch)
+
+#### Fixed
+
+- `/request <name>` followed by any words, in any form (`(step3, medium)`, "go to the second step", a branch already
+  open), runs that request with those words as its instructions, no longer as a new free text; a step or a branch
+  they name is checked against the index and the remote.
+
 ### Changelog update (patch)
 
 #### Changed

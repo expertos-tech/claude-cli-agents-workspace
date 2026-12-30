@@ -19,6 +19,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Instructions after a request's name (patch)
+
+- Product: words after a request's name are instructions for that request, checked against the index and the
+  remote. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-request` reads the words after a request's name the same way.
+
 ### Validations of the translated diagrams (patch)
 
 #### Fixed
