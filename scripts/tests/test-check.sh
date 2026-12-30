@@ -123,6 +123,7 @@ STUB
   cat >"$T/workspace/scripts/validate.sh" <<'STUB'
 #!/usr/bin/env bash
 echo "validate $*" >>"$STUB_LOG"
+[ -z "$(find "$(dirname "$0")/../$2" -maxdepth 0 -perm -005 2>/dev/null)" ] || echo "copy open to every user" >>"$STUB_LOG"
 exit "${STUB_VALIDATE_RC:-0}"
 STUB
   cat >"$T/scripts/proofs.py" <<'STUB'
@@ -219,6 +220,8 @@ test_validations_call_no_suite() {
   called "gate --floor --base base --i18n-pending"
   grep -q "^validate --path tmp/caw-validations\.[A-Za-z0-9]* --only secrets,markdown,mermaid --files " "$STUB_LOG" ||
     fail "the outside lint was not called on the changed document"
+  # The image of Mermaid runs as its own user: a copy closed to it reads as a file that does not exist.
+  called "copy open to every user"
   not_called "suite "
   not_called "proofs check"
   [ -z "$(ls -A "$T/workspace/tmp" 2>/dev/null)" ] || fail "the copy of the outside lint was left in workspace/tmp/"
