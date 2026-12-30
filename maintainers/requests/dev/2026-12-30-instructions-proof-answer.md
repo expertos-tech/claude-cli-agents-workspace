@@ -21,6 +21,12 @@ does (the program wraps it as `{'ok': not why, 'why': why}`); it returned that a
 read `{'ok': True}` as a reason and refused every reading of the instructions. Its test now runs the proof through
 the program's answer (`workspace-flow.py` `_actions`), as the machine reads it.
 
+
+**Review of the merge:** the qa (claude-opus-5-5, high) found the rule protected and one FIX: no test held the form of
+the answer of the other proofs. Answered for every proof in one place: the program refuses an answer that is not
+text, naming the proof (a clear error, never a refusal of the step), with its test; the whole test file of the program
+passed.
+
 **Decisions:** no changelog entry: the fix corrects what entered the same `Unreleased`, whose entry ("Instructions
 after a request's name") already says the behaviour.
 
