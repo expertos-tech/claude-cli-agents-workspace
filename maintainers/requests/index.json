@@ -1586,6 +1586,27 @@
     },
     {
       "kind": "request",
+      "name": "candidate-from-numbered-changelog",
+      "path": "maintainers/requests/to-do/candidate-from-numbered-changelog.md",
+      "status": "to-do",
+      "summary": "A promotion counts from the newest version of the changelog",
+      "created": "2026-12-30",
+      "since": "2026-12-30",
+      "history": [
+        {
+          "at": "2026-12-30T19:27:24Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "git-flow",
+      "target": "both",
+      "ready": true,
+      "type": "fix"
+    },
+    {
+      "kind": "request",
       "name": "caw-layers-missing-target",
       "path": "maintainers/requests/dev/caw-layers-missing-target.md",
       "status": "dev",
