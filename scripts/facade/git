@@ -27,7 +27,7 @@ done
 facade_home="$(cd "${facade_file%/*}/" && pwd -P)"
 facade_guard="$facade_home/../caw-guard.py"
 facade_label="scripts/caw-guard.py"
-# The other facade folders: tests/facade, the stub of the old place that runs this file (the product skips every
+# The other facade folders: tests/facade, the stub of the old place, which only refuses (the product skips every
 # */scripts/facade itself), so neither folder is ever taken for the real git.
 facade_skip="*/tests/facade"
 facade_root="$facade_home/../.."

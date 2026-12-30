@@ -6721,7 +6721,7 @@
       "name": "remove-tests-stubs",
       "path": "maintainers/requests/to-do/remove-tests-stubs.md",
       "status": "to-do",
-      "summary": "the three stubs at the old paths of the maintenance's scripts removed once no old clone or session uses them",
+      "summary": "the nine stubs at the old paths of the maintenance's scripts, which only refuse, removed once no old clone or session uses them",
       "keywords": [
         "stubs",
         "tests",

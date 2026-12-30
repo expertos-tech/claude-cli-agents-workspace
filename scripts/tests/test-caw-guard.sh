@@ -529,6 +529,14 @@ test_old_paths_refuse() {
   OUT="$(PATH="$M/tests/facade:$PATH" git -C "$M" branch qa HEAD 2>"$BASE/old.err")" || RC=$?
   old_refuses "the old facade"
   [ "$(root_refs)" = "$before" ]; check "nothing moved" $?
+  # The old folder behind the new one, as a terminal opened from an older session has it: the facade skips it and runs
+  # the real git once, never the stub that refuses.
+  RC=0
+  OUT="$(PATH="$M/scripts/facade:$M/tests/facade:$PATH" timeout 20 git -C "$BASE" \
+    -c 'alias.e=!printenv AIWP_GIT_FACADE_EXEC AIWP_GIT_FACADE_DEPTH' e 2>&1)" || RC=$?
+  rc_is 0
+  [ "$(printf '%s\n' "$OUT" | sed -n 2p)" = 1 ]; check "one facade ran (depth 1)" $?
+  [ "$(printf '%s\n' "$OUT" | sed -n '1s/^[0-9]*://p')" -ef "$REAL_GIT" ]; check "the real git ran, not the stub" $?
   rm -rf "$M/.history/merge-orders"
   for name in order guard session-name session-index language ask-question-format; do
     RC=0

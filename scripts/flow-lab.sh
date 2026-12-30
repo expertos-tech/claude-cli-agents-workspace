@@ -111,9 +111,9 @@ MAIN="$(python3 -I -B "$SELF/scripts/lib/caw_common.py" main-root "$SELF")" ||
 OWN_WORK=""
 [ "$MAIN" = "$SELF" ] || OWN_WORK="$(basename "$(dirname "$SELF")")"
 
-# The git facades of a session leave PATH (the root's scripts/facade, its stub tests/facade in a session started
-# before the move, the product's scripts/facade): the lab puts its own root's facade first where the session would
-# have it.
+# The git facades of a session leave PATH (the root's scripts/facade, the stub tests/facade, which only refuses, in a
+# session started before the move, the product's scripts/facade): the lab puts its own root's facade first where the
+# session would have it.
 kept=""
 IFS=: read -r -a path_entries <<<"${PATH:-}"
 for entry in ${path_entries[@]+"${path_entries[@]}"}; do
