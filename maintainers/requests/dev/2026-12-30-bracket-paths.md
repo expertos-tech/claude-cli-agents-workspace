@@ -25,6 +25,10 @@ none, each matching itself and not a neighbour; its first version failed on the 
 defect; `test_tests.py` passes at level 3 with the base `origin/developer`. Not proven: the step of a real request on a
 site with such routes.
 
+**Review of the merge:** the qa (claude-opus-5-5, high) found one BLOCKER, fixed in the test commit after 2d6713e8:
+no test held the `?` half of the rule; its two fixes in the same commit: a neighbour that holds the kept path, and a
+name with no `/` matching a file of that name in a folder. Each of the three, broken in a copy, made the test fail.
+
 **Checks:** ruff check and format of the two files; the validations of the merge on the sha `/caw-merge` judges.
 
 **Left:** none.
