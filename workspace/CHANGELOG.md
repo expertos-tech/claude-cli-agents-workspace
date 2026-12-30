@@ -4,6 +4,18 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Libraries of the tools (patch)
+
+#### Security
+
+- The Azurite console and the telemetry relay use versions of their libraries with no known serious vulnerability.
+
+### Promotion after a changelog update (patch)
+
+#### Fixed
+
+- `/promote qa` counts from the newest version of the changelog, also when a changelog update numbered it with no tag.
+
 ### Flows of request, merge and new-request (minor)
 
 #### Added

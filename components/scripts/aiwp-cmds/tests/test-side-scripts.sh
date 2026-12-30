@@ -694,6 +694,7 @@ test_version_programs() {
   version_of_a_promotion
   version_of_a_fix_and_of_direct
   version_of_the_maintenance
+  guides_of_a_promotion
   documents_of_a_production
 }
 
@@ -852,6 +853,42 @@ version_of_the_maintenance() {
   run caw-plan-fix-main.sh "$T" x
   rc_is 2
   has "usage: caw-plan-fix-main.sh <worktree> <base> <commit>"
+}
+
+# The migration guides of a promotion to qa: one named for a version the changelog already numbered passes, one named
+# for a version nothing gives is refused, with the versions of the publication.
+guides_of_a_promotion() {
+  local caw=(--engine "$T/engine.py" --remote origin --base developer --series vm --changelog CHANGELOG.md
+    --product-series v --product-changelog workspace/CHANGELOG.md --product-version workspace/VERSION
+    --product-path workspace/ --migrations workspace/migrations)
+  stub "$T/engine.py" "
+if args[0] == 'parse':
+    print('[{\"kind\": \"final\", \"version\": \"0.3.0\"}, {\"kind\": \"final\", \"version\": \"0.2.0\"}]')
+elif '--json' in args:
+    print('{\"groups\": [{\"version\": \"0.4.0\", \"title\": \"Export\"}]}')
+else:
+    print('candidate ' + args[args.index('--prefix') + 1] + '0.4.0-rc.1')"
+  mv "$T/bin/git" "$T/git.kept"
+  cat >"$T/bin/git" <<EOF
+#!/usr/bin/env bash
+case " \$* " in
+  *" rev-list --count "*) echo 1 ;;
+  *" tag "*) echo v0.1.0 ;;
+  *" --diff-filter=A "*) cat "$T/flags/guides" ;;
+  *" rev-parse "*) exit 1 ;;
+esac
+EOF
+  chmod +x "$T/bin/git"
+  flag guides $'workspace/migrations/0.2.0.md\nworkspace/migrations/0.4.0.md\n'
+  run caw-version.sh "${caw[@]}" plan qa --repo "$T" --start x
+  rc_is 0
+  is "tags=v0.4.0-rc.1 vm0.4.0-rc.1"
+  flag guides $'workspace/migrations/0.2.0.md\nworkspace/migrations/0.2.5.md\n'
+  run caw-version.sh "${caw[@]}" plan qa --repo "$T" --start x
+  rc_is 1
+  has "error: workspace/migrations/0.2.5.md named for a version no group of this publication gets"
+  has "(workspace/CHANGELOG.md: 0.4.0 Export)"
+  mv "$T/git.kept" "$T/bin/git"
 }
 
 # The document proof of a production: usage and the refusals of its places.

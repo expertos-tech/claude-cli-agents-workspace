@@ -431,7 +431,7 @@
     }
   ],
   "no_proof": {
-    "about": "Rules, skills, agents, documents and records (the migration records of a fix among them): no suite proves them. The validations of the merge (lint, the layers, the translations) and the review judge them. Also the flow lab, scripts/flow-lab.sh, used by hand (open, mark, back, status, flow, order, close). And the old paths of the maintenance's scripts, deleted when they moved to scripts/ and scripts/tests/ (their proofs are those of their new paths), until the request remove-tests-stubs.",
+    "about": "Rules, skills, agents, documents and records (the migration records of a fix among them): no suite proves them. The validations of the merge (lint, the layers, the translations) and the review judge them. Also the flow lab, scripts/flow-lab.sh, used by hand (open, mark, back, status, flow, order, close). And the old paths of the maintenance's scripts, deleted when they moved to scripts/ and scripts/tests/ (their proofs are those of their new paths), until the request remove-tests-stubs. And the folder of the single-agent mode, removed from the product.",
     "paths": [
       "CLAUDE.md",
       "README.md",
@@ -455,6 +455,7 @@
       "workspace/VERSION",
       "workspace/.gitattributes",
       "workspace/assets/",
+      "workspace/rules/single-agent/",
       "tests/caw-migrate-index/",
       "tests/lib/",
       "tests/proof-lab/",

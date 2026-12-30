@@ -28,9 +28,9 @@
 # clock of its profile); without it, today's UTC date.
 # plan qa (--start, the tip of --base): read only, before anything is created: refused (exit 1) when the root has
 # something pending (files not committed; --base holding commits <remote>/<base> lacks), when the product changed since
-# qa and its changelog has nothing to release, when a guide of --migrations is named for a version no group gets, and
-# when the maintenance's changelog has nothing to release; otherwise prints "tags=<product tag> <maintenance tag>" (the
-# product's only when a product path changed since qa).
+# qa and its changelog has nothing to release, when a guide of --migrations is named for a version neither a group gets
+# nor a final section of the changelog holds, and when the maintenance's changelog has nothing to release; otherwise
+# prints "tags=<product tag> <maintenance tag>" (the product's only when a product path changed since qa).
 # plan main: the newest candidate of the maintenance qa holds is the production; refused when qa holds none, when its
 # final tag exists already, or when the newest product candidate not in production is not in it; prints "start=<its
 # commit>", "rc=<its tag>", "tags=[<product final>] <maintenance final>" and "join=<main sha>" when main holds commits
@@ -210,21 +210,23 @@ released_as() {
   fi
 }
 
-candidate_versions() {
-  { flow_version parse --json "$1" 2>/dev/null || true; } | python3 -I -c '
+# section_versions candidate|final <changelog file|->: the version of each section of that kind, newest first.
+section_versions() {
+  { flow_version parse --json "$2" 2>/dev/null || true; } | python3 -I -c '
 import json, sys
 try:
     sections = json.load(sys.stdin)
 except ValueError:
     sections = []
 for section in sections:
-    if section.get("kind") == "candidate" and section.get("version"):
+    if section.get("kind") == sys.argv[1] and section.get("version"):
         print(section["version"])
-'
+' "$1"
 }
 
 # migration_problems <versions>: each <migrations>/X.Y.Z.md added since the last final product tag <start>
-# holds that is named for a version no group of this publication gets.
+# holds that is named for none of them: the versions this publication gives, and those a changelog update numbered with
+# no tag, which reach whoever updates with it.
 migration_problems() {
   local last from f v
   last="$(series_tag "$start" "$PRODUCT_SERIES" final)"
@@ -269,7 +271,7 @@ rewrite() {
 }
 
 plan() {
-  local why="" ptag="" pgroups versions cycle bad mtag
+  local why="" ptag="" pgroups versions cycle numbered bad mtag
   [ -z "$(git -C "$repo" status --porcelain 2>/dev/null)" ] || why="files not committed at the root"
   if git -C "$repo" rev-parse -q --verify "refs/heads/$base" >/dev/null &&
     git -C "$repo" rev-parse -q --verify "refs/remotes/$remote/$base" >/dev/null &&
@@ -283,9 +285,10 @@ plan() {
     pgroups="$(git -C "$repo" show "$start:$product_changelog" | next_groups "$PRODUCT_SERIES" -)"
     versions="$pgroups"
     [ -n "$versions" ] || versions="$(printf '%s\n' "${ptag#"$PRODUCT_SERIES"}" | sed 's/-rc\..*//')"
-    cycle="$(git -C "$repo" show "$start:$product_changelog" | candidate_versions -)"
+    cycle="$(git -C "$repo" show "$start:$product_changelog" | section_versions candidate -)"
     [ -z "$cycle" ] || versions="$versions"$'\n'"$(printf '%s\n' "$cycle" | sed 's/$/ (in qa)/')"
-    bad="$(migration_problems "$versions")" || die 1 "the files of $migrations/ could not be read; nothing was created"
+    numbered="$(git -C "$repo" show "$start:$product_changelog" | section_versions final -)"
+    bad="$(migration_problems "$versions"$'\n'"$numbered")" || die 1 "the files of $migrations/ could not be read; nothing was created"
     [ -z "$bad" ] || die 1 "$(printf '%s\n' "$bad" | paste -sd ' ' - | sed 's/ /, /g') named for a version no group of this publication gets ($product_changelog: $(printf '%s\n' "$versions" | paste -sd ';' - | sed 's/;/; /g')): name each migration for the version of its group; nothing was created"
   fi
   mtag="$(git -C "$repo" show "$start:$changelog" | maintenance_candidate - "$ptag")" ||

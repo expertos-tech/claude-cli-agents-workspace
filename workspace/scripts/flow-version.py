@@ -57,13 +57,14 @@ parse       The sections, each with its kind (unreleased, candidate, final, othe
             each category.
 tags        The format and the last final and candidate tags of a repository (or of a list of tags, one per line).
 next        The next candidate. X.Y.Z is --version when given (above the last final, never a final tag that exists),
-            else proposed, with its reason, from the last final version (its tag, else the newest final section of
-            the changelog, else 0.0.0) bumped by the categories of what is released (the Unreleased entries and, in a
-            candidate cycle still open, its candidate section): any other category than Fixed, Security, Deprecated
-            -> minor; only those -> patch. Removed or an entry with "BREAKING" -> minor too, with a note that a
-            breaking change was found: a breaking change never makes a major by itself. A cycle in QA (a candidate
-            above the last final) keeps its X.Y.Z unless the bump goes higher: the version never goes back. N is one
-            more than the highest candidate tag of X.Y.Z (rc.10 after rc.9); a tag that exists is never reused.
+            else proposed, with its reason, from the last final version (the higher of its tag and the newest final
+            section of the changelog, else 0.0.0) bumped by the categories of what is released (the Unreleased
+            entries and, in a candidate cycle still open, its candidate section): any other category than Fixed,
+            Security, Deprecated -> minor; only those -> patch. Removed or an entry with "BREAKING" -> minor too,
+            with a note that a breaking change was found: a breaking change never makes a major by itself. A cycle in
+            QA (a candidate above the last final) keeps its X.Y.Z unless the bump goes higher: the version never goes
+            back. N is one more than the highest candidate tag of X.Y.Z (rc.10 after rc.9); a tag that exists is
+            never reused.
             Group form: X.Y.Z is the top group's (Groups), --version must be that one, and the readable output adds
             one line per group, newest first, "group: <version> <size> <title>" (the size it was numbered with:
             minor, patch, major); --json adds "groups": [{"title", "size", "version"}], newest first.
@@ -1011,11 +1012,11 @@ def is_transition(subject):
 
 
 def last_final_version(fmt, log):
-    """The (version, where) of the last final version: its tag, else the newest final section, else 0.0.0."""
-    tag = fmt.last(False)
-    if tag:
+    """The (version, where) of the last final version: the higher of its tag and the newest final section, which a
+    changelog update numbers with no tag; else 0.0.0."""
+    tag, section = fmt.last(False), log.find('final')
+    if tag and not (section and section.version > tag.version):
         return tag.version, f'last final tag {tag.name}'
-    section = log.find('final')
     if section:
         return section.version, f'newest final section [{section.label}] (no final tag)'
     return (0, 0, 0), 'no final version yet (0.0.0)'

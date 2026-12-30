@@ -237,6 +237,15 @@ class TestPropose(unittest.TestCase):
         alone = '# C\n\n## [Unreleased]\n\n### Fixed\n\n- x\n'
         self.assertEqual(fv.propose(alone, fmt())['version'], '0.0.1')
 
+    def test_a_changelog_numbered_above_its_last_tag(self):
+        """A changelog update numbers versions with no tag: next starts above them, as to-rc does."""
+        grouped = CHANGELOG.replace('### Fixed', '### Export (minor)\n\n#### Fixed', 1)
+        for log in (CHANGELOG, grouped.replace('### Added', '#### Added', 1)):
+            found = fv.propose(log, fmt('v0.1.0'))
+            self.assertEqual(found['candidate_tag'], 'v1.3.0-rc.1')
+            self.assertIn('newest final section [1.2.0]', found['reason'])
+            self.assertIn('## [1.3.0-rc.1]', fv.to_rc(log, found['candidate_label'], '2026-01-02')[0])
+
     def test_the_numbered_unreleased_is_read(self):
         """A-5: ## [X.Y.Z] - Unreleased counts as Unreleased."""
         text = CHANGELOG.replace('## [Unreleased]', '## [1.3.0] - Unreleased')
@@ -298,7 +307,9 @@ class TestMajor(unittest.TestCase):
             self.assertEqual(fv.propose(self.REMOVED.replace('## [1.2.0]', '## [Notes]'), fmt(*tags))['version'], minor)
             with self.assertRaises(fv.Refused):
                 fv.propose(CHANGELOG.replace('## [1.2.0]', '## [Notes]'), fmt(*tags), '1.0.0')
-            self.assertEqual(fv.propose(CHANGELOG, fmt(*tags), major=True)['version'], '2.0.0' if not tags else '1.0.0')
+            young = CHANGELOG.replace('## [1.2.0]', '## [0.4.0]')
+            self.assertEqual(fv.propose(young, fmt(*tags), major=True)['version'], '1.0.0')
+        self.assertEqual(fv.propose(CHANGELOG, fmt(), major=True)['version'], '2.0.0')
         self.assertEqual(fv.propose('## [Unreleased]\n\n- x\n', fmt(), major=True)['version'], '1.0.0')
 
     def test_an_open_major_cycle_is_kept(self):
@@ -664,8 +675,9 @@ class TestSeries(unittest.TestCase):
             (product.prefix, product.last(False).name, product.last(True).name), ('v', 'v0.1.0', 'v0.2.0-rc.1')
         )
         self.assertEqual((maintenance.prefix, maintenance.last(False).name), ('vm', 'vm0.5.0'))
-        self.assertEqual(fv.propose(CHANGELOG, product)['candidate_tag'], 'v0.2.0-rc.2')
-        self.assertEqual(fv.propose(CHANGELOG, maintenance)['candidate_tag'], 'vm0.6.0-rc.4')
+        young = CHANGELOG.replace('## [1.2.0]', '## [0.1.0]')
+        self.assertEqual(fv.propose(young, product)['candidate_tag'], 'v0.2.0-rc.2')
+        self.assertEqual(fv.propose(young, maintenance)['candidate_tag'], 'vm0.6.0-rc.4')
         self.assertEqual(fmt(*self.TAGS).prefix, 'vm')
 
     def test_a_series_with_no_tag_yet_continues_the_changelog(self):

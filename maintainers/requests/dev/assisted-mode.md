@@ -147,6 +147,7 @@ The subagents of each stage run with the stage's effort, passed in the call. Sta
    `.gitignore`, the `caw-layers` check of the new layer, `docs/maintenance.md` (ab3ce14, 536a865, 9488819).
 4. Proof in real sessions: a pty-driven interactive session and headless runs in test installations, and headless
    runs at the root and in a work clone (below).
+
 - The fixes of the stage's warnings board: dfc0b11, 93247d7, 88bf581, 0add3cc, db85bf6. Changelogs: f63ca86. The fix
   of the merge review's BLOCKER: 2737015.
 

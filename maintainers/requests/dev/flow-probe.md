@@ -20,6 +20,7 @@ summary of the result. The request revalidate can read exactly that log and chec
 it removes the message; if not, it makes the fixes specifically to correct what was pointed out, doing nothing else."
 
 Decisions the owner accepted (the recommendations of the proposal):
+
 - D-1: only the maintenance skills (`caw-*`), never the product's, so nothing reaches an installed workspace.
 - D-2: the notice leaves once every operation of the flow was seen OK once in the log.
 - D-3: one box, `.claude/flow-probe.md`, named by a line `@.claude/flow-probe.md` in each skill it covers; no copy.

@@ -19,6 +19,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Libraries of the tools (patch)
+
+- Product: safer library versions in the Azurite console and the telemetry relay. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
+### Promotion after a changelog update (patch)
+
+- Product: `/promote qa` counts from the newest version of the changelog, tagged or not. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-promote qa` accepts a migration guide named for a version `/caw-changelog-update` gave.
+
 ### Flows of request, merge and new-request (minor)
 
 - Product: `/request`, `/merge` and `/new-request` run as flows of a program, which runs only the tests of what

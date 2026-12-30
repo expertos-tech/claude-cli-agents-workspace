@@ -87,5 +87,5 @@ The sections below win where they differ; its `paths:` do not limit it here.
   owner runs it, numbers the groups of `Unreleased` into dated versions in the normal flow, with no promotion or tag
   (`workspace/rules/docs.md` "CHANGELOG.md"); each file keeps its own series.
 - Plans and requests write no entry: the index of `maintainers/` is their record.
-- A file `workspace/migrations/X.Y.Z.md` added since the last final carries the version its group gets: the promotion
-  refuses it otherwise.
+- A file `workspace/migrations/X.Y.Z.md` added since the last final carries the version its group gets, or the
+  one `/caw-changelog-update` gave it: the promotion refuses it otherwise.
