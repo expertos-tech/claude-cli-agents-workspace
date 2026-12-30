@@ -19,18 +19,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Libraries of the tools (patch)
+### Changelog update (patch)
+
+#### Changed
+
+- Changelog last version updated to: 0.47.2.
+
+## [0.47.2] - 2026-12-30
+
+**Libraries of the tools**.
 
 - Product: safer library versions in the Azurite console and the telemetry relay. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-### Promotion after a changelog update (patch)
+## [0.47.1] - 2026-12-30
+
+**Promotion after a changelog update**.
 
 - Product: `/promote qa` counts from the newest version of the changelog, tagged or not. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-promote qa` accepts a migration guide named for a version `/caw-changelog-update` gave.
 
-### Flows of request, merge and new-request (minor)
+## [0.47.0] - 2026-12-30
+
+**Flows of request, merge and new-request**.
 
 - Product: `/request`, `/merge` and `/new-request` run as flows of a program, which runs only the tests of what
   changed, checks them by mutation at the merge and opens the closing board with a summary; a typed request works from
@@ -38,7 +50,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Maintenance: `/caw-request`, `/caw-merge` and `/caw-new-request` follow the same steps, read from the product's
   procedure, until the maintenance has a flow of its own.
 
-### One command for the product and the maintenance (minor)
+## [0.46.0] - 2026-12-28
+
+**One command for the product and the maintenance**.
 
 - Product: `aiwp-cmds.sh` on the components' command, installed as `scripts/components/`; the work-branch record read
   by the gate and the hooks; the company-terms check replaced by a rule; the old flow scripts gone. See
@@ -47,26 +61,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   own scripts and their tests live in `scripts/` and `scripts/tests/`; `/caw-merge`, `/caw-promote` and `/caw-bugfix`
   run on it.
 
-#### Added
+### Added
 
 - One `aiwp-cmds.sh` in `components/scripts/aiwp-cmds/`, on the standalone components, with a profile for each side,
   proven by parity to do what the product's and the maintenance's commands did.
 
-#### Changed
+### Changed
 
 - The standalone scripts are now `components/scripts/` of this repository, versioned with it and not used
   until the owner authorizes it.
 - The standalone components gained what both sides need, are tested on one repository pair brought back by git, and
   are split into small libraries, each usable alone with its guide.
 
-#### Removed
+### Removed
 
 - The company-terms scan of what leaves a work clone, `push --accept-terms` and the terms check of the repository:
   the session reads names before a commit or a push.
 - The maintenance's old command and its scenarios, the flow lab's rehearsal and the parity harness of the unified
   command.
 
-#### After updating
+### After updating
 
 - Export `AIWP_COMPONENTS=<repository root>/components/scripts` in every terminal and runner that calls
   `bash scripts/caw-work.sh` or `/caw-test-install`; a Claude Code session gets it at its start.
@@ -76,12 +90,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `bash scripts/caw-work.sh open <branch> --resume`.
 - Have no promotion, fix or way-down work open when updating: finish or discard it before the merge.
 - Keep Docker running: clone pushes and publications run the secret scan.
-
-### Changelog update (patch)
-
-#### Changed
-
-- Changelog last version updated to: 0.45.0.
 
 ## [0.45.0] - 2026-12-27
 
