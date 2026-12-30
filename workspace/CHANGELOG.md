@@ -4,18 +4,24 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
-## [0.45.5-rc.1] - 2026-12-30
+## [0.45.5] - 2026-12-30
 
-**Paths with brackets in the proof of a request**.
+**The proofs of a request's step, and what the gate runs**.
 
 ### Fixed
 
 - A file with brackets in its path, as a route folder like `[...locale]`, counts as tested once the session says which
   test proves it, and its neighbours no longer pass as tested with it.
+- The commit step of `/request` accepts a clone whose branch was pushed with no upstream: the clone counts as pushed
+  when the remote branch holds its last commit, and a commit not pushed yet is named.
+- The README and the guide say what the gate of `/merge` runs, the test of the difference and not the whole suite, and
+  that `/merge` writes the `CHANGELOG.md` entries under `Unreleased`, with no version.
 
-## [0.45.4-rc.1] - 2026-12-30
+## [0.45.4] - 2026-12-30
 
 **Instructions after a request's name**.
+
+Published within v0.45.5.
 
 ### Fixed
 
@@ -24,11 +30,11 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   they name is checked against the index and the remote.
 - The summary of `/draft-prompt` offers `/new-request` with its path only, so the copied line runs as it is.
 
-## [0.45.3-rc.1] - 2026-12-30
+## [0.45.3] - 2026-12-30
 
 **Changelog update**.
 
-Published within v0.45.4-rc.1.
+Published within v0.45.5.
 
 ### Changed
 

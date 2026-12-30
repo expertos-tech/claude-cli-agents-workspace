@@ -19,20 +19,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [0.47.6-rc.1] - 2026-12-30
+## [0.47.6] - 2026-12-30
 
-**Paths with brackets in the proof of a request**.
+**The proofs of a request's step, and what the gate runs**.
 
-- Product: a file with brackets in its path counts as tested once its test is named. See
-  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Product: a file with brackets in its path counts as tested once its test is named.
+- Product: the commit step accepts a branch pushed with no upstream.
+- Product: the README and the guide say what `/merge` runs. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: the documents of `/caw-merge` and `/caw-promote main` name the review of each step and the fourth question
+  of the final review; the language links of the README open their pages on GitHub.
 
 ### Product
 
 - Product v0.45.5-rc.1 published in qa: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Product v0.45.5 released: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-## [0.47.5-rc.1] - 2026-12-30
+## [0.47.5] - 2026-12-30
 
 **Instructions after a request's name**.
+
+Published within vm0.47.6.
 
 - Product: words after a request's name are instructions for that request, checked against the index and the
   remote; `/draft-prompt` offers `/new-request` with its path only. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
@@ -42,22 +48,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Product v0.45.4-rc.1 published in qa: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-## [0.47.4-rc.1] - 2026-12-30
+## [0.47.4] - 2026-12-30
 
 **Validations of the translated diagrams**.
 
-Published within vm0.47.5-rc.1.
+Published within vm0.47.6.
 
 ### Fixed
 
 - The validations of `/caw-merge` and `/caw-promote` read the Mermaid diagrams of the documents outside the product,
   which they took for missing files.
 
-## [0.47.3-rc.1] - 2026-12-30
+## [0.47.3] - 2026-12-30
 
 **Changelog update**.
 
-Published within vm0.47.5-rc.1.
+Published within vm0.47.6.
 
 ### Changed
 

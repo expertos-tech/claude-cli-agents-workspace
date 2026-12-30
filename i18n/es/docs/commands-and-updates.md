@@ -1,4 +1,4 @@
-<!-- source: docs/commands-and-updates.md sha256:4d59de80a1e90e044e0f12bd620f6feb850a0ca3fbe76c78e7a0cae39e42d676 -->
+<!-- source: docs/commands-and-updates.md sha256:53d744d61e35448f62964d162777d299bcc05c1d0801edd145be15b340446f79 -->
 
 # Comandos y actualizaciones
 
@@ -54,7 +54,7 @@ interrumpido a la mitad.
   cualquier lugar. Un comando desconocido es un error de uso: los argumentos para `claude` van después de `--`.
 - **Core de solo lectura:** los archivos del producto en un workspace son de solo lectura (carpetas y ejecutables 555,
   archivos 444), y el workspace no tiene `.git`: `custom/` y cada proyecto son los repositorios. Solo se pueden escribir
-  `custom/`, `projects/`, `tmp/`, `.work/`, `.claude/`, `.history/` y una lista cerrada de salidas generadas por las herramientas
+  `custom/`, `projects/`, `tmp/`, `.work/`, `logs/`, `.claude/`, `.history/` y una lista cerrada de salidas generadas por las herramientas
   (los datos de Grafana, `node_modules`, las páginas compiladas y los binarios de las consolas). Para eliminar un
   workspace, devuelve antes el permiso de escritura: `chmod -R u+w <carpeta> && rm -rf <carpeta>` (haz push de
   `custom/` y de tus proyectos antes).

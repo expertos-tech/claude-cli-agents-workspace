@@ -2,7 +2,7 @@
 
 <p align="center"><img src="workspace/assets/logo.png" alt="Claude CLI Agents Workspace" width="320"></p>
 
-<p align="center">English · <a href="i18n/pt-BR/README.md">Português (Brasil)</a> · <a href="i18n/es/README.md">Español</a></p>
+English · [Português (Brasil)](i18n/pt-BR/README.md) · [Español](i18n/es/README.md)
 
 A workspace for the **Claude Code CLI**. You say **what** you want, and Claude decides **how**, working in an isolated
 clone where everything is allowed. The heavy checks and the questions for you happen in one place: the gate that brings

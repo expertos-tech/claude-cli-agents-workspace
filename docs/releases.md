@@ -129,8 +129,9 @@ production yet, `vX.Y.Z`.
    recorded. The documents are judged by the document proof (step 6). The full run
    (`scripts/check.sh --all`), the test installation and the review fixtures (`tests/review-fixtures/`: made-up
    changes, one per hard rule, each reviewed by a `reviewer`) are tools, run when the owner asks.
-5. The final review of everything since the last final tag, against the requests of step 2, effort `high` (the three
-   questions of `.claude/rules/review.md`). A BLOCKER stops it: the fix is a `/caw-bugfix qa`, then
+5. The final review of everything since the last final tag, against the requests of step 2, effort `high` (the questions
+   of `.claude/rules/review.md`, with the fourth on the documents promoted). A BLOCKER stops it: the fix is a
+   `/caw-bugfix qa`, then
    `/caw-promote main` again. The warnings go to the numbered warnings board, each answered `fix`, `request` or
    `accept`.
 6. `bash scripts/caw-work.sh promote main <work> <sha>`, `<sha>` mandatory: refused, nothing moved, without a recorded

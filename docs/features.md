@@ -15,7 +15,7 @@ English · [Português (Brasil)](../i18n/pt-BR/docs/features.md) · [Español](.
 - **Hooks** that hold only what must never happen without you: git writes outside the gate, cloud changes, database
   deletions, secrets in a commit. [Hooks that run on your machine](hooks.md) lists them all.
 - **A merge gate**: work happens in a clone under `.work/clones/`, and `/merge` brings it to the project's `developer`
-  branch after the full test suite, the validations, a secret scan and a review against your request.
+  branch after the test of the difference, the validations, a secret scan and a review against your request.
 - **A custom layer**: your own private git repository in `custom/` for your company, cloud, visual identity, projects
   list, requests and lessons. It never goes into this repository.
 - **A Docker network guard**: Docker hands out network addresses that can collide with the ones your machine uses

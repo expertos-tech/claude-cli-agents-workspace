@@ -9,6 +9,7 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -33,7 +34,7 @@ from execution_flow import (  # noqa: E402  # noqa: E402
 )
 from execution_flow.config import any_of, section  # noqa: E402
 from execution_flow.machine import Machine, Refused  # noqa: E402
-from execution_flow.side import Side, SideError  # noqa: E402
+from execution_flow.side import Side, SideError, not_clean  # noqa: E402
 from execution_flow.store import Store  # noqa: E402
 from execution_flow.tests_of import label, unlabel  # noqa: E402
 
@@ -681,6 +682,79 @@ class Instructions(Workspace):
             with mock.patch.object(self.side, 'works', return_value=[]):
                 found = request_actions.find_progress(self.side, {'data': given})
             self.assertEqual(found['data']['branch'], want)
+
+
+class Pushed(unittest.TestCase):
+    """A clone is pushed when origin/<its branch> holds HEAD, whether or not the branch has an upstream."""
+
+    def setUp(self):
+        """A clone on feat/x with one commit, no upstream and no origin/feat/x yet."""
+        self.clone = tempfile.mkdtemp()
+        self.env = {**os.environ, 'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_CONFIG_NOSYSTEM': '1'}
+        self.git('init', '-q', '-b', 'feat/x')
+        self.commit('a')
+
+    def git(self, *words):
+        """A git command in the clone, with the identity of the test; what it prints."""
+        line = ['git', '-C', self.clone, '-c', 'user.name=acme', '-c', 'user.email=dev@example.com', *words]
+        return subprocess.run(line, capture_output=True, text=True, check=True, env=self.env).stdout.strip()
+
+    def commit(self, name):
+        """A file and its commit; the sha."""
+        with open(os.path.join(self.clone, name), 'w', encoding='utf-8') as file:
+            file.write(name)
+        self.git('add', name)
+        self.git('commit', '-q', '-m', name)
+        return self.git('rev-parse', 'HEAD')
+
+    def pushed(self):
+        """origin/feat/x at HEAD, as a push without -u leaves it."""
+        self.git('update-ref', 'refs/remotes/origin/feat/x', 'HEAD')
+
+    def why(self):
+        """not_clean of the clone, with the environment of the test."""
+        with mock.patch.dict(os.environ, self.env):
+            return not_clean(self.clone)
+
+    def test_pushed_with_no_upstream(self):
+        self.pushed()
+        self.assertEqual(self.why(), '')
+
+    def test_pushed_with_an_upstream(self):
+        self.pushed()
+        self.git('config', 'remote.origin.url', os.path.join(self.clone, 'none.git'))
+        self.git('config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*')
+        self.git('config', 'branch.feat/x.remote', 'origin')
+        self.git('config', 'branch.feat/x.merge', 'refs/heads/feat/x')
+        self.assertEqual(self.git('rev-parse', '--abbrev-ref', '@{upstream}'), 'origin/feat/x')
+        self.assertEqual(self.why(), '')
+
+    def test_a_commit_not_pushed_is_named(self):
+        self.pushed()
+        sha = self.commit('b')
+        self.assertEqual(self.why(), f'{self.clone}: there are commits not pushed: {sha[:12]}')
+
+    def test_a_branch_never_pushed(self):
+        self.assertEqual(self.why(), f'{self.clone}: the branch feat/x was never pushed')
+
+    def test_the_section_of_a_step_is_read_on_the_remote_branch(self):
+        os.makedirs(os.path.join(self.clone, 'requests'))
+        with open(os.path.join(self.clone, 'requests', 'x.md'), 'w', encoding='utf-8') as file:
+            file.write('# x\n\n## Stopped — step1 — 2026-12-30\n')
+        self.git('add', 'requests/x.md')
+        self.git('commit', '-q', '-m', 'x')
+        self.pushed()
+        side = mock.Mock(config={'custom': self.clone}, path=lambda *parts: os.path.join(self.clone, *parts))
+        run = {'data': {'step': 'step1', 'request': 'requests/x.md'}}
+        with mock.patch.dict(os.environ, self.env):
+            self.assertEqual(request_actions.stop_written(side, run), '')
+            self.assertIn('has no section', request_actions.stop_written(side, {'data': {**run['data'], 'step': 's2'}}))
+
+    def test_a_file_not_committed(self):
+        self.pushed()
+        with open(os.path.join(self.clone, 'c'), 'w', encoding='utf-8') as file:
+            file.write('c')
+        self.assertEqual(self.why(), f'{self.clone}: there are files not committed')
 
 
 if __name__ == '__main__':

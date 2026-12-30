@@ -72,7 +72,8 @@ def prove(name, run):
     if name in ('clone-clean', 'clone-clean-and-pushed'):
         if workspace.git(clone, 'status', '--porcelain'):
             return 'there are files not committed in the clone'
-        if workspace.git(clone, 'rev-list', '@{upstream}..HEAD'):
+        branch = workspace.git(clone, 'symbolic-ref', '--short', 'HEAD').strip()
+        if workspace.git(clone, 'rev-list', f'refs/remotes/origin/{branch}..HEAD'):
             return 'there are commits not pushed'
         return ''
     return f'unknown proof {name}'

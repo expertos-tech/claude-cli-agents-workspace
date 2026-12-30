@@ -1,4 +1,4 @@
-<!-- source: workspace/README.md sha256:3417792a6b0ca75381ad42ee9abb1f279c2f003635b32c8d3861e7015bff8e1f -->
+<!-- source: workspace/README.md sha256:1adced08d23a4fdec646048da772c2b9053e71edd71ca0a5d97b54f74fe7414d -->
 
 # Claude CLI Agents Workspace
 
@@ -83,7 +83,7 @@ O Claude pergunta só o que impede de começar e abre um clone em `.work/clones/
 /merge
 ```
 
-O `/merge` não recebe argumento: ele leva todo clone pronto desta sessão, todos num único `/merge`, cada um para a branch que o tipo dele indica (`developer` para uma branch comum). O gate traz a `developer` atualizada, roda a suíte inteira e as validações, procura segredos, mostra o que sai da base e pede uma revisão contra o seu pedido. Você só é perguntado se aparecer algo que o pedido não explica. Depois, a `developer` avança exatamente para o commit que passou. O `/merge` também escreve a versão do `CHANGELOG.md` do projeto antes do gate.
+O `/merge` não recebe argumento: ele leva todo clone pronto desta sessão, todos num único `/merge`, cada um para a branch que o tipo dele indica (`developer` para uma branch comum). O gate traz a `developer` atualizada, roda o teste da diferença (os testes que o `scripts/execute-before-commit.sh` nomeia com a base) e as validações, procura segredos, mostra o que sai da base e pede uma revisão contra o seu pedido. Você só é perguntado se aparecer algo que o pedido não explica. Depois, a `developer` avança exatamente para o commit que passou. O `/merge` também escreve as entradas do `CHANGELOG.md` do projeto sob `Unreleased`, sem versão, antes do gate.
 
 **Depois:** para pedidos maiores, monte o pedido com `/new-request` e rode com `/request`; a sessão ganha o nome do pedido (`acmep-rq-login-sso`), depois `acmep-rq-done-login-sso` quando ele termina e `acmep-rq-closed-login-sso` depois do merge, assim a lista de sessões mostra onde está cada pedido; uma sessão sem pedido é `ai-acmep-01`, `ai-acmep-02`... Aqui `acmep` é a tag do workspace, que o `aiwp new` pergunta; sem tag, os nomes são `rq-login-sso` e `ai-workspace-01`. O guia completo está em [docs/usage.md](docs/usage.md).
 

@@ -1,4 +1,4 @@
-<!-- source: docs/features.md sha256:e0c82ac41d88d8aff4bdda9abe33ad820096ceaea993b5dc1e6baaf7f7ccb37b -->
+<!-- source: docs/features.md sha256:4efde5f4e071e3ca0028de1a5d113bea1263f964c66102e2666b8bf6e8047366 -->
 
 # Funcionalidades
 
@@ -18,7 +18,7 @@
 - **Hooks** que retienen solo lo que nunca debe ocurrir sin ti: escrituras git fuera del gate, cambios en la nube,
   borrado de bases de datos, secretos en un commit. [Hooks que se ejecutan en tu máquina](hooks.md) los enumera todos.
 - **Un gate de merge**: el trabajo ocurre en un clon dentro de `.work/clones/`, y `/merge` lo lleva a la rama `developer`
-  del proyecto después de la suite de pruebas completa, las validaciones, un escaneo de secretos y una revisión contra
+  del proyecto después de la prueba de la diferencia, las validaciones, un escaneo de secretos y una revisión contra
   tu pedido.
 - **Una capa custom**: tu propio repositorio git privado en `custom/`, para tu empresa, tu nube, tu identidad visual,
   la lista de proyectos, los pedidos y las lecciones. Nunca entra en este repositorio.
