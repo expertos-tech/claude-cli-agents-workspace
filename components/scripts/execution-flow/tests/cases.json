@@ -455,5 +455,29 @@
   "a_request_is_checked_before_its_clone": [
     ["read-file", "check-file"],
     ["read-request", "check-rules"]
+  ],
+  "the_name_a_board_offers": [
+    ["acme-identity (step2, medium)", "name-doing", "acme-identity", "step2"],
+    ["acme-identity.md (step2, medium)", "name-doing", "acme-identity", "step2"],
+    ["acme-identity ( step2 ,medium )", "name-doing", "acme-identity", "step2"],
+    ["acme-identity", "name-doing", "acme-identity", null],
+    ["acme-new (step1, high)", "name-to-do", "acme-new", "step1"],
+    ["acme-old (step3, low)", "name-finished", "acme-old", "step3"],
+    ["unknown-name (step2, medium)", "not-found", "unknown-name", null],
+    ["acme-identity add a logo", "text", null, null],
+    ["acme-identity (fix, please)", "text", null, null],
+    ["acme-identity (step2, fast)", "text", null, null],
+    ["acme-identity (step2, medium) now", "text", null, null],
+    ["acme-identity (step2)", "text", null, null],
+    ["docs/acme.md (step2, medium)", "text", null, null],
+    ["--status (step2, medium)", "status", null, null]
+  ],
+  "a_typed_step_not_current": [
+    ["step2", ["step1", "step2", "step3"], "step2", null],
+    ["step2", ["step1", "step2", "step3"], "step3", "step2 was typed; the index names step3 as current, which runs"],
+    ["step9", ["step1", "step2"], "step2", "step9 was typed; the index names step2 as current, which runs"],
+    [null, ["step1", "step2"], "step2", null],
+    ["step2", [], null, "step2 was typed; the request has no steps, and it runs whole"],
+    ["step2", ["step1", "step2"], null, "step2 was typed; every step of the request is done"]
   ]
 }

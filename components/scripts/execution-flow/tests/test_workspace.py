@@ -541,3 +541,40 @@ class Ending(Workspace):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Board(Workspace):
+    """The line a closing board offers, `<name> (<step id>, <effort>)`, typed after the command."""
+
+    ITEMS = {'acme-identity': 'doing', 'acme-new': 'to-do', 'acme-old': 'dev'}
+
+    def item(self, kind, name):
+        """An entry of the index for the names of ITEMS."""
+        status = self.ITEMS.get(name)
+        return {'item': {'status': status, 'path': f'r/{status}/{name}.md'}} if status else None
+
+    def test_the_name_a_board_offers(self):
+        """The name, with its step, gives what the name alone gives; any other text after it stays a text."""
+        for text, verdict, name, typed in cases('the_name_a_board_offers'):
+            with self.subTest(text=text), mock.patch.object(self.side, 'item', side_effect=self.item):
+                found = request_actions.identify(self.side, {'text': text})
+                self.assertEqual(found['result'], verdict)
+                if name:
+                    self.assertEqual(found['data']['name'], name)
+                self.assertEqual(found['data'].get('typed'), typed)
+
+    def test_a_typed_step_not_current(self):
+        """The index names the step that runs; a different one typed is said in one line."""
+        for typed, steps, current, notice in cases('a_typed_step_not_current'):
+            entry = {'item': {'steps': [{'id': one, 'status': 'pending'} for one in steps]}, 'next': current}
+            data = {'name': 'acme-identity', **({'typed': typed} if typed else {})}
+            with self.subTest(typed=typed, current=current), mock.patch.object(self.side, 'item', return_value=entry):
+                with mock.patch.object(self.side, 'must'):
+                    found = request_actions.find_step(self.side, {'data': data})
+                self.assertEqual(found['data'].get('step'), current)
+                self.assertEqual(found['data'].get('notice'), notice)
+
+    def test_the_efforts_are_of_the_configuration(self):
+        """Every effort of config.json is accepted after a step, and only those."""
+        for effort in section('efforts'):
+            self.assertEqual(request_actions.board_name(f'acme-identity (step2, {effort})'), ('acme-identity', 'step2'))

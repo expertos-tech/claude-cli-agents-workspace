@@ -93,8 +93,9 @@ The flow probe, temporary, for every operation of its table this skill performs 
 
 - Arguments, from the repository root: none → `.work/request.md`; a name with no `/` → its entry in the index,
   `bash scripts/caw-work.sh index show request:<name> --json` (its status and its path; the product's step 3 decides by
-  the status); unknown to the index (exit 2), the first that exists of `.work/requests/<name>`, `.work/notes/<name>`,
-  exactly as given (never add `.md`, complete a prefix or pick a similar name; `index find <words>` searches, for the
+  the status), and so is a name with the closing board's `(<step id>, <effort>)` after it (the product's procedure, "An
+  argument with no `/`"); unknown to the index (exit 2), the first that exists of `.work/requests/<name>`,
+  `.work/notes/<name>`, exactly as given, the name without that suffix (never add `.md`, complete a prefix or pick a similar name; `index find <words>` searches, for the
   owner to choose); a path → only that file, relative to the root or absolute. Not found: say the index does not know
   the name and list every exact path tried, then stop. Never list a folder of `maintainers/` to find a request.
 - A way down pending: before anything, `git fetch -q origin`, then whether `origin/qa` is in `origin/developer` and

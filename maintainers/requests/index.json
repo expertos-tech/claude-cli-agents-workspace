@@ -581,6 +581,20 @@
           "event": "steps",
           "from": null,
           "to": "step1"
+        },
+        {
+          "at": "2026-12-30T20:26:56Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-30T20:27:03Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
         }
       ],
       "target": "both",
@@ -594,7 +608,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "pending"
+          "status": "done"
         }
       ]
     },

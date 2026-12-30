@@ -92,6 +92,7 @@ form).
 
 One stage, developer: the program's reading of the argument and its one-line notice of a different step, with their
 unit tests, the efforts in the component's configuration, and the three rule texts (BR-1 to BR-9). It touches:
+
 - `components/scripts/execution-flow/execution_flow/request_actions.py` (`identify`, `find_step`)
 - `components/scripts/execution-flow/config.json` (the list of efforts)
 - `components/scripts/execution-flow/tests/test_workspace.py`, `components/scripts/execution-flow/tests/cases.json`

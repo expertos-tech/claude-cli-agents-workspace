@@ -55,10 +55,10 @@ Arguments: `$ARGUMENTS`. `--drop` first: "Drop" below, and nothing else. `screen
    Summary: <one line>
    Criticality: <level>[*] (<reason>; * inferred) · Priority: <level>[ · Project: <focus>][ · Group: <subject> (the nearest; correct it if wrong)]
    Gaps: <how many> (<a few words each>)
-   ➜ Next: /new-request <clone>/plans/planning/<file> (the request on the same branch)
+   ➜ Next: /new-request <clone>/plans/planning/<file>
    ```
 
-   No `/merge` in the summary or in `➜ Next:`: a plan is planning, and the person says when it is ready, or types `/merge` themselves.
+   `➜ Next:` holds the command and its path only, so the line copied runs as it is: `/new-request` writes the request on the same branch. No `/merge` in the summary or in `➜ Next:`: a plan is planning, and the person says when it is ready, or types `/merge` themselves.
 
    The labels in the reply language, the commands and paths as they are. A change the person asks for later: apply it to the saved file, commit it again (step 5), and show only what changed, never the whole plan.
 

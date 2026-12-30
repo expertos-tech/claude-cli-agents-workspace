@@ -151,7 +151,7 @@
     },
     "implement": {
       "who": "ai",
-      "do": "Do what was asked, only in the clones; in a request with steps, only the current step. Run no test, lint or build here, by any command: the next step finds and runs them.",
+      "do": "Do what was asked, only in the clones; in a request with steps, only the current step. A notice in the data: say it to the person in one line first. Run no test, lint or build here, by any command: the next step finds and runs them.",
       "allows": { "write-clone": null },
       "results": { "done": "list-tests", "need-person": "ask-person" },
       "proof": { "done": "clone-changed" }
@@ -357,7 +357,7 @@
     },
     "close": {
       "who": "ai",
-      "do": "Get your final reply ready. It is board, in one text code block, as it is: only what is between < and > is yours to write, in the language of the person; the labels, the lines and the numbers stay, and a line you have nothing for goes. The summary is what the person reads: made has the commits of this work, and earlier the other works of this session, all of it told for who uses the project. Before the board, probe, when there, as it is, in a text code block. renamed, when there: do it first. Answer ready first; then it is your final reply.",
+      "do": "Get your final reply ready. It is board, in one text code block, as it is: only what is between < and > is yours to write, in the language of the person; the labels, the lines and the numbers stay, and a line you have nothing for goes. The summary is what the person reads: made has the commits of this work, and earlier the other works of this session, all of it told for who uses the project. Before the board, probe, when there, as it is, in a text code block. renamed, when there: do it first. A notice in the data: one line of the reply. Answer ready first; then it is your final reply.",
       "results": { "ready": "end" }
     },
     "ask-person": {

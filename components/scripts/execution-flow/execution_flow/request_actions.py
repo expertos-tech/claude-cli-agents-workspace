@@ -14,6 +14,7 @@ from .tests_of import keep_proofs, keep_runners, list_all, not_barred, not_passe
 CONFLICT = 3  # the exit of step start with a conflict to resolve, and of a Docker copy whose network collides
 HELD = 3  # the exit of index eligible for a request held by its order, which the person may start anyway
 NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')
+BOARD = re.compile(r'\(\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*,\s*(\S+?)\s*\)')
 
 
 def result(verdict, /, **data):
@@ -24,9 +25,23 @@ def result(verdict, /, **data):
 # what the program does
 
 
+def board_name(text):
+    """The name and the step of the line a closing board offers, `<name> (<step id>, <effort>)`: (name, step), else
+    None. The effort is one of config.json's efforts; any other text after the name keeps the whole a text."""
+    first, _, rest = text.strip().partition(' ')
+    found = BOARD.fullmatch(rest.strip())
+    if not found or '/' in first or found[2] not in section('efforts'):
+        return None
+    return first, found[1]
+
+
 def identify(side, run):
-    """What was typed: an option, nothing, a name of the index, a path, or a text."""
+    """What was typed: an option, nothing, a name of the index (alone, or as a closing board offers it), a path, or a
+    text."""
     words = run['text'].split()
+    board = board_name(run['text']) if len(words) > 1 and not words[0].startswith('--') else None
+    typed = {'typed': board[1]} if board else {}
+    words = [board[0]] if board else words
     if words[:1] == ['--status']:
         return result('status')
     if words[:1] == ['--drop'] and len(words) > 1:
@@ -47,6 +62,7 @@ def identify(side, run):
     status = shown['item']['status']
     data = {'name': name, 'request': shown['item']['path'], 'status': status, 'type': shown['item'].get('type', 'feat')}
     data['repos'] = [repo['name'] for repo in shown['item'].get('repos', [])]
+    data.update(typed)
     return result({'to-do': 'name-to-do', 'doing': 'name-doing'}.get(status, 'name-finished'), **data)
 
 
@@ -130,16 +146,26 @@ def start_over(side, run):
     return result(verdict, **given)
 
 
+def typed_step(run, kind, current=''):
+    """The one line for the person when the step typed with the name is not the one the index names; else nothing."""
+    typed = run['data'].get('typed')
+    if not typed or typed == current:
+        return {}
+    return {'notice': ending.BOARDS['typedStep'][kind].format(typed=typed, current=current)}
+
+
 def find_step(side, run):
-    """The first step not done; a request with one step is recorded here, with no life of a step."""
+    """The first step not done, whatever step was typed with the name; a request with one step is recorded here,
+    with no life of a step."""
     shown = side.item('request', run['data']['name'])
     steps = shown['item'].get('steps', [])
     if not steps:
-        return result('no-steps')
+        return result('no-steps', **typed_step(run, 'none'))
     current = next((step for step in steps if step['id'] == shown.get('next')), None)
     if current is None:
-        return result('all-done')
+        return result('all-done', **typed_step(run, 'done'))
     data = {'step': current['id'], 'effort': current.get('effort', ''), 'profile': current.get('profile', [])}
+    data.update(typed_step(run, 'other', current['id']))
     if len(steps) > 1:
         return result('step', **data)
     if current['status'] == 'pending':

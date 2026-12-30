@@ -86,5 +86,6 @@
     "yes": ["y", "yes", "s", "sim"],
     "sessionVariables": ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID"]
   },
-  "stepsShown": 20
+  "stepsShown": 20,
+  "efforts": ["low", "medium", "high", "xhigh", "max"]
 }
