@@ -602,9 +602,14 @@ class Instructions(Workspace):
             ({'wanted_branch': 'feat/x', 'branch_quote': 'branch feat/x'}, False),
             ({'wanted_branch': 'feat/lorem-ipsum', 'branch_quote': 'na branch feat/lorem-ipsum'}, True),
         ):
-            with self.subTest(more=more):
-                proof = request_actions.instructions_quoted(self.side, {'data': {**given, **more}})
-                self.assertEqual(proof['ok'], ok)
+            run = {'data': {**given, **more}}
+            with (
+                self.subTest(more=more),
+                mock.patch('sys.stdin', io.StringIO(json.dumps(run))),
+                mock.patch('sys.stdout', new_callable=io.StringIO) as out,
+            ):
+                program().actions(self.side, ['request', 'proof', 'instructions-quoted'])
+                self.assertIs(json.loads(out.getvalue())['ok'], ok)
 
     def test_a_branch_named(self):
         """A branch is on the remote of each repository, held by no other request, and where this one is open."""

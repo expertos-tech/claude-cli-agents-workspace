@@ -457,8 +457,8 @@ def instructions_quoted(side, run):
             continue
         words = ' '.join(str(run['data'].get(quote, '')).split())
         if not words or words not in text:
-            return {'ok': False, 'why': f'{value} needs {quote}: the words of the instructions that name it'}
-    return {'ok': True}
+            return f'{value} needs {quote}: the words of the instructions that name it'
+    return ''
 
 
 ACTS = {
