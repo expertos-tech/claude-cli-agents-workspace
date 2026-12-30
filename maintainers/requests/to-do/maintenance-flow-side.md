@@ -22,7 +22,7 @@ in the maintenance first, before it reaches an installed workspace.
 - BR-4: `/caw-request` and `/caw-new-request` start their flow when the owner types them, and the hooks of the root
   hold a step not done and refuse what the step does not authorize, as the product's hooks do; the free release stays
   the owner's alone, in a terminal.
-- BR-5: `/caw-merge` runs its flow with the maintenance's own rules, which the product's merge does not have: the
+- BR-5: `/caw-merge` runs its flow with the maintenance's own rules, those of its layer over the product's merge: the
   Execution block and the move to `dev` written and committed in the clone before phase 1; phase 1 the validations of
   the difference; the two changelogs; several works entering in sequence, with one push of `developer` at the end, the
   one prompt of the task, only on the sha the last phase 1 passed.
