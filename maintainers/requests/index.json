@@ -658,6 +658,30 @@
     },
     {
       "kind": "request",
+      "name": "2026-12-30-fix-inside-promotion",
+      "path": "maintainers/requests/doing/2026-12-30-fix-inside-promotion.md",
+      "status": "doing",
+      "summary": "A defect a promotion finds is fixed inside the promotion",
+      "created": "2026-12-30",
+      "since": "2026-12-30",
+      "history": [
+        {
+          "at": "2026-12-30T23:27:07Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-30T23:27:07Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        }
+      ],
+      "ready": true
+    },
+    {
+      "kind": "request",
       "name": "2026-12-30-instructions-proof-answer",
       "path": "maintainers/requests/qa/2026-12-30-instructions-proof-answer.md",
       "status": "qa",
