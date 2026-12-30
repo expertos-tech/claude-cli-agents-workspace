@@ -11,6 +11,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - `/request <name>` followed by any words, in any form (`(step3, medium)`, "go to the second step", a branch already
   open), runs that request with those words as its instructions, no longer as a new free text; a step or a branch
   they name is checked against the index and the remote.
+- The summary of `/draft-prompt` offers `/new-request` with its path only, so the copied line runs as it is.
 
 ### Changelog update (patch)
 
