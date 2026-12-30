@@ -27,8 +27,10 @@ them with the version commit, and `qa`, `main` and the tags still move only unde
 - BR-2: "Fix in the promotion" authorizes the fix commits of that release path only. It is no new order: nothing is
   pushed before the publication, which runs under the same `/promote`.
 - BR-3: The fix commits are ordinary commits, made in the release path after the version commit, which is never
-  amended. A fix a user would notice adds its line to the changelog section the version commit released. A fix commit
-  is no merge and changes nothing of the requests' data root.
+  amended. Every fix has its entry in the changelog, in the section of the version being published, the same rule for
+  the product and the maintenance (the owner: "these fixes must go into the changelog"); the scripts refuse fixes with
+  no entry there. A fix commit is no merge and changes nothing of the requests' data root. In the maintenance, a fix of
+  a product path is refused when the promotion gives the product no version.
 - BR-4: The publication takes the version commit, built as today, followed by any number of fix commits in one line,
   and refuses any other shape as today. The branches and the tags go to the last commit.
 - BR-5: Only a pass of the plan recorded on the last commit counts. The tests of a fix are those
@@ -49,7 +51,8 @@ them with the version commit, and `qa`, `main` and the tags still move only unde
   the last commit, and `qa` and `developer` hold it.
 - AC-3: Refused, nothing moved: a merge among the fix commits; a chain whose first commit is no version commit of the
   tags; a chain not built on the branch below; a pass recorded only on the version commit; a fix commit that changes
-  the requests' data root.
+  the requests' data root; a fix with no entry in the section published of the changelog of what it changes; in the
+  maintenance, a fix of a product path in a promotion with no product tag.
 - AC-4: The product: after a failing proof, the release path of that repository opens at its version commit, a fix is
   committed there, proven and published, and the other repositories publish theirs unchanged.
 - AC-5: `execute-before-commit.sh` prints the rules and the diff of a release path, and still refuses a wrong branch.
