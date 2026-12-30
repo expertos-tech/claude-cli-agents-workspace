@@ -1,9 +1,33 @@
-<!-- source: workspace/docker/README.md sha256:54ae8f3ba9b93c21ff75f52a849e6024370d241358fb2baaddc32c6a550caf25 -->
+<!-- source: workspace/docker/README.md sha256:373cd1cc851bbfe8feb035a219e41aec140bc011465ccc19ff881bfd25b9b3ad -->
 
 # docker/
 
 Caixa de ferramentas de apoio e validação em contêiner. Nada a instalar no host além do Docker. Ponto de entrada: `scripts/validate.sh`.
 Regras para acrescentar ou atualizar ferramentas: `rules/rules.md` "Tooling".
+
+## Address pools do Docker
+
+O Docker não nomeia uma faixa para as suas redes enquanto não for pedido, e os padrões dele incluem `192.168.0.0/16`, a
+faixa das redes domésticas. Ele só confere uma colisão quando cria uma rede, então uma rede criada em casa mantém o
+endereço quando a máquina depois entra em outra rede que usa a mesma faixa (a do roteador dela, por exemplo), e a
+máquina fica isolada. Por isso o workspace exige `default-address-pools` na configuração do engine, e o instalador os
+define (`scripts/docker-network.py setup`; o `aiwp network --fix` os corrige depois).
+
+- **A faixa:** `10.213.0.0/16`, em blocos `/24`. Quando ela se sobrepõe a uma rede da máquina ou do Docker, a primeira
+  livre entre `10.217.0.0/16`, `10.229.0.0/16` e `10.241.0.0/16`, depois, quando todo `10.x` colide (uma VPN que roteia
+  todo o `10.0.0.0/8`), `192.168.255.0/24` em blocos `/28` (16 redes de 14 hosts): uma faixa privada que roteadores
+  domésticos raramente usam.
+- **A regra:** um pool em `192.168.0.0/16` é um conflito, exceto um dentro de `192.168.255.0/24`; qualquer pool ainda
+  conflita com uma rede, um endereço, um roteador ou um servidor DNS da máquina, ou uma rede do Docker, que ele
+  sobreponha.
+- **Mantido:** um pool já definido que fica fora de `192.168.0.0/16` (ou dentro de `192.168.255.0/24`) e não colide com
+  nada fica como está; os demais itens da configuração do daemon também são mantidos.
+- **Escolher à mão:** escolha uma faixa que nenhuma rede em que você entra use. VPNs corporativas costumam usar
+  `10.0.0.0/8` e o Tailscale `100.64.0.0/10`; um bloco estreito como `10.213.0.0/16` evita os dois na maioria dos casos,
+  mas confira os seus. Onde vai: `/etc/docker/daemon.json` (engine do sistema, com `sudo` e um restart),
+  `~/.config/docker/daemon.json` (rootless), `~/.colima/<profile>/colima.yaml` sob `docker:` (Colima),
+  `~/.docker/daemon.json` (Docker Desktop; reinicie você mesmo). Um restart para os contêineres em execução, por isso o
+  instalador pergunta antes.
 
 ## Ferramentas (`compose.yaml`)
 
@@ -11,7 +35,7 @@ Regras para acrescentar ou atualizar ferramentas: `rules/rules.md` "Tooling".
 | --- | --- | --- | --- |
 | terraform | Terraform 1.17.1 | terraform | fmt, init sem backend, validate |
 | tflint | TFLint v0.65.0 | terraform | lint de Terraform (preset recomendado em `config/tflint.hcl`; um `.tflint.hcl` do módulo com rulesets de provider tem precedência) |
-| trivy | Trivy 0.76.1 | vuln, iac | CVEs de dependências, segredos, erros de configuração de IaC (também `trivy image`) |
+| trivy | Trivy 0.76.1 | vuln, iac, secrets | CVEs de dependências, erros de configuração de IaC, segredos (com o gitleaks, em `secrets`; também `trivy image`) |
 | gitleaks | Gitleaks v8.30.1 | secrets | segredos em arquivos, config `config/gitleaks.toml`; `gitleaks git` para o histórico roda só com as regras padrão, nunca com essa config (`rules/security.md` "Secrets") |
 | shellcheck | ShellCheck v0.11.0 | shell | lint de bash |
 | hadolint | Hadolint v2.15.1 | dockerfile | lint de Dockerfile |
@@ -26,7 +50,7 @@ Regras para acrescentar ou atualizar ferramentas: `rules/rules.md` "Tooling".
 - `ruff`, `biome` e `python-coverage` valem só para código que é do workspace: o `validate.sh` ignora `projects/` para eles, e também `tools/` para o `python-coverage` (`rules/rules.md` "Workspace layout"), e mostra `SKIP <check> (no targets)` quando não sobra nada.
 - Execução avulsa: `WORKSPACE_DIR="$PWD" docker compose -f docker/compose.yaml run --rm -T <service> <args>`; o workspace é montado em `/work`.
 - Variáveis e segredos: o arquivo preenchido fica na camada custom, `custom/env/docker.env` (ignorado pelo git lá), criado a partir do `.env.example` com `/local-env docker` numa sessão ou `bash scripts/sync-env.sh --path docker`. O `scripts/validate.sh` o passa ao compose com `--env-file`; sem ele, valem os padrões do `.env.example` (só o `cost` precisa de uma chave). Nenhum `.env` é escrito em `docker/`.
-- O workspace é montado só leitura em todo contêiner, que roda como root e, de outro modo, passaria por cima do core só leitura de um workspace instalado. Só `terraform` e `infracost` escrevem, e só na pasta do módulo que o `validate.sh` monta com escrita por cima, quando ela está em `projects/`, `tmp/` ou `custom/`.
+- O workspace é montado só leitura em todo contêiner, que roda como root e, de outro modo, passaria por cima do core só leitura de um workspace instalado. Só `terraform` e `infracost` escrevem, e só na pasta do módulo que o `validate.sh` monta com escrita por cima, quando ela está em `projects/`, `.work/`, `tmp/` ou `custom/`.
 
 ## Check de cobertura (`python-coverage/`)
 

@@ -1,4 +1,4 @@
-<!-- source: workspace/migrations/README.md sha256:5752e6a9703407f247e212529cb5397a20499152c80405982923b777f7ac95b6 -->
+<!-- source: workspace/migrations/README.md sha256:713cd88c526a0224c5a3a993f64571bb82c6b580c696aa8d3d054e73a322736f -->
 
 # migrations
 
@@ -19,6 +19,8 @@ Lo que cada versión del workspace pide a los proyectos y las POCs. Un archivo p
 
 ## Cómo se escribe un archivo
 
+- Un archivo puede decir que no necesita análisis: un proyecto cuyos archivos pendientes lo dicen todos se salta la
+  etapa 1 de `/normalize-projects`.
 - Título `# <x.y.z>`, luego lo que un proyecto marcado con una versión anterior debe cambiar, como pasos que
   `/normalize-projects` puede aplicar: qué buscar (descrito por lo que hace, nunca por una lista fija de nombres de
   archivo), adónde va y cómo comprobar el resultado.
@@ -27,3 +29,4 @@ Lo que cada versión del workspace pide a los proyectos y las POCs. Un archivo p
 | Versión | Pide |
 | --- | --- |
 | [0.1.0](../../../../workspace/migrations/0.1.0.md) | La primera normalización: el análisis, la capa custom, la documentación, el informe y el marcador |
+| [0.2.0](../../../../workspace/migrations/0.2.0.md) | El git flow `developer` → `qa` → `main`: `qa` en el remoto de cada repositorio, donde está el código publicado en QA, si no en `main`; un camino de bajada dejado pendiente registrado para `/bugfix`; las POCs y herramientas de `custom/` como repositorios propios (`scripts/custom-repos.sh`); sin análisis. Desde una versión posterior las POCs son un repositorio y las herramientas otro (uno por tipo): `scripts/custom-repos.sh apply` los crea, con el historial de cada uno, y `aiwp update` lo ejecuta |

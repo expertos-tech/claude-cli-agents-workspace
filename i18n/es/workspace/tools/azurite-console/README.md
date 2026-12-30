@@ -1,4 +1,4 @@
-<!-- source: workspace/tools/azurite-console/README.md sha256:05b950e383fec8306721c9fcacb730ba400f5b4ae23c48aec098ec6d4fe9df18 -->
+<!-- source: workspace/tools/azurite-console/README.md sha256:e28492e4a6debc98502c2513f09e1ca8358e24a3ec6081d79dededc0efc5aa8f -->
 
 # azurite-console
 
@@ -19,17 +19,19 @@ Un pequeño programa en Go sobre el SDK de Azure, con una página React y sin bi
 
 ## Cómo ejecutarlo
 
-Todo desde la raíz del workspace. `compose.yaml` inicia Azurite y la consola, con el nombre de proyecto `azurite-console`. La clave de la cuenta viene de `AZURITE_ACCOUNT_KEY`, en el entorno o en `custom/env/azurite-console.env`, la copia rellenada del `.env.example` de esta carpeta en la capa custom (ignorada por git allí, modo 600), que compose lee con `--env-file`. No se escribe ningún `.env` en esta carpeta. La clave es tuya: Azurite usa la misma clave a través de `AZURITE_ACCOUNTS`. Compose se niega a arrancar sin ella. `DOCKER_SOCKET_GID` es el grupo propietario del socket de Docker, para el panel del log de acceso; sin él, el contenedor se une al grupo 0, y el panel explica el motivo cuando no puede leer.
+Todo desde la raíz del workspace. `compose.yaml` contiene Azurite y la consola; `/run-tools` (`bash scripts/run-tools.sh up azurite-console`) los inicia en `claude-cli-agents-tools`, el proyecto compose de todas las herramientas (`tools/compose.yaml`). La clave de la cuenta viene de `AZURITE_ACCOUNT_KEY`, en el entorno o en `custom/env/azurite-console.env`, la copia rellenada del `.env.example` de esta carpeta en la capa custom (ignorada por git allí, modo 600), que compose lee con `--env-file`. No se escribe ningún `.env` en esta carpeta. La clave es tuya: Azurite usa la misma clave a través de `AZURITE_ACCOUNTS`. Sin ella, `/run-tools` lista la herramienta como "configuration missing" y no la inicia; iniciado a mano, Azurite sale al arrancar con el motivo y la consola nunca arranca. La comprobación se ejecuta en el contenedor y no en Compose, porque el archivo del grupo carga el archivo de cada herramienta y una variable que Compose exigiera las detendría todas. `DOCKER_SOCKET_GID` es el grupo propietario del socket de Docker, para el panel del log de acceso; sin él, el contenedor se une al grupo 0, y el panel explica el motivo cuando no puede leer.
 
 Una vez, crea el archivo y rellena ambos valores sin imprimirlos (`/local-env tools/azurite-console` en una sesión lo crea con valores vacíos para que los rellenes en un editor):
 
 ```bash
 mkdir -p custom/env && chmod 700 custom/env
 (umask 077; printf 'AZURITE_ACCOUNT_KEY=%s\nDOCKER_SOCKET_GID=%s\n' "$(openssl rand -base64 48)" "$(stat -c %g /var/run/docker.sock)" > custom/env/azurite-console.env)
-docker compose --env-file custom/env/azurite-console.env -f tools/azurite-console/compose.yaml up -d --build --wait
+bash scripts/run-tools.sh up azurite-console
 ```
 
-Abre `http://127.0.0.1:28091`. La imagen construye la página y compila el programa; después de cambiar el código, ejecuta el mismo `up -d --build --wait` de nuevo. Para detener y borrar los datos de este proyecto, `docker compose --env-file custom/env/azurite-console.env -f tools/azurite-console/compose.yaml down -v`.
+Abre `http://127.0.0.1:28091`. La imagen construye la página y compila el programa; después de cambiar el código, ejecuta el mismo `up` de nuevo. Los datos viven en el volumen `claude-cli-agents-tools_azurite-data`. Un workspace donde la herramienta se ejecutó en su propio proyecto, `azurite-console`, conserva el volumen antiguo `azurite-console_azurite-data`: el primer `/run-tools` lo copia al del grupo y conserva el antiguo, que borras solo después de comprobar (`/run-tools` pregunta).
+
+El `compose.yaml` de esta carpeta todavía lo inicia solo, para desarrollo, en el proyecto `azurite-console` con su propio volumen: `docker compose --env-file custom/env/azurite-console.env -f tools/azurite-console/compose.yaml up -d --build --wait`; detenlo antes de `/run-tools`.
 
 Puertos, todos solo en `127.0.0.1`:
 

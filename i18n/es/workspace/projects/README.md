@@ -1,4 +1,4 @@
-<!-- source: workspace/projects/README.md sha256:7ce630b736d61b678d355daf5b9f06a97c4ba8448f12345103691ff85f9a53a7 -->
+<!-- source: workspace/projects/README.md sha256:74c75ffe84824043de2e09646284c417a1fd40007e82625bc11bd1a03d51b7e8 -->
 
 # projects
 
@@ -6,9 +6,9 @@ Aquí viven los repositorios de los proyectos en los que trabaja el workspace. L
 
 ## Cómo funciona la carpeta
 
-- **Un repositorio por proyecto.** Cada proyecto es un repositorio git independiente, en `projects/<name>/`. Una carpeta puede agrupar repositorios (por ejemplo, los de un cliente: `projects/<client>/<name>/`); la carpeta que agrupa no es un repositorio.
+- **Cualquier estructura.** Cualquier carpeta, a cualquier profundidad, puede ser un repositorio git, también dentro de otro: un repositorio por proyecto, un repositorio raíz que contiene los repositorios del proyecto (`projects/billing/` con `billing-api/` y `billing-web/` dentro), o una carpeta simple que agrupa repositorios. La estructura es tuya; una ruta pertenece al `.git` más cercano por encima de ella. Un repositorio raíz conserva el `CHANGELOG.md` propio del proyecto: la versión del conjunto, con las versiones de sus repositorios (`rules/docs.md`).
 - **La lista de proyectos vive en la capa custom**, en `custom/projects.md`: ruta, remoto, propósito y puertos de cada proyecto. Un proyecto nuevo se registra allí, con un commit en el repositorio `custom/`.
-- **Siempre en `developer`.** El checkout de cada repositorio se queda en `developer` (o en `main`, cuando el proyecto no tiene `developer`) y no se edita aquí. Todo el trabajo ocurre en un clon bajo `tmp/work/` (`bash scripts/aiwp-cmds.sh open`) y llega a esta carpeta solo mediante el gate (`/merge`). Un hook rechaza cualquier escritura git en esta carpeta fuera de él.
+- **Siempre en `developer`.** El checkout de cada repositorio se queda en `developer` (o en `main`, cuando el proyecto no tiene `developer`) y no se edita aquí. Todo el trabajo ocurre en un clon bajo `.work/clones/` (`bash scripts/aiwp-cmds.sh open`; `.work/` contiene lo que no existe en ningún otro sitio, mientras que `tmp/` puede borrarse en cualquier momento) y llega a esta carpeta solo mediante el gate (`/merge`). Un hook rechaza cualquier escritura git en esta carpeta fuera de él.
 - **Abre Claude en la raíz del workspace**, no dentro de un proyecto, para que se apliquen `AGENTS.md`, `rules/` y los hooks.
 
 ## Cómo traer un proyecto

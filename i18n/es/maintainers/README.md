@@ -1,4 +1,4 @@
-<!-- source: maintainers/README.md sha256:6adb36b25fb324bdefcba1477d4367deb646336ff6a902d1788d645c33ef56cc -->
+<!-- source: maintainers/README.md sha256:1e53628f5129871ffd4a01559dadeeec0ef581041007572006b72a298e7053a5 -->
 
 # maintainers
 
@@ -6,11 +6,13 @@
 
 El trabajo de quien mantiene el producto, a la vista. Nada de esto se copia jamás a un workspace instalado, y nada de
 esto nombra una empresa, un cliente ni una persona: la evidencia privada del uso real se queda en `tmp/`, ignorado por
-git. El proceso que escribe estos archivos está en el `CLAUDE.md` de la raíz y en `.claude/rules/process.md`.
+git. El proceso que escribe estos archivos está en el `CLAUDE.md` de la raíz y en `.claude/rules/process.md`. Los
+pedidos y planes se indexan: un `index.json` por colección, escrito solo por el script del producto y consultado con
+`bash scripts/caw-work.sh index <command>` (`workspace/rules/index.md`).
 
 | Carpeta | Qué guarda |
 | --- | --- |
-| `backlog/` | Ideas, defectos, mejoras y deudas del producto que aún no se convirtieron en un pedido; un ítem por archivo |
-| `plans/` | Diseños: el problema, las opciones, una recomendación y las decisiones numeradas para el owner |
-| `requests/` | Pedidos funcionales listos para ejecutar con `/caw-prompt`: objetivo, BR-n, AC-n, fuera de alcance, etapas con effort |
-| `reviews/` | Informes de revisiones independientes (por ejemplo una revisión final antes de un release); los crea la primera |
+| `plans/` | Diseños: el problema, las opciones, una recomendación y las decisiones numeradas para el owner; una carpeta por estado (`planning/`, `promoted/`) |
+| `requests/` | Pedidos funcionales, una carpeta por estado: `to-do/` (se ejecutan con `/caw-request`), `doing/`, `dev/` una vez en `developer`, `qa/` y `main/` una vez promovidos. Una idea es un pedido en `to-do` con `ready` en false; no hay backlog |
+| `archive/` | Pedidos y planes fuera del trabajo: descartados, o archivados por `/caw-archive`; se leen solo cuando el owner lo pide |
+| `reviews/` | Informes de revisiones independientes (por ejemplo una revisión final antes de un release); la crea la primera |

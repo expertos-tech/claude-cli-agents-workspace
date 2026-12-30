@@ -1,4 +1,4 @@
-<!-- source: docs/contributing.md sha256:bba3576d4af8b0194938380fd8e00c83f76eb68f84a4fa8f37fc7d094b205b2f -->
+<!-- source: docs/contributing.md sha256:694659c2a3a928e220aace6f7178fa4b5b5b6bb9afd5b9faa913958c3d8477d8 -->
 
 # Contribuindo
 
@@ -17,14 +17,16 @@ clara, uma ferramenta útil? **Compartilhe.** Faça um fork do repositório, fa�
    `<type>/<kebab-description>` (por exemplo `fix/session-title-prefix`).
 3. **Mudança:** pequena e focada, com um commit por mudança lógica em Conventional Commits
    (`type(scope): subject`, em inglês).
-4. **Antes de enviar:** `bash tests/check.sh --all` passando. Ele roda o lint, a varredura de segredos, as suítes dos
-   scripts e o check que mantém dado de empresa fora do repositório.
+4. **Antes de enviar:** os testes que
+   `bash workspace/scripts/execute-before-commit.sh <your clone> <your branch> origin/developer` indica passam, e
+   `bash scripts/check.sh --merge --base origin/developer --i18n-pending` passa: o lint, a varredura de segredos e o
+   check que mantém dado de empresa fora do repositório.
 5. **Pull request** para `developer`, dizendo o porquê, e não só o quê.
 
 ## O que ter em mente
 
-- **Traduções:** uma mudança num documento em inglês atualiza as traduções dele em `i18n/pt-BR/` e `i18n/es/` no mesmo
-  commit ([traduções](translations.md)).
+- **Traduções:** escreva em inglês; as traduções em `i18n/pt-BR/` e `i18n/es/` são atualizadas na release
+  ([traduções](translations.md)). Enviá-las junto com a sua mudança é bem-vindo, não obrigatório.
 - **O que é seu fica com você:** empresa, projetos, identidade visual e pedidos ficam na sua camada custom, nunca no
   pull request.
 - **Regra nova:** prefira um hook ou um script testado a mais texto, e diga o que a mudança acrescenta ou tira de toda

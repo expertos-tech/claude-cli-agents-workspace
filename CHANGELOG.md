@@ -19,22 +19,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Instructions after a request's name (patch)
+## [0.47.5-rc.1] - 2026-12-30
+
+**Instructions after a request's name**.
 
 - Product: words after a request's name are instructions for that request, checked against the index and the
   remote; `/draft-prompt` offers `/new-request` with its path only. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-request` reads the words after a request's name the same way.
 
-### Validations of the translated diagrams (patch)
+### Product
 
-#### Fixed
+- Product v0.45.4-rc.1 published in qa: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
+## [0.47.4-rc.1] - 2026-12-30
+
+**Validations of the translated diagrams**.
+
+Published within vm0.47.5-rc.1.
+
+### Fixed
 
 - The validations of `/caw-merge` and `/caw-promote` read the Mermaid diagrams of the documents outside the product,
   which they took for missing files.
 
-### Changelog update (patch)
+## [0.47.3-rc.1] - 2026-12-30
 
-#### Changed
+**Changelog update**.
+
+Published within vm0.47.5-rc.1.
+
+### Changed
 
 - Changelog last version updated to: 0.47.2.
 

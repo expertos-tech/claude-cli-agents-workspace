@@ -1,4 +1,4 @@
-<!-- source: docs/README.md sha256:ad2f10c7c0a05f498e237c6277b1f97bcc1a92db8bd260ac36673b3ccb59638f -->
+<!-- source: docs/README.md sha256:50cc2a920adff69c7a33a0f3d82265ae454fb4b749960784f3664d826defd85a -->
 
 # Documentación
 
@@ -21,7 +21,7 @@ La documentación del repositorio. La guía del propio producto es [workspace/do
 | Página | Qué cubre |
 | --- | --- |
 | [Contribuir](contributing.md) | Issues, fork, rama, pull request |
-| [Mantenimiento](maintenance.md) | Cómo se mantiene el repositorio: proceso, skills, subagentes, el merge |
+| [Mantenimiento](maintenance.md) | Cómo se mantiene el repositorio: proceso, skills, subagentes, el merge, el receptor local de telemetría |
 | [Releases](releases.md) | Ramas, los dos changelogs y el release del producto |
-| [Traducciones](translations.md) | Qué se traduce, dónde y cómo lo verifica la suite |
+| [Traducciones](translations.md) | Qué se traduce, dónde y cómo lo verifican las validaciones |
 | [Repositorio](repository.md) | La estructura del repositorio |

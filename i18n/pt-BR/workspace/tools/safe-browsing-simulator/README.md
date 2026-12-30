@@ -1,4 +1,4 @@
-<!-- source: workspace/tools/safe-browsing-simulator/README.md sha256:088492a196bfff34760580ab80a9555249dc3c1ba04771f7f2e09d9d24c67432 -->
+<!-- source: workspace/tools/safe-browsing-simulator/README.md sha256:cfad9015f7f1e9712d17ca86f6b178f4ce402506e3b4aa59b5429906212415cc -->
 
 # safe-browsing-simulator
 
@@ -23,20 +23,21 @@ Substituto local do Google Safe Browsing para qualquer aplicação do workspace 
 
 ## Como rodar
 
-Uma vez, da raiz do workspace; depois o Docker sobe a ferramenta junto com ele (`restart: unless-stopped`):
+Ponha o arquivo de ameaças na camada custom, `custom/config/safe-browsing-simulator/threats.json` ([Arquivo de ameaças](#arquivo-de-ameaças); comece de `config/threats.json`), depois rode `/run-tools` numa sessão e marque-o, ou, da raiz do workspace:
 
 ```bash
-bash scripts/sync-env.sh --path tools/safe-browsing-simulator   # once: custom/env/safe-browsing-simulator.env from .env.example (or /local-env tools/safe-browsing-simulator)
-docker compose --env-file custom/env/safe-browsing-simulator.env -f tools/safe-browsing-simulator/compose.yaml up -d --build
+bash scripts/run-tools.sh up safe-browsing-simulator
 ```
 
-As configurações ficam na camada custom, `custom/env/safe-browsing-simulator.env`, nunca nesta pasta; são opcionais, então sem esse arquivo `--env-file tools/safe-browsing-simulator/.env.example` roda com os padrões. Uma mudança em `config/threats.json` vale ao reiniciar:
+Ele roda em `claude-cli-agents-tools`, o projeto compose de toda ferramenta (`tools/compose.yaml`), e o Docker o sobe de novo junto com ele (`restart: unless-stopped`). Sem o arquivo de ameaças, é listado como "configuration missing" e não sobe. As configurações são opcionais e ficam em `custom/env/safe-browsing-simulator.env` (`/local-env tools/safe-browsing-simulator`), nunca nesta pasta. Uma mudança no arquivo de ameaças vale ao reiniciar:
 
 ```bash
-docker compose --env-file custom/env/safe-browsing-simulator.env -f tools/safe-browsing-simulator/compose.yaml restart
+docker compose -f tools/compose.yaml restart safe-browsing-simulator
 ```
 
-Arquivo inválido: o contêiner não sobe e o log (`docker logs safe-browsing-simulator-safe-browsing-simulator-1`) diz o campo e o problema. Mudança no código: `up -d --build` de novo. Fora do Docker, o servidor roda com `THREATS_PATH=config/threats.json PORT=28090 node src/main.js`.
+O `compose.yaml` da própria ferramenta ainda a sobe sozinha, para desenvolvimento: `SAFE_BROWSING_THREATS=./config/threats.json docker compose -f tools/safe-browsing-simulator/compose.yaml up -d --build` roda o exemplo (projeto `safe-browsing-simulator`, não o grupo; pare-o antes do `/run-tools`).
+
+Arquivo inválido: o contêiner não sobe e o log (`docker compose -f tools/compose.yaml logs safe-browsing-simulator`) diz o campo e o problema. Mudança no código: `bash scripts/run-tools.sh up safe-browsing-simulator` de novo. Fora do Docker, o servidor roda com `THREATS_PATH=config/threats.json PORT=28090 node src/main.js`.
 
 ## Como uma aplicação usa
 
@@ -105,7 +106,7 @@ O arquivo de exemplo, `config/threats.json`, traz:
 
 Domínios fora do ar: `unavailable.safe-browsing-simulator.test` e `pending.example.test`.
 
-O arquivo padrão é um exemplo. O de verdade, com os domínios dos projetos, fica fora da ferramenta: o compose monta o caminho de `SAFE_BROWSING_THREATS`, relativo a esta pasta, e usa o exemplo quando a variável não existe. Para usar o da camada custom, defina `SAFE_BROWSING_THREATS=../../custom/config/safe-browsing-simulator/threats.json` em `custom/env/safe-browsing-simulator.env` e rode o `up -d` de novo. `custom/config/<tool>/` guarda a configuração das ferramentas do próprio workspace; `custom/tools/` é para ferramentas suas.
+O `config/threats.json` é um exemplo. O arquivo de verdade, com os domínios dos projetos, fica fora da ferramenta, na camada custom: `custom/config/safe-browsing-simulator/threats.json`, o caminho que o compose monta por padrão. `SAFE_BROWSING_THREATS` em `custom/env/safe-browsing-simulator.env`, relativo a esta pasta, aponta para outro arquivo. O compose nunca cria um arquivo ausente: o contêiner não é criado e o `/run-tools` diz o que falta. `custom/config/<tool>/` guarda a configuração das ferramentas do próprio workspace; `custom/tools/` é para ferramentas suas.
 
 ## Como a URL é comparada
 

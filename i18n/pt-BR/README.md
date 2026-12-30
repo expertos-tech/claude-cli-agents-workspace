@@ -1,4 +1,4 @@
-<!-- source: README.md sha256:5a05e088078e5004c9da8056d08b776791db4410533ec4ba6ab49e29d950674b -->
+<!-- source: README.md sha256:1dca403e46bcb3d43bb3bdd534e6b03f2545a8553e26b599771603767a213e6a -->
 
 # Claude CLI Agents Workspace
 
@@ -49,7 +49,7 @@ Cada passo, com as opções, está em [Primeiros passos](docs/getting-started.md
 | [Guia do produto](workspace/docs/usage.md) | O uso diário do workspace |
 | [Contribuindo](docs/contributing.md) | Issues, fork, branch, pull request |
 | [Manutenção](docs/maintenance.md) | Como o repositório é mantido |
-| [Releases](docs/releases.md) | Branches, changelogs e a release do produto |
+| [Releases](docs/releases.md) | O git flow `developer` → `qa` → `main`, changelogs, promoções e correções do produto |
 | [Traduções](docs/translations.md) | O que é traduzido e como é verificado |
 | [Repositório](docs/repository.md) | A estrutura do repositório |
 

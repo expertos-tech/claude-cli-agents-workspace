@@ -1,20 +1,26 @@
-<!-- source: maintainers/plans/README.md sha256:09b6ec770d2312538eab18fb6a67b4cbf43c495942dbf4dafe1c51b71f4bf70a -->
+<!-- source: maintainers/plans/README.md sha256:8f4a347b81268d214713b8493b6924ee52bac3cfd1a843f8a5976e92a27ae339 -->
 
 # Planos
 
 [English](../../../../maintainers/plans/README.md) · Português (Brasil) · [Español](../../../es/maintainers/plans/README.md)
 
-Os desenhos aprovados por trás dos pedidos em `maintainers/requests/`. Um plano diz o que construir e por quê; o pedido
-dele diz o que precisa ser verdade quando estiver pronto. Leia o plano antes de rodar o pedido.
+Os desenhos por trás dos pedidos em `maintainers/requests/`. Um plano diz o que construir e por quê; o pedido dele diz o
+que precisa ser verdade quando estiver pronto. Leia o plano antes de rodar o pedido:
+`bash tests/caw-work.sh index show <request>` o nomeia, e `index show plan:<name>` dá o caminho dele, também no
+arquivo.
 
-| Plano | Cobre | Pedido |
+## O índice
+
+Cada plano é um arquivo na pasta do seu status e uma entrada do `index.json`, que só o script do produto escreve
+(`workspace/rules/index.md`, com `maintainers/` no lugar de `custom/`); o status, a criticidade e a prioridade dele
+vivem só ali, nunca numa linha de status. Pergunte ao índice, nunca a esta pasta:
+`bash tests/caw-work.sh index list --kind plan`, `index find <words>`, `index show plan:<name>`.
+
+| Status e pasta | O que é | Quem move para lá |
 | --- | --- | --- |
-| `distribution.md` | As três pastas, o instalador e o `aiwp`, a sincronização do manifesto, a instalação só de leitura, a manutenção na raiz do repositório, plataformas e idiomas | Construído na publicação da 0.1.0 |
-| `normalize-projects.md` | A análise e a migração de projetos, o marcador de versão e a conferência a cada interação | `requests/done/normalize-projects.md` |
-| `rules-config.md` | `custom/rules-config.json`, `custom/my-rules/`, o core obrigatório e `/rules` | `requests/rules.md` |
-| `normalize-rules.md` | Trazer as regras de um workspace mais antigo para `custom/my-rules/` e listar os projetos dele | `requests/normalize-rules.md` |
-| `run-tools.md` | O compose único das ferramentas e o `/run-tools` | `requests/run-tools.md` |
-| `tools-hub.md` | A página de ferramentas, o ícone do menu e a área Workspace | `requests/tools-hub.md` |
-| `fork-my-rules.md` | Devolver regras próprias ao projeto por fork e pull request | `requests/fork-my-rules.md` |
+| `planning/` | Sendo escrito, ou esperando as respostas do dono e o `/caw-new-request` | `/caw-draft-prompt`, num clone de trabalho, pelo `/caw-merge`, que o dono digita quando o plano está pronto |
+| `promoted/` | Virou um pedido, que a entrada dele nomeia; a partir daí o pedido é a verdade | `/caw-new-request`, na branch do novo pedido |
 
-A ordem em que rodam está em `maintainers/requests/README.md`.
+Um plano em `planning` sai do trabalho para `maintainers/archive/dropped/` por `/caw-draft-prompt --drop`; um plano em
+`promoted` vai para o arquivo por `/caw-archive`; cada um é um commit de um clone de trabalho que entra em `developer`
+por `/caw-merge`.

@@ -1,4 +1,4 @@
-<!-- source: workspace/tools/container-console-docker-ce/docs/manual-tests.md sha256:08b2532fac27e443b159023a10afa985bf2d77fc2de90cb763105ed94071992e -->
+<!-- source: workspace/tools/container-console-docker-ce/docs/manual-tests.md sha256:dcf0b58abec64d1f4925ef7488eb5fbd822ee755c731429b143b9cbc7d9d5075 -->
 
 # Pruebas manuales de `container-console-docker-ce`
 
@@ -40,6 +40,7 @@ Los requisitos de la pantalla y de la instalación:
 | Estado y datos del daemon, solo lectura | [Entorno de solo lectura](#entorno-de-solo-lectura) |
 | La consola no controla el daemon | [Control del daemon fuera de la API](#control-del-daemon-fuera-de-la-api) |
 | Contenedores, logs en vivo y terminal | [Contenedores](#contenedores) |
+| Los grupos de Compose se abren y cierran con movimiento; el chevron del panel de tareas gira | [Grupos de Compose](#grupos-de-compose) |
 | Imágenes, volúmenes, redes y Compose | [Imágenes, volúmenes, redes y Compose](#imágenes-volúmenes-redes-y-compose) |
 | Kubernetes, logs y terminal en el pod | [Kubernetes](#kubernetes) |
 | Un YAML inválido no cambia nada | [YAML inválido](#yaml-inválido) |
@@ -152,6 +153,24 @@ Detenga Docker con `sudo systemctl stop docker.socket docker.service`. Solo `doc
 | 11 | En "Remove", lea el diálogo y confirme | El diálogo menciona `docker rm --force`. El contenedor desaparece de la lista |
 | 12 | Ejecute `docker tag busybox example.local/a/very/long/image/name/for/testing:1` y `docker run -d --name cc-long example.local/a/very/long/image/name/for/testing:1 sleep 600`; en `#/containers`, pase el puntero sobre la columna Image | El nombre termina en `...` en una sola línea, y el navegador muestra el nombre completo junto al puntero. En los detalles del contenedor el nombre aparece completo |
 
+## Grupos de Compose
+
+Con `docker run -d --name cc-a1 --label com.docker.compose.project=cc-group busybox sleep 600` y lo mismo para `cc-a2`, en `#/containers`:
+
+| # | Pasos | Resultado esperado |
+| --- | --- | --- |
+| 1 | Haga clic en el toggle de `cc-group` | En unos 200 ms el chevron pasa de apuntar a la derecha a apuntar hacia abajo, y las dos filas crecen en altura mientras aparecen. Las filas debajo del grupo bajan sin salto |
+| 2 | Haga clic de nuevo | El chevron vuelve, las filas se encogen hasta no tener altura mientras se desvanecen, y las filas de abajo suben sin salto |
+| 3 | Con el grupo cerrado, pulse Tab por la tabla; abra el árbol de accesibilidad (DevTools) | El foco nunca cae en `cc-a1` ni en `cc-a2`, y el árbol no muestra ninguno de los dos. Con el grupo abierto, sus enlaces y botones reciben el foco |
+| 4 | Abra el grupo y recargue la página | El grupo aparece abierto de inmediato, sin animación |
+| 5 | Cierre el grupo, escriba `cc-a1` en el filtro y luego límpielo | El grupo se abre de inmediato con el toggle deshabilitado, y se cierra de inmediato al limpiar el filtro |
+| 6 | Con el grupo abierto, ejecute `docker run -d --name cc-a3 --label com.docker.compose.project=cc-group busybox sleep 600`, luego `docker rm -f cc-a3` | La fila aparece y luego desaparece de inmediato; las demás filas no se animan |
+| 7 | Repita 1 y 2 con la tabla por debajo de 34 rem de ancho (una ventana de 390 px) y entre 34 y 60 rem (una ventana de 768 px) | Lo mismo que 1 y 2, con las filas como bloques o con las columnas apiladas |
+| 8 | Con una tarea en el panel inferior, haga clic en "Collapse" y "Expand" | El chevron del botón gira 180° cada vez |
+| 9 | Apague "Animations" en el menú, o active la reducción de animaciones del sistema, y repita 1, 2 y 8 | El grupo y el panel cambian de inmediato, sin transición |
+
+Limpieza: `docker rm -f cc-a1 cc-a2`.
+
 ## Imágenes, volúmenes, redes y Compose
 
 | # | Pasos | Resultado esperado |
@@ -248,7 +267,7 @@ En 320, 390, 768, 1024 y 1280 px, en las pantallas de contenedores, entorno, Com
 | 7 | Foco con Tab en todas las pantallas | Anillo `#0076a3` en claro, `#24bee6` en oscuro y sobre `ink`. El primer Tab muestra "Skip to content" |
 | 8 | Estado | Siempre ícono y texto |
 | 9 | Ids y rutas largas | Monoespaciados, cortando solo después de `.`, `/` o `-`. Un tramo sin esos signos se desplaza en su propia caja |
-| 10 | Interruptor "Animate data changes", en el menú | Apagado, las barras de CPU y memoria de los detalles de un contenedor cambian sin transición, y la elección persiste. Lo mismo con la reducción de animaciones del sistema |
+| 10 | Interruptor "Animations", en el menú | Apagado, las barras de CPU y memoria de los detalles de un contenedor cambian sin transición, los grupos de Compose se abren y cierran de inmediato, y la elección persiste. Lo mismo con la reducción de animaciones del sistema |
 | 11 | Consola del navegador en todas las pantallas | Ninguna violación de CSP, ningún error de fuente o imagen |
 | 12 | Celular o simulador táctil | Campos de 16 px, sin zoom al enfocar. Botones de al menos 40 px |
 

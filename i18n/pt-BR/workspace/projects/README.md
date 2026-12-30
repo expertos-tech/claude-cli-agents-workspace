@@ -1,4 +1,4 @@
-<!-- source: workspace/projects/README.md sha256:7ce630b736d61b678d355daf5b9f06a97c4ba8448f12345103691ff85f9a53a7 -->
+<!-- source: workspace/projects/README.md sha256:74c75ffe84824043de2e09646284c417a1fd40007e82625bc11bd1a03d51b7e8 -->
 
 # projects
 
@@ -6,9 +6,9 @@ Aqui ficam os repositórios dos projetos em que o workspace trabalha. A pasta é
 
 ## Como a pasta funciona
 
-- **Um repositório por projeto.** Cada projeto é um repositório git independente, em `projects/<name>/`. Uma pasta pode agrupar repositórios (por exemplo, os de um cliente: `projects/<client>/<name>/`); a pasta que agrupa não é repositório.
+- **Qualquer estrutura.** Qualquer pasta, em qualquer profundidade, pode ser um repositório git, inclusive dentro de outro: um repositório por projeto, um repositório raiz que contém os repositórios do projeto (`projects/billing/` com `billing-api/` e `billing-web/` dentro), ou uma pasta simples que agrupa repositórios. A estrutura é sua; um caminho pertence ao `.git` mais próximo acima dele. Um repositório raiz guarda o `CHANGELOG.md` do próprio projeto: a versão do todo, com as versões dos repositórios dele (`rules/docs.md`).
 - **A lista de projetos fica na camada custom**, em `custom/projects.md`: caminho, remoto, objetivo e portas de cada projeto. É lá que um projeto novo é registrado, com commit no repositório do `custom/`.
-- **Sempre na `developer`.** O checkout de cada repositório fica na `developer` (ou na `main`, quando o projeto não tem `developer`) e não é editado aqui. Todo trabalho acontece num clone em `tmp/work/` (`bash scripts/aiwp-cmds.sh open`) e chega a esta pasta só pelo gate (`/merge`). Um hook recusa qualquer escrita git nesta pasta fora dele.
+- **Sempre na `developer`.** O checkout de cada repositório fica na `developer` (ou na `main`, quando o projeto não tem `developer`) e não é editado aqui. Todo trabalho acontece num clone em `.work/clones/` (`bash scripts/aiwp-cmds.sh open`; o `.work/` guarda o que não existe em nenhum outro lugar, enquanto o `tmp/` pode ser apagado a qualquer momento) e chega a esta pasta só pelo gate (`/merge`). Um hook recusa qualquer escrita git nesta pasta fora dele.
 - **Abra o Claude na raiz do workspace**, não dentro de um projeto, para valerem o `AGENTS.md`, as `rules/` e os hooks.
 
 ## Como trazer um projeto

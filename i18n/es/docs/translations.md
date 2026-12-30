@@ -1,11 +1,11 @@
-<!-- source: docs/translations.md sha256:9386c43a384d50fc639d1997ac03130221e4d9163f4e0757e5ff0f244f62fc9a -->
+<!-- source: docs/translations.md sha256:a370220029f7182d3deb2fa9c429713e319419d8d9f72f0c47b6c8f412f99055 -->
 
 # Traducciones
 
 [English](../../../docs/translations.md) · [Português (Brasil)](../../pt-BR/docs/translations.md) · Español
 
 Los documentos se escriben en inglés y se traducen a dos idiomas: `pt-BR` y `es`. La regla es
-`.claude/rules/docs.md`; la suite la verifica.
+`.claude/rules/docs.md`; las validaciones de `scripts/check.sh` la verifican.
 
 ## Qué se traduce
 
@@ -34,8 +34,12 @@ La línea 1 de cada traducción es exactamente:
 <!-- source: <path from the repository root> sha256:<sha256 of the English file> -->
 ```
 
-Recalcúlala después de la última edición del archivo en inglés (`sha256sum <path>`). Un cambio en un documento en
-inglés actualiza ambas traducciones en el mismo commit.
+Recalcúlala después de la última edición del archivo en inglés (`sha256sum <path>`).
+
+## Cuándo
+
+Las traducciones se actualizan una vez por ciclo, por un agente con effort medium, para todas las pendientes
+(`/caw-promote qa`). Entre promociones, un cambio en un documento en inglés deja sus traducciones pendientes.
 
 ## Enlaces de idioma
 
@@ -50,5 +54,6 @@ la traducción.
 
 ## La verificación
 
-`bash tests/check.sh --all` tiene un paso `i18n`: falla ante una traducción ausente, desactualizada (el hash difiere) o
-huérfana (cuyo origen en inglés no existe). Se corrige traduciendo el cambio y fijando la línea de origen.
+Las validaciones tienen un paso `i18n`. Con `--i18n-pending`, el modo de todo merge en `developer`, lista cada traducción
+ausente, desactualizada (el hash difiere) o huérfana (cuyo origen en inglés no existe) como `pending:` y pasa. Sin él, el
+modo estricto de `/caw-promote main`, cada una de ellas hace fallar las validaciones.

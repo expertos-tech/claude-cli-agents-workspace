@@ -1,4 +1,4 @@
-<!-- source: workspace/tools/container-console-docker-ce/docs/manual-tests.md sha256:08b2532fac27e443b159023a10afa985bf2d77fc2de90cb763105ed94071992e -->
+<!-- source: workspace/tools/container-console-docker-ce/docs/manual-tests.md sha256:dcf0b58abec64d1f4925ef7488eb5fbd822ee755c731429b143b9cbc7d9d5075 -->
 
 # Testes manuais do `container-console-docker-ce`
 
@@ -40,6 +40,7 @@ Os requisitos da tela e da instalação:
 | Estado e dados do daemon, só leitura | [Ambiente só leitura](#ambiente-só-leitura) |
 | O console não controla o daemon | [Controle do daemon fora da API](#controle-do-daemon-fora-da-api) |
 | Contêineres, logs ao vivo e terminal | [Contêineres](#contêineres) |
+| Grupos do Compose abrem e fecham com movimento; o chevron do painel de tarefas gira | [Grupos do Compose](#grupos-do-compose) |
 | Imagens, volumes, redes e Compose | [Imagens, volumes, redes e Compose](#imagens-volumes-redes-e-compose) |
 | Kubernetes, logs e terminal no pod | [Kubernetes](#kubernetes) |
 | YAML inválido não muda nada | [YAML inválido](#yaml-inválido) |
@@ -152,6 +153,24 @@ Pare o Docker com `sudo systemctl stop docker.socket docker.service`. Só `docke
 | 11 | Em "Remover", leia o diálogo e confirme | O diálogo cita `docker rm --force`. O contêiner some da lista |
 | 12 | Rode `docker tag busybox example.local/a/very/long/image/name/for/testing:1` e `docker run -d --name cc-long example.local/a/very/long/image/name/for/testing:1 sleep 600`; em `#/containers`, pare o ponteiro sobre a coluna Imagem | O nome termina em `...` em uma linha só, e o navegador mostra o nome inteiro ao lado do ponteiro. Nos detalhes do contêiner o nome aparece inteiro |
 
+## Grupos do Compose
+
+Com `docker run -d --name cc-a1 --label com.docker.compose.project=cc-group busybox sleep 600` e o mesmo para `cc-a2`, em `#/containers`:
+
+| # | Passos | Resultado esperado |
+| --- | --- | --- |
+| 1 | Clique no toggle de `cc-group` | Em cerca de 200 ms o chevron passa de apontar para a direita a apontar para baixo, e as duas linhas crescem em altura enquanto surgem. As linhas abaixo do grupo descem sem salto |
+| 2 | Clique de novo | O chevron volta, as linhas encolhem até altura nenhuma enquanto somem, e as linhas abaixo sobem sem salto |
+| 3 | Com o grupo fechado, pressione Tab pela tabela; abra a árvore de acessibilidade (DevTools) | O foco nunca cai em `cc-a1` nem em `cc-a2`, e a árvore não mostra nenhum dos dois. Com o grupo aberto, os links e botões deles recebem o foco |
+| 4 | Abra o grupo e recarregue a página | O grupo aparece aberto de imediato, sem animação |
+| 5 | Feche o grupo, digite `cc-a1` no filtro e depois limpe-o | O grupo abre de imediato com o toggle desabilitado, e fecha de imediato quando o filtro é limpo |
+| 6 | Com o grupo aberto, rode `docker run -d --name cc-a3 --label com.docker.compose.project=cc-group busybox sleep 600`, depois `docker rm -f cc-a3` | A linha aparece e depois some de imediato; as outras linhas não animam |
+| 7 | Repita 1 e 2 com a tabela com menos de 34 rem de largura (uma janela de 390 px) e entre 34 e 60 rem (uma janela de 768 px) | O mesmo que 1 e 2, com as linhas como blocos ou com as colunas empilhadas |
+| 8 | Com uma tarefa no painel de baixo, clique em "Collapse" e "Expand" | O chevron do botão gira 180° a cada vez |
+| 9 | Desligue "Animations" no menu, ou ligue a redução de animações do sistema, e repita 1, 2 e 8 | O grupo e o painel mudam de imediato, sem transição |
+
+Limpeza: `docker rm -f cc-a1 cc-a2`.
+
 ## Imagens, volumes, redes e Compose
 
 | # | Passos | Resultado esperado |
@@ -248,7 +267,7 @@ Em 320, 390, 768, 1024 e 1280 px, nas telas de contêineres, ambiente, Compose e
 | 7 | Foco com Tab em todas as telas | Anel `#0076a3` no claro, `#24bee6` no escuro e sobre `ink`. O primeiro Tab mostra "Ir para o conteúdo" |
 | 8 | Status | Sempre ícone e texto |
 | 9 | Ids e caminhos longos | Monoespaçados, quebrando só depois de `.`, `/` ou `-`. Um trecho sem esses sinais rola na própria caixa |
-| 10 | Toggle "Animar mudanças nos dados", no menu | Desligado, as barras de CPU e memória dos detalhes de um contêiner mudam sem transição, e a escolha persiste. O mesmo com a redução de animações do sistema |
+| 10 | Toggle "Animations", no menu | Desligado, as barras de CPU e memória dos detalhes de um contêiner mudam sem transição, os grupos do Compose abrem e fecham de imediato, e a escolha persiste. O mesmo com a redução de animações do sistema |
 | 11 | Console do navegador em todas as telas | Nenhuma violação de CSP, nenhum erro de fonte ou imagem |
 | 12 | Celular ou simulador com toque | Campos em 16 px, sem zoom ao focar. Botões com pelo menos 40 px |
 

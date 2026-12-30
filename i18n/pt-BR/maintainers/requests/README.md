@@ -1,51 +1,41 @@
-<!-- source: maintainers/requests/README.md sha256:7d1d94a127d87311db94b2d82b49a6326f391a259ca5a54f74cf31b1455881b3 -->
+<!-- source: maintainers/requests/README.md sha256:d6ba0cbf538244a21e7f9440332a48915f1f958334b78c788f547002bfcf30ce -->
 
 # Pedidos
 
 [English](../../../../maintainers/requests/README.md) · Português (Brasil) · [Español](../../../es/maintainers/requests/README.md)
 
-Pedidos funcionais para o próprio workspace, prontos para rodar na raiz do repositório, onde o projeto é mantido. Cada
-um tem o objetivo, as regras de negócio (BR-n), os critérios de aceite (AC-n), o que está fora de escopo e as etapas com
-o effort de cada uma. O desenho por trás de cada pedido está em `maintainers/plans/`.
+Pedidos funcionais para o próprio workspace, rodados na raiz do repositório, onde o projeto é mantido
+(`/caw-request <name>`). Cada um tem o objetivo, as regras de negócio (BR-n), os critérios de aceite (AC-n), o que está
+fora de escopo e as etapas; um ajuste tem só What, Where, Done when e Effort. O desenho por trás de um pedido grande
+está em `maintainers/plans/`.
 
-Rode-os nesta ordem; cada um depende dos anteriores:
+## O índice
 
-| # | Pedido | Desenho | Estado |
-| --- | --- | --- | --- |
-| 0a | `done/merge-versioned-changelog.md` | — | Em andamento; plano aprovado em 2026-11-17, registrado na aprovação |
-| 0b | `done/caw-merge-two-changelogs.md` | — | Construído em 2026-11-17: dois changelogs, só o produto recebe release |
-| 0c | `done/project-docs.md` | — | Construído em 2026-11-17: `docs/`, um README curto, traduções de todo README |
-| 0 | `import-from-fork.md` | — | Pendente; o primeiro depois da publicação, com release própria |
-| 1 | `done/normalize-projects.md` | `plans/normalize-projects.md` | Construído na 0.1.0; teste de ponta a ponta passou em seis projetos; um segundo teste em projetos nunca vistos pendente |
-| 2 | `rules.md` | `plans/rules-config.md` | Pendente |
-| 3 | `normalize-rules.md` | `plans/normalize-rules.md` | Pendente; precisa de `rules` |
-| 4 | `run-tools.md` | `plans/run-tools.md` | Pendente |
-| 5 | `tools-hub.md` | `plans/tools-hub.md` | Pendente; precisa de `run-tools` |
-| 6 | `fork-my-rules.md` | `plans/fork-my-rules.md` | Pendente; precisa de `rules` |
-| 7 | `final-review.md` | — | Pendente; roda por último, numa sessão nova |
-| 8 | `done/readme-get-involved-first.md` | — | Construído em 2026-11-17 dentro de `done/project-docs.md` |
-| 9 | `prompt-log-results.md` | — | Pendente; rodada 1 |
-| 10 | `gate-audit-gaps.md` | — | Pendente; rodada 1 |
-| 11 | `work-status-docker-stacks.md` | — | Pendente; rodada 1 |
-| 12 | `aiwp-remove.md` | — | Pendente; rodada 1; a primeira decisão dele é se vale construí-lo |
-| 13 | `measure-quality-indicators.md` | — | Pendente; rodada 1, depois de `import-from-fork` (os dois mudam o `measure.py`) |
-| 14 | `onboard.md` | `plans/distribution.md` | Pendente; rodada 2; precisa de `rules` |
-| 15 | `rules-size-budget.md` | — | Pendente; rodada 3, ou incorporado ao `final-review` |
-| 16 | `os-sandbox-trial.md` | — | Pendente; depois da rodada 3 |
+Cada pedido é um arquivo na pasta do seu status e uma entrada do `index.json`, que só o script do produto escreve
+(`workspace/rules/index.md`, com `maintainers/` no lugar de `custom/`). O status, a ordem, as dependências e os passos
+dele vivem só ali. Pergunte ao índice, nunca a esta pasta: `bash scripts/caw-work.sh index next` para o próximo pedido
+a rodar, `index list`, `index find <words>`, `index show <name>` (`python3 -I -B workspace/scripts/index.py --help`
+mostra todos os comandos).
 
-Pedidos da mesma rodada rodam em sessões paralelas, cada uma no seu worktree (`claude --worktree <pedido>` a partir da
-raiz do repositório), com merge na `main` um de cada vez:
+## Ciclo de vida
 
-| Rodada | Pedidos |
-| --- | --- |
-| 0a | `merge-versioned-changelog`, sozinho: a `developer` como base, o changelog versionado e o `/merge --main` |
-| 0 | `import-from-fork`, sozinho, com release minor própria: o primeiro teste real do `aiwp update` |
-| 1 | `rules`, `run-tools`, `prompt-log-results`, `gate-audit-gaps`, `work-status-docker-stacks`, `aiwp-remove`, `measure-quality-indicators` |
-| 2 | `normalize-rules`, `fork-my-rules`, `tools-hub`, `onboard` |
-| 3 | `final-review` (com `rules-size-budget` incorporado ou logo antes), que lança a próxima versão uma vez e testa a atualização de um workspace instalado de verdade, dedicado a isso |
-| 4 | `os-sandbox-trial` |
+| Status e pasta | Onde está o código | Quem move para lá |
+| --- | --- | --- |
+| `to-do/` | Ainda em lugar nenhum: `ready`, ou uma ideia com decisões em aberto (`ready` false) | `/caw-new-request`, num clone de trabalho, pelo `/caw-merge`; `bash scripts/caw-work.sh close <work> --discard` devolve um para cá |
+| `doing/` | Na sua branch de trabalho, num clone de `.work/clones/`, do início até o `/caw-merge` | `/caw-request`, por `bash scripts/caw-work.sh open <type>/<slug> --request <name>`: o primeiro commit da branch de trabalho (um pedido avulso nasce ali com `--new`) |
+| `dev/` | Em `developer`, com um bloco "Execution" de cada merge | `/caw-merge` (`bash scripts/caw-work.sh merged`), na branch de trabalho |
+| `qa/` | Num candidato de `qa` | `/caw-promote qa`, no seu commit de versão |
+| `main/` | Numa final de `main` | `/caw-promote main`, no seu commit de versão |
 
-Rode um pedido numa sessão nova aberta na raiz do repositório, uma etapa por sessão quando a etapa é grande. Um plano que
-o dono aprova numa sessão é registrado na hora, em inglês e neste formato, em `done/`, com a sua linha aqui. Um pedido
-entregue vai para `done/` (`git mv`, no commit que o fecha); a linha dele continua aqui com o novo caminho e o seu
-Estado.
+Um pedido se move uma vez para `doing/`, como o primeiro commit da sua branch de trabalho, e nunca de novo enquanto as
+etapas dele rodam: uma etapa que para o deixa ali. Até o `/caw-merge`, `developer` o mantém em `to-do` (um pedido
+avulso que nasceu em `doing` por `open --new`: nem isso), e um pedido que uma branch de trabalho de `origin` mantém em
+`doing` conta como `doing` (`bash scripts/caw-work.sh index status`). Um pedido em `doing` nunca é oferecido para rodar:
+um closing board ou um resumo o nomeia `<name> in progress: <work>`. Um pedido sai do trabalho para
+`maintainers/archive/` por um drop (`/caw-request --drop`, um pedido em `to-do`) ou por `/caw-archive` (em `main` há
+mais de N dias). Não há backlog: uma ideia é um pedido em `to-do` com `ready` false.
+
+Toda movimentação, incluídos o início, a devolução, o drop, o arquivamento e o reparo, é um commit de uma branch de
+trabalho feito e enviado só por `bash scripts/caw-work.sh`, dentro das suas verificações (`.claude/rules/git.md`
+"Remote"); ela entra em `developer`, como qualquer outra mudança, um pedido novo ou um campo incluídos, pelo
+`/caw-merge`.

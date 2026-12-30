@@ -1,4 +1,4 @@
-<!-- source: workspace/tools/login-simulator/README.md sha256:bd07d92c8d77fa70665a1c6033b909ebe6d431c0a8001deadd61079979f4fcec -->
+<!-- source: workspace/tools/login-simulator/README.md sha256:7b89e7310e1f988cdb43bacbc4ebbd04b35b7a8a671b95fdb8ad9857ab2b7976 -->
 
 # login-simulator
 
@@ -24,27 +24,28 @@ Substituto local do Auth0 para qualquer aplicação do workspace que precise de 
 
 ## Como rodar
 
-Uma vez, da raiz do workspace; depois o Docker sobe a ferramenta junto com ele (`restart: unless-stopped`):
+Ponha o arquivo de configuração na camada custom, `custom/config/login-simulator/config.json` ([Arquivo de configuração](#arquivo-de-configuração); comece de `config/config.json`), depois rode `/run-tools` numa sessão e marque-o, ou, da raiz do workspace:
 
 ```bash
-bash scripts/sync-env.sh --path tools/login-simulator   # once: custom/env/login-simulator.env from .env.example (or /local-env tools/login-simulator)
-docker compose --env-file custom/env/login-simulator.env -f tools/login-simulator/compose.yaml up -d --build
+bash scripts/run-tools.sh up login-simulator
 ```
 
-As configurações ficam na camada custom, `custom/env/login-simulator.env`, nunca nesta pasta; são opcionais, então sem esse arquivo `--env-file tools/login-simulator/.env.example` roda com os padrões. Uma mudança em `config/config.json` vale ao reiniciar:
+Ele roda em `claude-cli-agents-tools`, o projeto compose de toda ferramenta (`tools/compose.yaml`), e o Docker o sobe de novo junto com ele (`restart: unless-stopped`). Sem o arquivo de configuração, é listado como "configuration missing" e não sobe. As configurações são opcionais e ficam em `custom/env/login-simulator.env` (`/local-env tools/login-simulator`), nunca nesta pasta. Uma mudança no arquivo de configuração vale ao reiniciar:
 
 ```bash
-docker compose --env-file custom/env/login-simulator.env -f tools/login-simulator/compose.yaml restart
+docker compose -f tools/compose.yaml restart login-simulator
 ```
 
-Arquivo inválido ou `AVATAR_ORIGIN` inválido: o contêiner não sobe e o log (`docker logs login-simulator-login-simulator-1`) diz o campo e o problema. Mudança no código: `up -d --build` de novo.
+O `compose.yaml` da própria ferramenta ainda a sobe sozinha, para desenvolvimento: `LOGIN_SIMULATOR_CONFIG=./config/config.json docker compose -f tools/login-simulator/compose.yaml up -d --build` roda o exemplo (projeto `login-simulator`, não o grupo; pare-o antes do `/run-tools`).
+
+Arquivo inválido ou `AVATAR_ORIGIN` inválido: o contêiner não sobe e o log (`docker compose -f tools/compose.yaml logs login-simulator`) diz o campo e o problema. Mudança no código: `bash scripts/run-tools.sh up login-simulator` de novo.
 
 ## Arquivo de configuração
 
 O arquivo de configuração registra as aplicações e os usuários. Campo desconhecido, URL inválida, tipo errado ou id repetido recusam o arquivo.
 
 - `config/config.json` é um exemplo: duas aplicações fictícias e os usuários de cada uma, cobrindo papéis, permissões, MFA, login social e e-mail não verificado.
-- O arquivo de verdade, com as aplicações dos projetos, fica fora da ferramenta. O compose monta o caminho de `LOGIN_SIMULATOR_CONFIG`, relativo a esta pasta, e usa o exemplo quando a variável não existe. Para usar o da camada custom, defina `LOGIN_SIMULATOR_CONFIG=../../custom/config/login-simulator/config.json` em `custom/env/login-simulator.env` e rode o `up -d` de novo. `custom/config/<tool>/` guarda a configuração das ferramentas do próprio workspace; `custom/tools/` é para ferramentas suas.
+- O arquivo de verdade, com as aplicações dos projetos, fica fora da ferramenta, na camada custom: `custom/config/login-simulator/config.json`, o caminho que o compose monta por padrão. `LOGIN_SIMULATOR_CONFIG` em `custom/env/login-simulator.env`, relativo a esta pasta, aponta para outro arquivo. O compose nunca cria um arquivo ausente: o contêiner não é criado e o `/run-tools` diz o que falta. `custom/config/<tool>/` guarda a configuração das ferramentas do próprio workspace; `custom/tools/` é para ferramentas suas.
 
 ```json
 {
@@ -80,7 +81,7 @@ Os usuários valem para todas as aplicações, como os de um tenant do Auth0. A 
 
 ## Como uma aplicação usa
 
-1. Registre a aplicação em `config/config.json` e reinicie.
+1. Registre a aplicação no arquivo de configuração (`custom/config/login-simulator/config.json`) e reinicie.
 2. Troque na configuração dela o domínio do Auth0 por `http://localhost:28080` e o client id pelo registrado. SDK do Auth0 no navegador (`auth0-spa-js`, `auth0-angular`, `auth0-react`): `domain: "http://localhost:28080"`.
 3. Backend em contêiner: ponha o serviço na rede externa e chame a ferramenta por `http://login-simulator:8080`:
 
@@ -113,8 +114,8 @@ A rede `login-simulator` tem sub-rede fixa (`172.31.250.0/24`). Se já existir u
 ```bash
 docker network inspect login-simulator --format '{{range .Containers}}{{.Name}} {{end}}'   # quem está na rede
 docker network disconnect login-simulator <container>                                      # cada um, menos o simulador
-docker compose --env-file custom/env/login-simulator.env -f tools/login-simulator/compose.yaml down
-docker compose --env-file custom/env/login-simulator.env -f tools/login-simulator/compose.yaml up -d --build
+docker compose -f tools/compose.yaml rm --stop --force login-simulator && docker network rm login-simulator
+bash scripts/run-tools.sh up login-simulator
 docker network connect login-simulator <container>                                         # cada um de volta
 ```
 

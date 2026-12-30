@@ -1,4 +1,4 @@
-<!-- source: workspace/tools/safe-browsing-simulator/README.md sha256:088492a196bfff34760580ab80a9555249dc3c1ba04771f7f2e09d9d24c67432 -->
+<!-- source: workspace/tools/safe-browsing-simulator/README.md sha256:cfad9015f7f1e9712d17ca86f6b178f4ce402506e3b4aa59b5429906212415cc -->
 
 # safe-browsing-simulator
 
@@ -23,20 +23,21 @@ Un sustituto local de Google Safe Browsing para cualquier aplicación del worksp
 
 ## Cómo ejecutarlo
 
-Una vez, desde la raíz del workspace; después Docker inicia la herramienta junto consigo (`restart: unless-stopped`):
+Pon el archivo de amenazas en la capa custom, `custom/config/safe-browsing-simulator/threats.json` ([Archivo de amenazas](#archivo-de-amenazas); parte de `config/threats.json`), luego ejecuta `/run-tools` en una sesión y márcalo, o, desde la raíz del workspace:
 
 ```bash
-bash scripts/sync-env.sh --path tools/safe-browsing-simulator   # once: custom/env/safe-browsing-simulator.env from .env.example (or /local-env tools/safe-browsing-simulator)
-docker compose --env-file custom/env/safe-browsing-simulator.env -f tools/safe-browsing-simulator/compose.yaml up -d --build
+bash scripts/run-tools.sh up safe-browsing-simulator
 ```
 
-Los ajustes viven en la capa custom, `custom/env/safe-browsing-simulator.env`, nunca en esta carpeta; son opcionales, así que sin ese archivo `--env-file tools/safe-browsing-simulator/.env.example` se ejecuta con los valores por defecto. Un cambio en `config/threats.json` surte efecto al reiniciar:
+Se ejecuta en `claude-cli-agents-tools`, el proyecto compose de todas las herramientas (`tools/compose.yaml`), y Docker lo inicia de nuevo junto consigo (`restart: unless-stopped`). Sin el archivo de amenazas se lista como "configuration missing" y no arranca. Los ajustes son opcionales y viven en `custom/env/safe-browsing-simulator.env` (`/local-env tools/safe-browsing-simulator`), nunca en esta carpeta. Un cambio en el archivo de amenazas surte efecto al reiniciar:
 
 ```bash
-docker compose --env-file custom/env/safe-browsing-simulator.env -f tools/safe-browsing-simulator/compose.yaml restart
+docker compose -f tools/compose.yaml restart safe-browsing-simulator
 ```
 
-Archivo inválido: el contenedor no arranca y el log (`docker logs safe-browsing-simulator-safe-browsing-simulator-1`) indica el campo y el problema. Un cambio de código: `up -d --build` de nuevo. Fuera de Docker, el servidor se ejecuta con `THREATS_PATH=config/threats.json PORT=28090 node src/main.js`.
+El `compose.yaml` propio de la herramienta todavía la inicia sola, para desarrollo: `SAFE_BROWSING_THREATS=./config/threats.json docker compose -f tools/safe-browsing-simulator/compose.yaml up -d --build` ejecuta el ejemplo (proyecto `safe-browsing-simulator`, no el grupo; deténlo antes de `/run-tools`).
+
+Archivo inválido: el contenedor no arranca y el log (`docker compose -f tools/compose.yaml logs safe-browsing-simulator`) indica el campo y el problema. Un cambio de código: `bash scripts/run-tools.sh up safe-browsing-simulator` de nuevo. Fuera de Docker, el servidor se ejecuta con `THREATS_PATH=config/threats.json PORT=28090 node src/main.js`.
 
 ## Cómo lo usa una aplicación
 
@@ -105,7 +106,7 @@ El archivo de ejemplo, `config/threats.json`, contiene:
 
 Dominios caídos: `unavailable.safe-browsing-simulator.test` y `pending.example.test`.
 
-El archivo predeterminado es un ejemplo. El real, con los dominios de los proyectos, vive fuera de la herramienta: el archivo compose monta la ruta de `SAFE_BROWSING_THREATS`, relativa a esta carpeta, y usa el ejemplo cuando la variable no está definida. Para usar el de la capa custom, define `SAFE_BROWSING_THREATS=../../custom/config/safe-browsing-simulator/threats.json` en `custom/env/safe-browsing-simulator.env` y ejecuta `up -d` de nuevo. `custom/config/<tool>/` guarda la configuración de las herramientas del propio workspace; `custom/tools/` es para herramientas tuyas.
+`config/threats.json` es un ejemplo. El archivo real, con los dominios de los proyectos, vive fuera de la herramienta, en la capa custom: `custom/config/safe-browsing-simulator/threats.json`, la ruta que el archivo compose monta por defecto. `SAFE_BROWSING_THREATS` en `custom/env/safe-browsing-simulator.env`, relativa a esta carpeta, apunta a otro archivo. El archivo compose nunca crea un archivo ausente: el contenedor no se crea y `/run-tools` dice lo que falta. `custom/config/<tool>/` guarda la configuración de las herramientas del propio workspace; `custom/tools/` es para herramientas tuyas.
 
 ## Cómo se compara la URL
 

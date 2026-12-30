@@ -1,4 +1,4 @@
-<!-- source: docs/commands-and-updates.md sha256:83b4ef9f8458442b906524a519232cffec49b15b850a6743d67a327a54bd4299 -->
+<!-- source: docs/commands-and-updates.md sha256:4d59de80a1e90e044e0f12bd620f6feb850a0ca3fbe76c78e7a0cae39e42d676 -->
 
 # Comandos e atualizações
 
@@ -9,8 +9,8 @@
 | Comando | Faz |
 | --- | --- |
 | `aiwp` | Abre o workspace da pasta atual: confere se há release nova e só avisa, depois inicia o `claude` com os argumentos que você passar depois de `--` |
-| `aiwp new <pasta>` | Cria um workspace novo: copia o produto, pede o seu repositório custom, monta a `.claude/` e o adiciona ao registro |
-| `aiwp list` | Lista os workspaces registrados com a versão e o estado de cada um |
+| `aiwp new <pasta>` | Cria um workspace novo: copia o produto, pede o seu repositório custom, o idioma e a tag do workspace (a primeira parte dos nomes de sessão dele), monta a `.claude/` e o adiciona ao registro |
+| `aiwp list` | Lista os workspaces registrados com a versão exata e o estado de cada um |
 | `aiwp forget <pasta>` | Tira um workspace do registro; nunca toca na pasta |
 | `aiwp update` | Lista os workspaces registrados e pergunta: atualizar todos, escolher quais ou cancelar |
 | `aiwp update --all` | Atualiza todos os workspaces registrados sem perguntar; os fixados ficam como estão |
@@ -18,7 +18,7 @@
 | `aiwp rollback` | Volta para a versão do backup mais recente e fixa o workspace nela |
 | `aiwp repair` | Restaura os arquivos do core que diferem do manifesto ou estão com a permissão errada |
 | `aiwp check` | Diz numa linha se existe uma release mais nova, sem atualizar nada |
-| `aiwp version` | Mostra a versão instalada e a do workspace |
+| `aiwp version` | Mostra a versão instalada e a do workspace, cada uma com o ref e o commit de onde veio; `--exact` imprime só a versão |
 
 ## Como funcionam as atualizações
 
@@ -28,7 +28,7 @@ São três lugares:
 | --- | --- |
 | Este repositório | Onde o workspace é desenvolvido. As releases são tags `vX.Y.Z` |
 | A sua pasta de dados local: `${XDG_DATA_HOME:-~/.local/share}/claude-cli-agents-workspace` no Linux e no WSL, `~/Library/Application Support/claude-cli-agents-workspace` no macOS | O repositório completo, clonado pelo instalador. O `aiwp` o leva para a tag da release mais nova. Ninguém edita aqui |
-| Cada workspace que você cria | Uma cópia só de `workspace/`, mais o seu `custom/`, `projects/` e `tmp/` |
+| Cada workspace que você cria | Uma cópia só de `workspace/` e de `components/scripts/` (como `scripts/components/`), mais o seu `custom/`, `projects/`, `.work/` e `tmp/` |
 
 A pasta de dados guarda o `workspaces.json`, o registro de todos os workspaces instalados (caminho, versão, criado,
 atualizado). O `aiwp new` registra um workspace, e a primeira execução do `aiwp` num que não está registrado o adiciona.
@@ -54,13 +54,15 @@ interrompido no meio.
   comando desconhecido é erro de uso: os argumentos para o `claude` vão depois de `--`.
 - **Core só de leitura:** os arquivos do produto num workspace são só de leitura (pastas e executáveis 555, arquivos
   444), e o workspace não tem `.git`: `custom/` e cada projeto são os repositórios. Graváveis são só `custom/`,
-  `projects/`, `tmp/`, `.claude/`, `.history/` e uma lista fechada de saídas geradas das ferramentas (os dados do
-  Grafana, `node_modules`, as páginas compiladas e os binários dos consoles). Para remover um workspace, devolva antes
+  `projects/`, `tmp/`, `.work/`, `.claude/`, `.history/` e uma lista fechada de saídas geradas das ferramentas (os dados
+  do Grafana, `node_modules`, as páginas compiladas e os binários dos consoles). Para remover um workspace, devolva antes
   a permissão de escrita: `chmod -R u+w <pasta> && rm -rf <pasta>` (faça push do `custom/` e dos seus projetos antes).
-- **Manifesto:** cada workspace guarda a versão e o hash de cada arquivo que recebeu. Uma atualização troca só o que a
+- **Manifesto:** cada workspace guarda a versão, a sua forma exata com o ref e o commit de onde veio (por exemplo
+  `0.2.0-rc.1+12.9cca36d` de `developer`), e o hash de cada arquivo que recebeu. Uma atualização troca só o que a
   release nova mudou, apaga o que ela removeu e pula o workspace se um arquivo do core difere do manifesto (a
   atualização mostra isso no resumo); o `aiwp repair` o restaura.
 - **Backup:** os arquivos são trocados por renomeação, depois de um backup em `.aiwp/backup/<versão>/` (os 3 últimos
   ficam), com um diário. Se uma atualização cair no meio, o `aiwp` se recusa a abrir o workspace até o `aiwp repair` (ou
   o `aiwp update`) restaurá-lo. O `aiwp rollback` volta para a versão do backup mais recente.
-- **Só `workspace/` é instalado**, por uma lista de inclusão. Nada mais deste repositório chega ao seu workspace.
+- **Só `workspace/` e `components/scripts/` são instalados**, por uma lista de inclusão, o segundo como
+  `scripts/components/`. Nada mais deste repositório chega ao seu workspace.

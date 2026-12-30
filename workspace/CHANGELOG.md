@@ -4,18 +4,24 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
-### Instructions after a request's name (patch)
+## [0.45.4-rc.1] - 2026-12-30
 
-#### Fixed
+**Instructions after a request's name**.
+
+### Fixed
 
 - `/request <name>` followed by any words, in any form (`(step3, medium)`, "go to the second step", a branch already
   open), runs that request with those words as its instructions, no longer as a new free text; a step or a branch
   they name is checked against the index and the remote.
 - The summary of `/draft-prompt` offers `/new-request` with its path only, so the copied line runs as it is.
 
-### Changelog update (patch)
+## [0.45.3-rc.1] - 2026-12-30
 
-#### Changed
+**Changelog update**.
+
+Published within v0.45.4-rc.1.
+
+### Changed
 
 - Changelog last version updated to: 0.45.2.
 

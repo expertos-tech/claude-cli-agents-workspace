@@ -4,11 +4,11 @@
     {
       "kind": "request",
       "name": "2026-11-18-caw-work-close-readonly",
-      "path": "maintainers/requests/dev/2026-11-18-caw-work-close-readonly.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/2026-11-18-caw-work-close-readonly.md",
+      "status": "qa",
       "summary": "caw-work close with read-only files",
       "created": "2026-11-19",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-19T01:39:11Z",
@@ -21,6 +21,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:32Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -33,11 +39,11 @@
     {
       "kind": "request",
       "name": "2026-11-18-maintenance-closing-board",
-      "path": "maintainers/requests/dev/2026-11-18-maintenance-closing-board.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/2026-11-18-maintenance-closing-board.md",
+      "status": "qa",
       "summary": "a closing board for maintenance work",
       "created": "2026-11-18",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-18T16:59:09Z",
@@ -50,6 +56,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:33Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -62,11 +74,11 @@
     {
       "kind": "request",
       "name": "2026-11-19-requests-priorities",
-      "path": "maintainers/requests/dev/2026-11-19-requests-priorities.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/2026-11-19-requests-priorities.md",
+      "status": "qa",
       "summary": "the order of the pending requests before the first release",
       "created": "2026-11-19",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-19T23:36:39Z",
@@ -79,6 +91,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:33Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -91,11 +109,11 @@
     {
       "kind": "request",
       "name": "2026-11-20-install-developer",
-      "path": "maintainers/requests/dev/2026-11-20-install-developer.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/2026-11-20-install-developer.md",
+      "status": "qa",
       "summary": "install.sh --developer",
       "created": "2026-11-20",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-20T20:38:36Z",
@@ -108,6 +126,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:34Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -120,8 +144,8 @@
     {
       "kind": "request",
       "name": "2026-12-10-bugfix-migration",
-      "path": "maintainers/requests/dev/2026-12-10-bugfix-migration.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/2026-12-10-bugfix-migration.md",
+      "status": "qa",
       "summary": "a fix of qa or main keeps migration records: how each correction applies to the branch below, followed and recorded by its way down",
       "keywords": [
         "bugfix",
@@ -130,7 +154,7 @@
         "fix"
       ],
       "created": "2026-12-13",
-      "since": "2026-12-13",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-13T06:45:53Z",
@@ -143,6 +167,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:35Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "target": "both",
@@ -188,8 +218,8 @@
     {
       "kind": "request",
       "name": "2026-12-10-loose-request-session-name",
-      "path": "maintainers/requests/dev/2026-12-10-loose-request-session-name.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/2026-12-10-loose-request-session-name.md",
+      "status": "qa",
       "summary": "/request <text> names the session rq-<words> from the words of the text",
       "keywords": [
         "session-names",
@@ -198,7 +228,7 @@
         "session-title"
       ],
       "created": "2026-12-10",
-      "since": "2026-12-10",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-10T22:09:45Z",
@@ -211,6 +241,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:36Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "target": "both",
@@ -237,8 +273,8 @@
     {
       "kind": "request",
       "name": "2026-12-12-order-is-a-question",
-      "path": "maintainers/requests/dev/2026-12-12-order-is-a-question.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/2026-12-12-order-is-a-question.md",
+      "status": "qa",
       "summary": "a request held only by its order or a notWith asks the person instead of refusing",
       "keywords": [
         "request",
@@ -248,7 +284,7 @@
         "start-anyway"
       ],
       "created": "2026-12-13",
-      "since": "2026-12-13",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-13T05:40:40Z",
@@ -261,6 +297,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:36Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "target": "both",
@@ -296,8 +338,8 @@
     {
       "kind": "request",
       "name": "2026-12-13-merge-takes-every-work",
-      "path": "maintainers/requests/dev/2026-12-13-merge-takes-every-work.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/2026-12-13-merge-takes-every-work.md",
+      "status": "qa",
       "summary": "one /merge takes every ready work of the session at once, and /normalize-projects normalizes several projects in parallel ending in that one /merge",
       "keywords": [
         "merge",
@@ -307,7 +349,7 @@
         "subagents"
       ],
       "created": "2026-12-13",
-      "since": "2026-12-13",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-13T22:55:46Z",
@@ -320,6 +362,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:37Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "target": "both",
@@ -364,8 +412,8 @@
     {
       "kind": "request",
       "name": "2026-12-21-session-name-summary-and-tag",
-      "path": "maintainers/requests/dev/2026-12-21-session-name-summary-and-tag.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/2026-12-21-session-name-summary-and-tag.md",
+      "status": "qa",
       "summary": "session names as a functional summary, prefixed by the workspace tag",
       "keywords": [
         "session",
@@ -380,7 +428,7 @@
         "rename"
       ],
       "created": "2026-12-22",
-      "since": "2026-12-22",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-22T05:56:35Z",
@@ -421,6 +469,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:38Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "rules",
@@ -484,8 +538,8 @@
     {
       "kind": "request",
       "name": "2026-12-28-execution-flow",
-      "path": "maintainers/requests/dev/2026-12-28-execution-flow.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/2026-12-28-execution-flow.md",
+      "status": "qa",
       "summary": "a Python program in components/scripts that keeps each request's flow state and says the next step, never runs again a test that passed on unchanged content, and checks a request against the workspace's rules before it is saved",
       "keywords": [
         "execution-flow",
@@ -500,7 +554,7 @@
         "compaction"
       ],
       "created": "2026-12-28",
-      "since": "2026-12-29",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-28T19:28:45Z",
@@ -531,6 +585,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:39Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "tools",
@@ -550,8 +610,8 @@
     {
       "kind": "request",
       "name": "2026-12-30-instructions-proof-answer",
-      "path": "maintainers/requests/dev/2026-12-30-instructions-proof-answer.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/2026-12-30-instructions-proof-answer.md",
+      "status": "qa",
       "summary": "The proof of the instructions answers as every proof",
       "keywords": [
         "request",
@@ -574,6 +634,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:39Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "criticality": "high",
@@ -591,8 +657,8 @@
     {
       "kind": "request",
       "name": "2026-12-30-request-name-with-step",
-      "path": "maintainers/requests/dev/2026-12-30-request-name-with-step.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/2026-12-30-request-name-with-step.md",
+      "status": "qa",
       "summary": "A request's name with the person's instructions after it",
       "keywords": [
         "request",
@@ -643,6 +709,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:40Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "target": "both",
@@ -669,11 +741,11 @@
     {
       "kind": "request",
       "name": "accordion-motion",
-      "path": "maintainers/requests/dev/accordion-motion.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/accordion-motion.md",
+      "status": "qa",
       "summary": "animate the Compose groups of the container consoles",
       "created": "2026-11-17",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-17T21:58:51Z",
@@ -686,6 +758,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:41Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -698,8 +776,8 @@
     {
       "kind": "request",
       "name": "aiwp-cmds-switch",
-      "path": "maintainers/requests/dev/aiwp-cmds-switch.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/aiwp-cmds-switch.md",
+      "status": "qa",
       "summary": "the product, then the maintenance, on the unified aiwp-cmds.sh of components/scripts: the components ready for use, the command brought to today's commands, the installation's copy with AIWP_COMPONENTS, the product validated, then the maintenance's difference only; the company-terms validation out, a textual rule in",
       "keywords": [
         "aiwp-cmds",
@@ -713,7 +791,7 @@
         "no copy"
       ],
       "created": "2026-12-22",
-      "since": "2026-12-29",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-22T02:01:27Z",
@@ -822,6 +900,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:41Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "tools",
@@ -975,8 +1059,8 @@
     {
       "kind": "request",
       "name": "aiwp-cmds-unified",
-      "path": "maintainers/requests/dev/aiwp-cmds-unified.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/aiwp-cmds-unified.md",
+      "status": "qa",
       "summary": "one aiwp-cmds.sh built on the standalone scripts in components/scripts, with a profile for the product and one for the maintenance, proven by parity with the commands of today, changing nothing of either side",
       "keywords": [
         "aiwp-cmds",
@@ -990,7 +1074,7 @@
         "no copy"
       ],
       "created": "2026-12-14",
-      "since": "2026-12-28",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-14T05:13:56Z",
@@ -1130,6 +1214,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:42Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "tools",
@@ -1345,11 +1435,11 @@
     {
       "kind": "request",
       "name": "ask-question-format",
-      "path": "maintainers/requests/dev/ask-question-format.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/ask-question-format.md",
+      "status": "qa",
       "summary": "the decision format of every question",
       "created": "2026-12-04",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-04T23:05:33Z",
@@ -1362,6 +1452,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:43Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -1374,11 +1470,11 @@
     {
       "kind": "request",
       "name": "assisted-mode",
-      "path": "maintainers/requests/dev/assisted-mode.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/assisted-mode.md",
+      "status": "qa",
       "summary": "`/pilot assisted`, a guided mode for people new to the workspace",
       "created": "2026-11-18",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-18T18:52:39Z",
@@ -1391,6 +1487,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:44Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "plan": "assisted-mode",
@@ -1404,11 +1506,11 @@
     {
       "kind": "request",
       "name": "attempts-counter",
-      "path": "maintainers/requests/dev/attempts-counter.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/attempts-counter.md",
+      "status": "qa",
       "summary": "The effort-ladder counter as JSON, and a work closes with it",
       "created": "2026-12-04",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-04T19:31:50Z",
@@ -1421,6 +1523,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:45Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -1433,11 +1541,11 @@
     {
       "kind": "request",
       "name": "autonomous-work",
-      "path": "maintainers/requests/dev/autonomous-work.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/autonomous-work.md",
+      "status": "qa",
       "summary": "autonomous work in the work branch, a Docker copy per task, the merge only by the person",
       "created": "2026-11-18",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-18T16:09:36Z",
@@ -1450,6 +1558,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:45Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "plan": "autonomous-work",
@@ -1491,8 +1605,8 @@
     {
       "kind": "request",
       "name": "bugfix-flow",
-      "path": "maintainers/requests/dev/bugfix-flow.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/bugfix-flow.md",
+      "status": "qa",
       "summary": "a fix of qa or main runs the request cycle and one typed /bugfix --merge publishes every repository, versions it, takes it down to developer and cleans up, with push per ref when the server refuses atomic push",
       "keywords": [
         "bugfix",
@@ -1507,7 +1621,7 @@
         "close"
       ],
       "created": "2026-12-13",
-      "since": "2026-12-14",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-13T23:11:35Z",
@@ -1588,6 +1702,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:46Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "git-flow",
@@ -1706,8 +1826,8 @@
     {
       "kind": "request",
       "name": "candidate-from-numbered-changelog",
-      "path": "maintainers/requests/dev/candidate-from-numbered-changelog.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/candidate-from-numbered-changelog.md",
+      "status": "qa",
       "summary": "A promotion counts from the newest version of the changelog",
       "created": "2026-12-30",
       "since": "2026-12-30",
@@ -1723,6 +1843,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:47Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "git-flow",
@@ -1739,11 +1865,11 @@
     {
       "kind": "request",
       "name": "caw-layers-missing-target",
-      "path": "maintainers/requests/dev/caw-layers-missing-target.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/caw-layers-missing-target.md",
+      "status": "qa",
       "summary": "the caw-layers check passes a layer whose product skill is missing",
       "created": "2026-11-17",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-17T18:02:20Z",
@@ -1756,6 +1882,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:48Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -1768,11 +1900,11 @@
     {
       "kind": "request",
       "name": "caw-merge-two-changelogs",
-      "path": "maintainers/requests/dev/caw-merge-two-changelogs.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/caw-merge-two-changelogs.md",
+      "status": "qa",
       "summary": "two changelogs, and only the product is released",
       "created": "2026-11-17",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-17T13:51:42Z",
@@ -1785,6 +1917,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:48Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -1797,8 +1935,8 @@
     {
       "kind": "request",
       "name": "changelog-chronological-versions",
-      "path": "maintainers/requests/dev/changelog-chronological-versions.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/changelog-chronological-versions.md",
+      "status": "qa",
       "summary": "both changelogs' backlog in chronological versions: a big change a minor, the small ones after it patches",
       "keywords": [
         "changelog",
@@ -1810,7 +1948,7 @@
         "backlog"
       ],
       "created": "2026-12-10",
-      "since": "2026-12-10",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-10T04:14:13Z",
@@ -1829,6 +1967,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:49Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "git-flow",
@@ -1848,8 +1992,8 @@
     {
       "kind": "request",
       "name": "changelog-update",
-      "path": "maintainers/requests/dev/changelog-update.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/changelog-update.md",
+      "status": "qa",
       "summary": "/changelog-update numbers the Unreleased groups of a changelog into dated versions in the normal flow, with no promotion",
       "keywords": [
         "changelog",
@@ -1859,7 +2003,7 @@
         "skill"
       ],
       "created": "2026-12-10",
-      "since": "2026-12-10",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-10T07:32:21Z",
@@ -1906,6 +2050,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:50Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "criticality": "medium",
@@ -1944,8 +2094,8 @@
     {
       "kind": "request",
       "name": "changelog-update-2026-12-10",
-      "path": "maintainers/requests/dev/changelog-update-2026-12-10.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/changelog-update-2026-12-10.md",
+      "status": "qa",
       "summary": "The Unreleased groups of both changelogs numbered into dated versions",
       "keywords": [
         "changelog",
@@ -1953,7 +2103,7 @@
         "changelog-update"
       ],
       "created": "2026-12-10",
-      "since": "2026-12-10",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-10T18:28:19Z",
@@ -1972,6 +2122,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:51Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "criticality": "low",
@@ -1990,8 +2146,8 @@
     {
       "kind": "request",
       "name": "changelog-update-2026-12-13",
-      "path": "maintainers/requests/dev/changelog-update-2026-12-13.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/changelog-update-2026-12-13.md",
+      "status": "qa",
       "summary": "The Unreleased groups of both changelogs numbered into dated versions",
       "keywords": [
         "changelog",
@@ -1999,7 +2155,7 @@
         "changelog-update"
       ],
       "created": "2026-12-14",
-      "since": "2026-12-14",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-14T00:02:02Z",
@@ -2018,6 +2174,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:51Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "criticality": "low",
@@ -2036,8 +2198,8 @@
     {
       "kind": "request",
       "name": "changelog-update-2026-12-13-2",
-      "path": "maintainers/requests/dev/changelog-update-2026-12-13-2.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/changelog-update-2026-12-13-2.md",
+      "status": "qa",
       "summary": "The Unreleased groups of both changelogs numbered into dated versions",
       "keywords": [
         "changelog",
@@ -2045,7 +2207,7 @@
         "changelog-update"
       ],
       "created": "2026-12-14",
-      "since": "2026-12-14",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-14T02:21:06Z",
@@ -2064,6 +2226,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:52Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "criticality": "low",
@@ -2082,8 +2250,8 @@
     {
       "kind": "request",
       "name": "changelog-update-2026-12-14",
-      "path": "maintainers/requests/dev/changelog-update-2026-12-14.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/changelog-update-2026-12-14.md",
+      "status": "qa",
       "summary": "Number the Unreleased of both changelogs into 0.38.0-0.38.1 and 0.40.0-0.40.1",
       "keywords": [
         "changelog",
@@ -2091,7 +2259,7 @@
         "changelog-update"
       ],
       "created": "2026-12-14",
-      "since": "2026-12-14",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-14T18:27:36Z",
@@ -2110,6 +2278,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:53Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "criticality": "low",
@@ -2128,8 +2302,8 @@
     {
       "kind": "request",
       "name": "changelog-update-2026-12-22",
-      "path": "maintainers/requests/dev/changelog-update-2026-12-22.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/changelog-update-2026-12-22.md",
+      "status": "qa",
       "summary": "The Unreleased groups of both changelogs numbered into dated versions",
       "keywords": [
         "changelog",
@@ -2137,7 +2311,7 @@
         "changelog-update"
       ],
       "created": "2026-12-22",
-      "since": "2026-12-22",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-22T11:48:32Z",
@@ -2156,6 +2330,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:54Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "criticality": "low",
@@ -2174,8 +2354,8 @@
     {
       "kind": "request",
       "name": "changelog-update-2026-12-27",
-      "path": "maintainers/requests/dev/changelog-update-2026-12-27.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/changelog-update-2026-12-27.md",
+      "status": "qa",
       "summary": "Number the Unreleased of both changelogs into dated versions",
       "keywords": [
         "changelog",
@@ -2183,7 +2363,7 @@
         "changelog-update"
       ],
       "created": "2026-12-27",
-      "since": "2026-12-27",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-27T11:33:46Z",
@@ -2202,6 +2382,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:54Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "criticality": "low",
@@ -2220,8 +2406,8 @@
     {
       "kind": "request",
       "name": "changelog-update-2026-12-30",
-      "path": "maintainers/requests/dev/changelog-update-2026-12-30.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/changelog-update-2026-12-30.md",
+      "status": "qa",
       "summary": "Changelog update 2026-12-30: both changelogs numbered",
       "keywords": [
         "changelog",
@@ -2248,6 +2434,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:55Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "criticality": "low",
@@ -2266,8 +2458,8 @@
     {
       "kind": "request",
       "name": "changelog-version-groups",
-      "path": "maintainers/requests/dev/changelog-version-groups.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/changelog-version-groups.md",
+      "status": "qa",
       "summary": "both changelogs in groups of similar changes, each released as a version of its own",
       "keywords": [
         "changelog",
@@ -2281,7 +2473,7 @@
         "caw-merge"
       ],
       "created": "2026-12-10",
-      "since": "2026-12-10",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-10T02:56:54Z",
@@ -2294,6 +2486,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:56Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "git-flow",
@@ -2368,11 +2566,11 @@
     {
       "kind": "request",
       "name": "console-npm-audit",
-      "path": "maintainers/requests/dev/console-npm-audit.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/console-npm-audit.md",
+      "status": "qa",
       "summary": "the container consoles fail their check on a high npm vulnerability",
       "created": "2026-11-18",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-18T17:02:13Z",
@@ -2385,6 +2583,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:57Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -2452,11 +2656,11 @@
     {
       "kind": "request",
       "name": "custom-skeleton-requests-folder",
-      "path": "maintainers/requests/dev/custom-skeleton-requests-folder.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/custom-skeleton-requests-folder.md",
+      "status": "qa",
       "summary": "a new custom layer starts with its requests/ folder",
       "created": "2026-11-20",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-20T21:33:38Z",
@@ -2469,6 +2673,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:57Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -2544,11 +2754,11 @@
     {
       "kind": "request",
       "name": "docker-network-guard",
-      "path": "maintainers/requests/dev/docker-network-guard.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/docker-network-guard.md",
+      "status": "qa",
       "summary": "Docker never takes an address of the machine's network",
       "created": "2026-11-30",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-30T21:39:27Z",
@@ -2561,6 +2771,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:58Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "plan": "docker-network-guard",
@@ -2574,11 +2790,11 @@
     {
       "kind": "request",
       "name": "draft-prompt",
-      "path": "maintainers/requests/dev/draft-prompt.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/draft-prompt.md",
+      "status": "qa",
       "summary": "draft a prompt, then a request",
       "created": "2026-11-19",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-19T15:59:10Z",
@@ -2591,6 +2807,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:47:59Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "plan": "draft-prompt",
@@ -2636,8 +2858,8 @@
     {
       "kind": "request",
       "name": "flow-probe",
-      "path": "maintainers/requests/dev/flow-probe.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/flow-probe.md",
+      "status": "qa",
       "summary": "the flow probe: the plans and requests flow on the index checked, logged and shown at each real run",
       "keywords": [
         "flow probe",
@@ -2649,7 +2871,7 @@
         "requests"
       ],
       "created": "2026-12-07",
-      "since": "2026-12-07",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-07T19:39:03Z",
@@ -2662,6 +2884,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:00Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "ready": true,
@@ -2833,11 +3061,11 @@
     {
       "kind": "request",
       "name": "git-flow",
-      "path": "maintainers/requests/dev/git-flow.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/git-flow.md",
+      "status": "qa",
       "summary": "the git flow developer → qa → main, deterministic, in the maintenance and the product",
       "created": "2026-12-04",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-04T22:54:21Z",
@@ -2850,6 +3078,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:00Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "plan": "git-flow",
@@ -2863,11 +3097,11 @@
     {
       "kind": "request",
       "name": "git-flow-2",
-      "path": "maintainers/requests/dev/git-flow-2.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/git-flow-2.md",
+      "status": "qa",
       "summary": "git flow, part 2: the proof of each step, the fix route of a promotion, the maintenance tags",
       "created": "2026-12-06",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-06T05:48:05Z",
@@ -2880,6 +3114,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:01Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "plan": "git-flow",
@@ -2893,8 +3133,8 @@
     {
       "kind": "request",
       "name": "guard-hidden-git-where-it-runs",
-      "path": "maintainers/requests/dev/guard-hidden-git-where-it-runs.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/guard-hidden-git-where-it-runs.md",
+      "status": "qa",
       "summary": "a git line with an editor, pager or alias asks only where the facade does not hold the flow: never in a work clone or tmp/, still in the core, projects/ and custom/, naming what it found",
       "keywords": [
         "guard-bash",
@@ -2906,7 +3146,7 @@
         "alias"
       ],
       "created": "2026-12-14",
-      "since": "2026-12-14",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-14T09:40:34Z",
@@ -2926,6 +3166,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:02Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "git-flow",
@@ -2989,11 +3235,11 @@
     {
       "kind": "request",
       "name": "hotfix-from-main",
-      "path": "maintainers/requests/dev/hotfix-from-main.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/hotfix-from-main.md",
+      "status": "qa",
       "summary": "hotfix from main",
       "created": "2026-11-17",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-17T18:57:22Z",
@@ -3006,6 +3252,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:03Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -3043,11 +3295,11 @@
     {
       "kind": "request",
       "name": "import-workspace",
-      "path": "maintainers/requests/dev/import-workspace.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/import-workspace.md",
+      "status": "qa",
       "summary": "`/import-workspace`",
       "created": "2026-11-19",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-19T12:13:28Z",
@@ -3060,6 +3312,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:03Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "plan": "import-workspace",
@@ -3073,11 +3331,11 @@
     {
       "kind": "request",
       "name": "import-workspace-code-folders",
-      "path": "maintainers/requests/dev/import-workspace-code-folders.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/import-workspace-code-folders.md",
+      "status": "qa",
       "summary": "`/import-workspace` brings every code folder",
       "created": "2026-11-19",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-19T19:30:30Z",
@@ -3090,6 +3348,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:04Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "plan": "import-workspace-code-folders",
@@ -3103,11 +3367,11 @@
     {
       "kind": "request",
       "name": "index-json-part-1",
-      "path": "maintainers/requests/dev/index-json-part-1.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/index-json-part-1.md",
+      "status": "qa",
       "summary": "index-json, part 1 of 5: the index script, its schema and its structured merge",
       "created": "2026-12-06",
-      "since": "2026-12-07",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-06T06:22:32Z",
@@ -3120,6 +3384,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:05Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "plan": "index-json",
@@ -3133,11 +3403,11 @@
     {
       "kind": "request",
       "name": "index-json-part-2",
-      "path": "maintainers/requests/dev/index-json-part-2.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/index-json-part-2.md",
+      "status": "qa",
       "summary": "index-json, part 2 of 5: the product's requests and plans on the index",
       "created": "2026-12-06",
-      "since": "2026-12-07",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-06T06:22:32Z",
@@ -3150,6 +3420,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:06Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "after": [
@@ -3169,11 +3445,11 @@
     {
       "kind": "request",
       "name": "index-json-part-3",
-      "path": "maintainers/requests/dev/index-json-part-3.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/index-json-part-3.md",
+      "status": "qa",
       "summary": "index-json, part 3 of 5: the product's git flow on the index",
       "created": "2026-12-06",
-      "since": "2026-12-07",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-06T06:22:32Z",
@@ -3186,6 +3462,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:06Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "after": [
@@ -3205,11 +3487,11 @@
     {
       "kind": "request",
       "name": "index-json-part-4",
-      "path": "maintainers/requests/dev/index-json-part-4.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/index-json-part-4.md",
+      "status": "qa",
       "summary": "index-json, part 4 of 5: the maintenance on the index",
       "created": "2026-12-06",
-      "since": "2026-12-07",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-06T06:22:32Z",
@@ -3222,6 +3504,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:07Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "after": [
@@ -3241,11 +3529,11 @@
     {
       "kind": "request",
       "name": "index-json-part-5",
-      "path": "maintainers/requests/dev/index-json-part-5.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/index-json-part-5.md",
+      "status": "qa",
       "summary": "index-json, part 5 of 5: the proof of the whole work",
       "created": "2026-12-06",
-      "since": "2026-12-07",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-06T06:22:32Z",
@@ -3258,6 +3546,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:08Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "after": [
@@ -3315,8 +3609,8 @@
     {
       "kind": "request",
       "name": "index-moves-in-branch",
-      "path": "maintainers/requests/dev/index-moves-in-branch.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/index-moves-in-branch.md",
+      "status": "qa",
       "summary": "the three request skills get an immutable behavior, and every move of the index is a commit of a work branch, never of the root of developer or the checkout of custom",
       "keywords": [
         "index",
@@ -3331,7 +3625,7 @@
         "request"
       ],
       "created": "2026-12-22",
-      "since": "2026-12-26",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-22T22:44:51Z",
@@ -3406,6 +3700,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:09Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "git-flow",
@@ -3512,8 +3812,8 @@
     {
       "kind": "request",
       "name": "local-telemetry-collector",
-      "path": "maintainers/requests/dev/local-telemetry-collector.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/local-telemetry-collector.md",
+      "status": "qa",
       "summary": "New product tool telemetry-relay: a local service with no Docker that fans out OTLP telemetry to several destinations, with a queue and a dead letter per destination, a screen and a menu launcher",
       "keywords": [
         "telemetry",
@@ -3528,7 +3828,7 @@
         "OpenTelemetry"
       ],
       "created": "2026-12-08",
-      "since": "2026-12-08",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-08T18:01:45Z",
@@ -3589,6 +3889,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:09Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "criticality": "medium",
@@ -3635,8 +3941,8 @@
     {
       "kind": "request",
       "name": "maintainer-layer-conflicts",
-      "path": "maintainers/requests/dev/maintainer-layer-conflicts.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/maintainer-layer-conflicts.md",
+      "status": "qa",
       "summary": "find and fix maintenance pieces that conflict with each other or restate the product without the reference, revalidated by a subagent with no context",
       "keywords": [
         "conflict",
@@ -3651,7 +3957,7 @@
         "contradiction"
       ],
       "created": "2026-12-10",
-      "since": "2026-12-10",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-10T00:37:01Z",
@@ -3706,6 +4012,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:10Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "rules",
@@ -3773,11 +4085,11 @@
     {
       "kind": "request",
       "name": "maintenance-speed-part-1",
-      "path": "maintainers/requests/dev/maintenance-speed-part-1.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/maintenance-speed-part-1.md",
+      "status": "qa",
       "summary": "maintenance-speed, part 1 of 2: a change is proven in the request that makes it, and the Python bytecode cache",
       "created": "2026-12-07",
-      "since": "2026-12-07",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-07T21:41:19Z",
@@ -3790,6 +4102,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:11Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "round": 0,
@@ -3804,8 +4122,8 @@
     {
       "kind": "request",
       "name": "maintenance-speed-part-1-1",
-      "path": "maintainers/requests/dev/maintenance-speed-part-1-1.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/maintenance-speed-part-1-1.md",
+      "status": "qa",
       "summary": "maintenance-speed, part 1.1: the first run of a proof cheaper (suites in parallel), a proof never wasted, one request measured alone",
       "keywords": [
         "proofs",
@@ -3820,7 +4138,7 @@
         "validations"
       ],
       "created": "2026-12-08",
-      "since": "2026-12-22",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-08T00:34:29Z",
@@ -3923,6 +4241,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:12Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "quality",
@@ -4076,8 +4400,8 @@
     {
       "kind": "request",
       "name": "maintenance-speed-part-2",
-      "path": "maintainers/requests/dev/maintenance-speed-part-2.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/maintenance-speed-part-2.md",
+      "status": "qa",
       "summary": "maintenance-speed, part 2 of 2: the measurements again on the fixed stack, and a part 3 only if they ask for one",
       "keywords": [
         "maintenance speed",
@@ -4091,7 +4415,7 @@
         "verdict"
       ],
       "created": "2026-12-07",
-      "since": "2026-12-22",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-07T21:41:20Z",
@@ -4248,6 +4572,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:13Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "quality",
@@ -4671,11 +5001,11 @@
     {
       "kind": "request",
       "name": "merge-release-step-reference",
-      "path": "maintainers/requests/dev/merge-release-step-reference.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/merge-release-step-reference.md",
+      "status": "qa",
       "summary": "Product /merge --main points a failure of the full check to the wrong step",
       "created": "2026-11-17",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-17T18:02:20Z",
@@ -4688,6 +5018,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:13Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -4700,11 +5036,11 @@
     {
       "kind": "request",
       "name": "merge-versioned-changelog",
-      "path": "maintainers/requests/dev/merge-versioned-changelog.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/merge-versioned-changelog.md",
+      "status": "qa",
       "summary": "`developer` as default branch, `/merge` with a versioned changelog, `/merge --main` as the release",
       "created": "2026-11-17",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-17T13:18:29Z",
@@ -4717,6 +5053,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:14Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -4729,8 +5071,8 @@
     {
       "kind": "request",
       "name": "multi-step-requests",
-      "path": "maintainers/requests/dev/multi-step-requests.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/multi-step-requests.md",
+      "status": "qa",
       "summary": "a request with several steps enters developer and dev only after its last step: each step starts from the current developer, is tested on what it changed and reviewed on what no review saw, and leaves a summary the next steps read",
       "keywords": [
         "steps",
@@ -4745,7 +5087,7 @@
         "docker copy"
       ],
       "created": "2026-12-11",
-      "since": "2026-12-13",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-11T01:03:00Z",
@@ -4820,6 +5162,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:15Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "git-flow",
@@ -4923,8 +5271,8 @@
     {
       "kind": "request",
       "name": "my-docker",
-      "path": "maintainers/requests/dev/my-docker.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/my-docker.md",
+      "status": "qa",
       "summary": "custom/my-docker/ for general containers, the /my-docker skill sharing the logic of /run-tools, the stacks of an older workspace in /import-workspace, and a clear message for a folder that is not empty at install",
       "keywords": [
         "my-docker",
@@ -4939,7 +5287,7 @@
         "installer"
       ],
       "created": "2026-12-07",
-      "since": "2026-12-08",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-07T23:57:24Z",
@@ -5000,6 +5348,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:16Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "criticality": "medium",
@@ -5099,8 +5453,8 @@
     {
       "kind": "request",
       "name": "my-dockers-folder",
-      "path": "maintainers/requests/dev/my-dockers-folder.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/my-dockers-folder.md",
+      "status": "qa",
       "summary": "custom/my-dockers/, the plural home of the container stacks, and aiwp docker-fix that records the request moving an installed workspace's stacks with their data",
       "keywords": [
         "my-dockers",
@@ -5113,7 +5467,7 @@
         "custom"
       ],
       "created": "2026-12-13",
-      "since": "2026-12-13",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-13T02:08:20Z",
@@ -5126,6 +5480,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:16Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "criticality": "medium",
@@ -5191,8 +5551,8 @@
     {
       "kind": "request",
       "name": "new-request-status-script",
-      "path": "maintainers/requests/dev/new-request-status-script.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/new-request-status-script.md",
+      "status": "qa",
       "summary": "a deterministic --status for /new-request: one index command builds each view, text and JSON",
       "keywords": [
         "status",
@@ -5206,7 +5566,7 @@
         "doing"
       ],
       "created": "2026-12-07",
-      "since": "2026-12-08",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-07T21:34:33Z",
@@ -5253,6 +5613,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:17Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "criticality": "medium",
@@ -5335,11 +5701,11 @@
     {
       "kind": "request",
       "name": "old-names-leftovers",
-      "path": "maintainers/requests/dev/old-names-leftovers.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/old-names-leftovers.md",
+      "status": "qa",
       "summary": "Old names left in a decision record and in pending requests",
       "created": "2026-11-17",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-17T18:02:20Z",
@@ -5352,6 +5718,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:18Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -5364,11 +5736,11 @@
     {
       "kind": "request",
       "name": "old-paths-refuse",
-      "path": "maintainers/requests/dev/old-paths-refuse.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/old-paths-refuse.md",
+      "status": "qa",
       "summary": "The old paths of the maintenance's scripts refuse",
       "created": "2026-12-29",
-      "since": "2026-12-29",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-29T20:37:49Z",
@@ -5387,6 +5759,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:19Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "ready": true,
@@ -5488,8 +5866,8 @@
     {
       "kind": "request",
       "name": "operation-end-fixes",
-      "path": "maintainers/requests/dev/operation-end-fixes.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/operation-end-fixes.md",
+      "status": "qa",
       "summary": "the end of /merge, /promote and /bugfix: a closing board with the telemetry below it, and the transition commits without the race",
       "keywords": [
         "closing board",
@@ -5501,7 +5879,7 @@
         "race"
       ],
       "created": "2026-12-10",
-      "since": "2026-12-10",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-10T03:09:06Z",
@@ -5514,6 +5892,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:20Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "rules",
@@ -5568,11 +5952,11 @@
     {
       "kind": "request",
       "name": "plans-and-requests-branch",
-      "path": "maintainers/requests/dev/plans-and-requests-branch.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/plans-and-requests-branch.md",
+      "status": "qa",
       "summary": "plans and requests on a work branch",
       "created": "2026-12-04",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-04T23:19:52Z",
@@ -5585,6 +5969,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:21Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "plan": "plans-and-requests-branch",
@@ -5617,8 +6007,8 @@
     {
       "kind": "request",
       "name": "pocs-tools-type-repos",
-      "path": "maintainers/requests/dev/pocs-tools-type-repos.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/pocs-tools-type-repos.md",
+      "status": "qa",
       "summary": "POCs and tools in one repository per type (custom/pocs, custom/tools), a tag per item, the update and the import brought to it",
       "keywords": [
         "pocs",
@@ -5633,7 +6023,7 @@
         "import-workspace"
       ],
       "created": "2026-12-10",
-      "since": "2026-12-27",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-10T18:15:00Z",
@@ -5708,6 +6098,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:22Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "projects",
@@ -5818,11 +6214,11 @@
     {
       "kind": "request",
       "name": "preferred-language",
-      "path": "maintainers/requests/dev/preferred-language.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/preferred-language.md",
+      "status": "qa",
       "summary": "the preferred language of communication",
       "created": "2026-11-18",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-18T23:56:22Z",
@@ -5835,6 +6231,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:23Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "plan": "preferred-language",
@@ -5848,11 +6250,11 @@
     {
       "kind": "request",
       "name": "process-merge-check-command",
-      "path": "maintainers/requests/dev/process-merge-check-command.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/process-merge-check-command.md",
+      "status": "qa",
       "summary": "process.md names the old suite command for a merge",
       "created": "2026-11-17",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-17T18:02:20Z",
@@ -5865,6 +6267,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:24Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -5877,8 +6285,8 @@
     {
       "kind": "request",
       "name": "product-first-maintenance-rule",
-      "path": "maintainers/requests/dev/product-first-maintenance-rule.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/product-first-maintenance-rule.md",
+      "status": "qa",
       "summary": "the maintenance rule of product first and maintenance by reference, a target field in the index, and the duplicate scripts between maintenance and product decided with the owner",
       "keywords": [
         "product first",
@@ -5893,7 +6301,7 @@
         "by reference"
       ],
       "created": "2026-12-08",
-      "since": "2026-12-10",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-08T22:18:48Z",
@@ -5954,6 +6362,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:25Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "rules",
@@ -6002,8 +6416,8 @@
     {
       "kind": "request",
       "name": "product-urgent-fixes",
-      "path": "maintainers/requests/dev/product-urgent-fixes.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/product-urgent-fixes.md",
+      "status": "qa",
       "summary": "Urgent product fixes from real use: Stop hook, custom/ merge, flow without qa for custom/, version from developer, usage log, flow probe, test levels, environment limits, subagent brief, footer, investigation circuit breaker, @ pointer convention, no contradicting rules",
       "keywords": [
         "stop hook",
@@ -6018,7 +6432,7 @@
         "pointer"
       ],
       "created": "2026-12-08",
-      "since": "2026-12-09",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-08T14:21:08Z",
@@ -6177,6 +6591,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:26Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "rules",
@@ -6296,11 +6716,11 @@
     {
       "kind": "request",
       "name": "profiles",
-      "path": "maintainers/requests/dev/profiles.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/profiles.md",
+      "status": "qa",
       "summary": "specialized profiles for each run",
       "created": "2026-12-02",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-02T19:03:54Z",
@@ -6313,6 +6733,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:27Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "plan": "profiles",
@@ -6326,11 +6752,11 @@
     {
       "kind": "request",
       "name": "project-docs",
-      "path": "maintainers/requests/dev/project-docs.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/project-docs.md",
+      "status": "qa",
       "summary": "project documentation in `docs/`, a short README, and translations of every README",
       "created": "2026-11-17",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-17T14:33:03Z",
@@ -6343,6 +6769,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:28Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -6435,8 +6867,8 @@
     {
       "kind": "request",
       "name": "question-models",
-      "path": "maintainers/requests/dev/question-models.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/question-models.md",
+      "status": "qa",
       "summary": "question models by type (decision, confirmation, choice, selection, information) checked by the question hook, with no header exemption",
       "keywords": [
         "AskUserQuestion",
@@ -6449,7 +6881,7 @@
         "hook"
       ],
       "created": "2026-12-14",
-      "since": "2026-12-14",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-14T06:44:44Z",
@@ -6482,6 +6914,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:29Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "rules",
@@ -6512,8 +6950,8 @@
     {
       "kind": "request",
       "name": "question-polish",
-      "path": "maintainers/requests/dev/question-polish.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/question-polish.md",
+      "status": "qa",
       "summary": "/question polished: a decision's option shows its result, build --one-per-call, a selection's empty item ignored",
       "keywords": [
         "question",
@@ -6523,7 +6961,7 @@
         "build"
       ],
       "created": "2026-12-14",
-      "since": "2026-12-14",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-14T09:43:00Z",
@@ -6536,6 +6974,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:30Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "rules",
@@ -6565,8 +7009,8 @@
     {
       "kind": "request",
       "name": "question-skill",
-      "path": "maintainers/requests/dev/question-skill.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/question-skill.md",
+      "status": "qa",
       "summary": "every question asked through /question in the product and /caw-question in the maintenance, one rule pointed at by AGENTS.md and CLAUDE.md, the hook keeping only its check",
       "keywords": [
         "AskUserQuestion",
@@ -6579,7 +7023,7 @@
         "ask-question-format"
       ],
       "created": "2026-12-14",
-      "since": "2026-12-14",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-14T06:37:18Z",
@@ -6612,6 +7056,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:31Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "rules",
@@ -6648,11 +7098,11 @@
     {
       "kind": "request",
       "name": "readme-get-involved-first",
-      "path": "maintainers/requests/dev/readme-get-involved-first.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/readme-get-involved-first.md",
+      "status": "qa",
       "summary": "README opens with \"Get involved\", then \"Quick start\"",
       "created": "2026-11-17",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-17T01:12:19Z",
@@ -6665,6 +7115,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:32Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -6677,8 +7133,8 @@
     {
       "kind": "request",
       "name": "real-warnings-only",
-      "path": "maintainers/requests/dev/real-warnings-only.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/real-warnings-only.md",
+      "status": "qa",
       "summary": "a warning is only what cannot be resolved, breaks a hard rule or breaks a flow; defined once in the product",
       "keywords": [
         "warning",
@@ -6692,7 +7148,7 @@
         "duplicate rule"
       ],
       "created": "2026-12-10",
-      "since": "2026-12-10",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-10T00:10:08Z",
@@ -6733,6 +7189,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:33Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "criticality": "medium",
@@ -6777,8 +7239,8 @@
     {
       "kind": "request",
       "name": "relay-network-sources",
-      "path": "maintainers/requests/dev/relay-network-sources.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/relay-network-sources.md",
+      "status": "qa",
       "summary": "telemetry-relay receives from the local networks listed in RELAY_ALLOWED_NETWORKS; the screen stays on loopback",
       "keywords": [
         "telemetry",
@@ -6791,7 +7253,7 @@
         "LAN"
       ],
       "created": "2026-12-09",
-      "since": "2026-12-09",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-09T15:42:58Z",
@@ -6804,6 +7266,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:35Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "criticality": "medium",
@@ -6831,8 +7299,8 @@
     {
       "kind": "request",
       "name": "relay-plaintext-networks-macos",
-      "path": "maintainers/requests/dev/relay-plaintext-networks-macos.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/relay-plaintext-networks-macos.md",
+      "status": "qa",
       "summary": "telemetry-relay sends plain http:// to the local networks listed in RELAY_PLAINTEXT_NETWORKS, reads its env file itself, and installs on macOS (LaunchAgent, launcher app, launchctl controls)",
       "keywords": [
         "telemetry",
@@ -6847,7 +7315,7 @@
         "env file"
       ],
       "created": "2026-12-10",
-      "since": "2026-12-10",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-10T21:57:02Z",
@@ -6860,6 +7328,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:35Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "criticality": "medium",
@@ -6888,11 +7362,11 @@
     {
       "kind": "request",
       "name": "release-developer-moved",
-      "path": "maintainers/requests/dev/release-developer-moved.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/release-developer-moved.md",
+      "status": "qa",
       "summary": "/caw-merge --main does not say what to do when developer moves",
       "created": "2026-11-17",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-17T18:02:20Z",
@@ -6905,6 +7379,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:36Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -6948,11 +7428,11 @@
     {
       "kind": "request",
       "name": "request-in-progress",
-      "path": "maintainers/requests/dev/request-in-progress.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/request-in-progress.md",
+      "status": "qa",
       "summary": "the \"doing\" state of a request",
       "created": "2026-11-19",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-19T00:58:47Z",
@@ -6965,6 +7445,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:38Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "plan": "request-in-progress",
@@ -6978,11 +7464,11 @@
     {
       "kind": "request",
       "name": "request-lifecycle",
-      "path": "maintainers/requests/dev/request-lifecycle.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/request-lifecycle.md",
+      "status": "qa",
       "summary": "the request lifecycle, the release per project, a free project layout and `caw-*` layer skills",
       "created": "2026-11-17",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-17T18:02:20Z",
@@ -6995,6 +7481,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:38Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -7007,11 +7499,11 @@
     {
       "kind": "request",
       "name": "request-speed",
-      "path": "maintainers/requests/dev/request-speed.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/request-speed.md",
+      "status": "qa",
       "summary": "a faster request, each proof once and at the right moment",
       "created": "2026-12-07",
-      "since": "2026-12-07",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-07T21:41:19Z",
@@ -7024,6 +7516,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:39Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "round": 1,
@@ -7038,11 +7536,11 @@
     {
       "kind": "request",
       "name": "review-and-translation-cadence",
-      "path": "maintainers/requests/dev/review-and-translation-cadence.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/review-and-translation-cadence.md",
+      "status": "qa",
       "summary": "reviews by risk, translations at the release, and a final review before `main`",
       "created": "2026-11-17",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-17T15:31:32Z",
@@ -7055,6 +7553,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:40Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -7067,11 +7571,11 @@
     {
       "kind": "request",
       "name": "review-final-brief-unreleased",
-      "path": "maintainers/requests/dev/review-final-brief-unreleased.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/review-final-brief-unreleased.md",
+      "status": "qa",
       "summary": "review.md's final review brief names Unreleased sections already dated",
       "created": "2026-11-17",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-17T18:02:20Z",
@@ -7084,6 +7588,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:41Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -7096,11 +7606,11 @@
     {
       "kind": "request",
       "name": "rules",
-      "path": "maintainers/requests/dev/rules.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/rules.md",
+      "status": "qa",
       "summary": "configurable rules in `custom/` and the `/rules` skill",
       "created": "2026-11-17",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-17T00:42:19Z",
@@ -7113,6 +7623,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:42Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "plan": "rules-config",
@@ -7126,11 +7642,11 @@
     {
       "kind": "request",
       "name": "rules-as-product-layers",
-      "path": "maintainers/requests/dev/rules-as-product-layers.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/rules-as-product-layers.md",
+      "status": "qa",
       "summary": "the maintenance rules as layers over the product rules",
       "created": "2026-11-18",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-18T23:56:22Z",
@@ -7143,6 +7659,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:43Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -7206,11 +7728,11 @@
     {
       "kind": "request",
       "name": "run-tools",
-      "path": "maintainers/requests/dev/run-tools.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/run-tools.md",
+      "status": "qa",
       "summary": "`/run-tools` and the single compose file of the tools",
       "created": "2026-11-17",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-17T00:42:19Z",
@@ -7223,6 +7745,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:44Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "plan": "run-tools",
@@ -7236,11 +7764,11 @@
     {
       "kind": "request",
       "name": "session-names",
-      "path": "maintainers/requests/dev/session-names.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/session-names.md",
+      "status": "qa",
       "summary": "session names that follow the life of a request",
       "created": "2026-11-19",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-19T23:09:06Z",
@@ -7253,6 +7781,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:45Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "plan": "session-names",
@@ -7266,11 +7800,11 @@
     {
       "kind": "request",
       "name": "session-names-maintenance",
-      "path": "maintainers/requests/dev/session-names-maintenance.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/session-names-maintenance.md",
+      "status": "qa",
       "summary": "session names in the maintenance sessions too",
       "created": "2026-12-06",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-06T20:48:18Z",
@@ -7283,6 +7817,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:46Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "plan": "session-names",
@@ -7296,8 +7836,8 @@
     {
       "kind": "request",
       "name": "session-names-plans",
-      "path": "maintainers/requests/dev/session-names-plans.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/session-names-plans.md",
+      "status": "qa",
       "summary": "session names for plans and requests",
       "keywords": [
         "session name",
@@ -7311,7 +7851,7 @@
         "plan-closed"
       ],
       "created": "2026-12-07",
-      "since": "2026-12-10",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-07T00:01:09Z",
@@ -7358,6 +7898,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:47Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "rules",
@@ -7402,8 +7948,8 @@
     {
       "kind": "request",
       "name": "session-numbering",
-      "path": "maintainers/requests/dev/session-numbering.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/session-numbering.md",
+      "status": "qa",
       "summary": "the numbered session name counts only the numbered sessions open, by the name the registry shows; none open gives 01",
       "keywords": [
         "session name",
@@ -7416,7 +7962,7 @@
         "numbered"
       ],
       "created": "2026-12-10",
-      "since": "2026-12-10",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-10T02:15:38Z",
@@ -7449,6 +7995,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:48Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "rules",
@@ -7478,11 +8030,11 @@
     {
       "kind": "request",
       "name": "session-rename-now",
-      "path": "maintainers/requests/dev/session-rename-now.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/session-rename-now.md",
+      "status": "qa",
       "summary": "the session name changes at once",
       "created": "2026-12-06",
-      "since": "2026-12-07",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-06T23:48:44Z",
@@ -7495,6 +8047,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:49Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -7566,8 +8124,8 @@
     {
       "kind": "request",
       "name": "status-panel",
-      "path": "maintainers/requests/dev/status-panel.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/status-panel.md",
+      "status": "qa",
       "summary": "the pending panel of /new-request --status in the owner's layout: subject groups, two tables, inferred criticality, running requests with their session, With you, Dead sessions and Next to run, straight from index status",
       "keywords": [
         "status",
@@ -7579,7 +8137,7 @@
         "index status"
       ],
       "created": "2026-12-10",
-      "since": "2026-12-10",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-10T01:35:18Z",
@@ -7592,6 +8150,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:50Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "rules",
@@ -7620,8 +8184,8 @@
     {
       "kind": "request",
       "name": "status-panel-layout",
-      "path": "maintainers/requests/dev/status-panel-layout.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/status-panel-layout.md",
+      "status": "qa",
       "summary": "the pending panel: a new layout for index status and the skills that show it, Markdown tables with a traffic light per group",
       "keywords": [
         "status",
@@ -7631,7 +8195,7 @@
         "new-request"
       ],
       "created": "2026-12-08",
-      "since": "2026-12-09",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-08T20:54:52Z",
@@ -7664,6 +8228,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:51Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "criticality": "high",
@@ -7694,8 +8264,8 @@
     {
       "kind": "request",
       "name": "status-panel-next-and-none",
-      "path": "maintainers/requests/dev/status-panel-next-and-none.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/status-panel-next-and-none.md",
+      "status": "qa",
       "summary": "the pending panel names the same next request as index next (one order: round, criticality, priority, dependency), and its empty lines agree with their section in Portuguese and Spanish",
       "keywords": [
         "status",
@@ -7708,7 +8278,7 @@
         "labels"
       ],
       "created": "2026-12-10",
-      "since": "2026-12-10",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-10T02:24:47Z",
@@ -7727,6 +8297,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:52Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "rules",
@@ -7808,8 +8384,8 @@
     {
       "kind": "request",
       "name": "use-standalone-scripts",
-      "path": "maintainers/requests/dev/use-standalone-scripts.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/use-standalone-scripts.md",
+      "status": "qa",
       "summary": "the map of the product and the maintenance onto the standalone scripts, decided with the owner, and the request aiwp-cmds-unified that executes it; no code changes",
       "keywords": [
         "standalone scripts",
@@ -7822,7 +8398,7 @@
         "profile"
       ],
       "created": "2026-12-14",
-      "since": "2026-12-14",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-14T02:41:03Z",
@@ -7861,6 +8437,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:53Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "tools",
@@ -7897,8 +8479,8 @@
     {
       "kind": "request",
       "name": "validations-copy-readable",
-      "path": "maintainers/requests/dev/validations-copy-readable.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/validations-copy-readable.md",
+      "status": "qa",
       "summary": "The validations read a diagram outside the product",
       "created": "2026-12-30",
       "since": "2026-12-30",
@@ -7914,6 +8496,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:54Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "subject": "git-flow",
@@ -7930,11 +8518,11 @@
     {
       "kind": "request",
       "name": "validators-follow-ups",
-      "path": "maintainers/requests/dev/validators-follow-ups.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/validators-follow-ups.md",
+      "status": "qa",
       "summary": "the follow-ups of validators-warn-not-block",
       "created": "2026-11-18",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-18T23:56:22Z",
@@ -7947,6 +8535,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:55Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -7959,11 +8553,11 @@
     {
       "kind": "request",
       "name": "validators-warn-not-block",
-      "path": "maintainers/requests/dev/validators-warn-not-block.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/validators-warn-not-block.md",
+      "status": "qa",
       "summary": "validators block only real errors; the rest is a warning and the person decides",
       "created": "2026-11-18",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-18T19:22:31Z",
@@ -7976,6 +8570,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:56Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -7988,11 +8588,11 @@
     {
       "kind": "request",
       "name": "warnings-board",
-      "path": "maintainers/requests/dev/warnings-board.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/warnings-board.md",
+      "status": "qa",
       "summary": "the warnings board before the closing board",
       "created": "2026-11-18",
-      "since": "2026-12-06",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-11-18T23:56:22Z",
@@ -8005,6 +8605,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:57Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "repos": [
@@ -8017,11 +8623,11 @@
     {
       "kind": "request",
       "name": "work-folder",
-      "path": "maintainers/requests/dev/work-folder.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/work-folder.md",
+      "status": "qa",
       "summary": "`.work/` for what must not be deleted, `tmp/` only for the disposable",
       "created": "2026-12-06",
-      "since": "2026-12-07",
+      "since": "2026-12-30",
       "history": [
         {
           "at": "2026-12-06T20:15:05Z",
@@ -8034,6 +8640,12 @@
           "event": "status",
           "from": "to-do",
           "to": "dev"
+        },
+        {
+          "at": "2026-12-30T21:48:58Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "plan": "work-folder",

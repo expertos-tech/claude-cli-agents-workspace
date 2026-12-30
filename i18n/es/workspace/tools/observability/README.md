@@ -1,4 +1,4 @@
-<!-- source: workspace/tools/observability/README.md sha256:50445715b8204008e725a704879da77fe625fe0232028de397a4fe5fd3dea8f2 -->
+<!-- source: workspace/tools/observability/README.md sha256:168b981dfbe43ed93a6990a8d098c49ad983bbf89b5efeb7fea72a3d68ce059a -->
 
 # observability
 
@@ -23,11 +23,13 @@ El stack local de telemetría del workspace, con la imagen `grafana/otel-lgtm`: 
 
 ## Cómo ejecutarlo
 
+`/run-tools` en una sesión, marcando Observability, o desde la raíz del workspace:
+
 ```bash
-docker compose -f tools/observability/compose.yaml up -d
+bash scripts/run-tools.sh up observability
 ```
 
-Para reiniciarlo a mano: `docker compose -f tools/observability/compose.yaml restart`.
+Se ejecuta en `claude-cli-agents-tools`, el proyecto compose de todas las herramientas (`tools/compose.yaml`). Para reiniciarlo a mano: `docker compose -f tools/compose.yaml restart otel-lgtm`. El `compose.yaml` de esta carpeta todavía lo inicia solo (proyecto `observability`), para desarrollo; deténlo antes de `/run-tools`, que si no lo mueve al grupo.
 
 Otro proyecto llega a `otel-lgtm:4317` a través de la red `observability`: con este stack ya en ejecución, su archivo compose declara `networks: {observability: {external: true}}` y cada servicio que envía telemetría lista `observability` en `networks`, junto con `default` si también se comunica con los demás servicios del proyecto.
 
@@ -94,10 +96,10 @@ grep '\[3P telemetry\]' telemetry.log
 cp ~/.claude/settings.json ~/.claude/settings.json.bak
 jq '.env |= with_entries(select(.key | test("^(OTEL_|CLAUDE_CODE_ENABLE_TELEMETRY$|CLAUDE_CODE_ENHANCED_TELEMETRY_BETA$)") | not))' \
   ~/.claude/settings.json.bak > ~/.claude/settings.json
-docker compose -f tools/observability/compose.yaml down
+bash scripts/run-tools.sh down observability
 ```
 
-`down` no borra los datos (consulta [Dónde quedan los datos](#dónde-quedan-los-datos)).
+Detenerlo no borra los datos (consulta [Dónde quedan los datos](#dónde-quedan-los-datos)).
 
 ### Límite de Cowork
 
