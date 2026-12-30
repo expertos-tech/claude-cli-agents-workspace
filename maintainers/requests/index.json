@@ -549,6 +549,30 @@
     },
     {
       "kind": "request",
+      "name": "2026-12-30-request-name-with-step",
+      "path": "maintainers/requests/doing/2026-12-30-request-name-with-step.md",
+      "status": "doing",
+      "summary": "The run command takes the name the closing board offers",
+      "created": "2026-12-30",
+      "since": "2026-12-30",
+      "history": [
+        {
+          "at": "2026-12-30T20:20:41Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-30T20:20:41Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        }
+      ],
+      "ready": true
+    },
+    {
+      "kind": "request",
       "name": "accordion-motion",
       "path": "maintainers/requests/dev/accordion-motion.md",
       "status": "dev",
