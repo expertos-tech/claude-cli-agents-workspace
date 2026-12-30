@@ -243,7 +243,7 @@ class TestPropose(unittest.TestCase):
         for log in (CHANGELOG, grouped.replace('### Added', '#### Added', 1)):
             found = fv.propose(log, fmt('v0.1.0'))
             self.assertEqual(found['candidate_tag'], 'v1.3.0-rc.1')
-            self.assertIn('newest final section [1.2.0]', found['reason'])
+            self.assertIn('newest final section [1.2.0] (above the last final tag v0.1.0)', found['reason'])
             self.assertIn('## [1.3.0-rc.1]', fv.to_rc(log, found['candidate_label'], '2026-01-02')[0])
 
     def test_the_numbered_unreleased_is_read(self):

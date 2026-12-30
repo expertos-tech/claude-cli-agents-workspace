@@ -1018,7 +1018,8 @@ def last_final_version(fmt, log):
     if tag and not (section and section.version > tag.version):
         return tag.version, f'last final tag {tag.name}'
     if section:
-        return section.version, f'newest final section [{section.label}] (no final tag)'
+        above = f'above the last final tag {tag.name}' if tag else 'no final tag'
+        return section.version, f'newest final section [{section.label}] ({above})'
     return (0, 0, 0), 'no final version yet (0.0.0)'
 
 

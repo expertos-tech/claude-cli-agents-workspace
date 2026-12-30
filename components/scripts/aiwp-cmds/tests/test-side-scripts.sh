@@ -855,15 +855,16 @@ version_of_the_maintenance() {
   has "usage: caw-plan-fix-main.sh <worktree> <base> <commit>"
 }
 
-# The migration guides of a promotion to qa: one named for a version the changelog already numbered passes, one named
-# for a version nothing gives is refused, with the versions of the publication.
+# The migration guides of a promotion to qa: one named for a version the changelog already numbered, one for the
+# candidate in qa and one for a group pass; one named for a version nothing gives is refused, with the versions of the
+# publication.
 guides_of_a_promotion() {
   local caw=(--engine "$T/engine.py" --remote origin --base developer --series vm --changelog CHANGELOG.md
     --product-series v --product-changelog workspace/CHANGELOG.md --product-version workspace/VERSION
     --product-path workspace/ --migrations workspace/migrations)
   stub "$T/engine.py" "
 if args[0] == 'parse':
-    print('[{\"kind\": \"final\", \"version\": \"0.3.0\"}, {\"kind\": \"final\", \"version\": \"0.2.0\"}]')
+    print('[{\"kind\": \"candidate\", \"version\": \"0.3.1\"}, {\"kind\": \"final\", \"version\": \"0.3.0\"}, {\"kind\": \"final\", \"version\": \"0.2.0\"}]')
 elif '--json' in args:
     print('{\"groups\": [{\"version\": \"0.4.0\", \"title\": \"Export\"}]}')
 else:
@@ -879,7 +880,7 @@ case " \$* " in
 esac
 EOF
   chmod +x "$T/bin/git"
-  flag guides $'workspace/migrations/0.2.0.md\nworkspace/migrations/0.4.0.md\n'
+  flag guides $'workspace/migrations/0.2.0.md\nworkspace/migrations/0.3.1.md\nworkspace/migrations/0.4.0.md\n'
   run caw-version.sh "${caw[@]}" plan qa --repo "$T" --start x
   rc_is 0
   is "tags=v0.4.0-rc.1 vm0.4.0-rc.1"
@@ -887,7 +888,7 @@ EOF
   run caw-version.sh "${caw[@]}" plan qa --repo "$T" --start x
   rc_is 1
   has "error: workspace/migrations/0.2.5.md named for a version no group of this publication gets"
-  has "(workspace/CHANGELOG.md: 0.4.0 Export)"
+  has "(workspace/CHANGELOG.md: 0.4.0 Export; 0.3.1 (in qa))"
   mv "$T/git.kept" "$T/bin/git"
 }
 

@@ -41,5 +41,12 @@ the validations against `origin/qa` passed on 19defdc8 (100 translations pending
 `go vet`, the build and `go test ./...` of both tools; ruff and shellcheck of the changed files; the validations of the
 merge, `bash scripts/check.sh --merge --base origin/developer --i18n-pending`, below this block's commit.
 
+**Review of the merge:** qa (claude-opus-5-5, high) and reviewer (claude-opus-5-5, medium). The reviewer APPROVED with
+no finding. The qa found one BLOCKER, a missing test, corrected: the guide of the candidate in qa, whose line changed,
+is now a case of `guides_of_a_promotion`. Its small fix is in too: the reason of `next` names the older tag instead of
+saying there is none. `test_flow_version.py` and `test_version_programs` passed again after both.
+
+**Warnings:** none.
+
 **Left:** the move of the requests to `qa` and the publication itself were not rehearsed: the next `/caw-promote qa`
 runs them.
