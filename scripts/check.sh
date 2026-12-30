@@ -361,6 +361,8 @@ outside_lint() {
     echo "FAIL outside: the copy under workspace/tmp/ could not be made"
     return 1
   fi
+  # mktemp closes the folder to its owner, and an image may run as another user (Mermaid's does).
+  chmod 755 "$dir"
   at="tmp/${dir##*/}"
   : >"$dir.list"
   while IFS= read -r p; do
