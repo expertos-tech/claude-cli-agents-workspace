@@ -610,8 +610,8 @@
     {
       "kind": "request",
       "name": "2026-12-30-bracket-paths",
-      "path": "maintainers/requests/to-do/2026-12-30-bracket-paths.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/2026-12-30-bracket-paths.md",
+      "status": "dev",
       "summary": "A file with brackets in its path counts as tested once its test is named",
       "keywords": [
         "request",
@@ -630,13 +630,25 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-30T22:24:46Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
         }
       ],
       "criticality": "high",
       "priority": "high",
       "target": "both",
       "ready": true,
-      "type": "fix"
+      "type": "fix",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "656f5d5753c7dab3b041554cc78a39ae7b6a77a5"
+        }
+      ]
     },
     {
       "kind": "request",
