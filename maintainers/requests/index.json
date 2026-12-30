@@ -553,6 +553,14 @@
       "path": "maintainers/requests/doing/2026-12-30-request-name-with-step.md",
       "status": "doing",
       "summary": "The run command takes the name the closing board offers",
+      "keywords": [
+        "request",
+        "flow",
+        "argument",
+        "board",
+        "step",
+        "fix"
+      ],
       "created": "2026-12-30",
       "since": "2026-12-30",
       "history": [
@@ -567,9 +575,28 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-30T20:21:54Z",
+          "event": "steps",
+          "from": null,
+          "to": "step1"
         }
       ],
-      "ready": true
+      "target": "both",
+      "ready": true,
+      "type": "fix",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        }
+      ]
     },
     {
       "kind": "request",

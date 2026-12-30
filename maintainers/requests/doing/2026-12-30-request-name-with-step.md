@@ -1,9 +1,15 @@
 # The run command takes the name the closing board offers
 
-## Requested
+**Session:** rq-request-name-with-step | rq-board-name-accepted
 
-The owner, from a real session of an installed workspace (names replaced by invented ones):
+This prompt is a development environment; our only concern is the security of the data.
 
+## 1. Objective
+
+`/request` and `/caw-request` take the line a closing board offers, `<name> (<step id>, <effort>)`, as the request's
+name, and resume it; a real free text stays free text.
+
+Source, the owner's report from a real session of an installed workspace (names replaced by invented ones):
 > We need a fix. I typed `/request 2026-12-21-acme-ui-identity (step2, medium)`, the line the closing board of step1
 > offered. The flow treated the argument as free text, not as the request: the trailing "(step2, medium)" kept the
 > name from matching `2026-12-21-acme-ui-identity`, a request in `doing` whose step1 stopped on its branch
@@ -19,12 +25,7 @@ typed; anything more is text. The maintenance's `/caw-request` reads a name "exa
 Target: both. Rules specific to the maintenance: none (it follows the procedure by hand and only has to read the same
 form).
 
-## Objective
-
-`/request` and `/caw-request` take the line a closing board offers, `<name> (<step id>, <effort>)`, as the request's
-name, and resume it; a real free text stays free text.
-
-## Business rules
+## 3. Business rules
 
 - BR-1: The argument is a request's name when it is one word, `<name>` or `<name>.md` (as today), or that word followed
   by exactly the board's suffix `(<step id>, <effort>)`: one step id (`[A-Za-z0-9][A-Za-z0-9._-]*`), a comma, one
@@ -53,7 +54,7 @@ name, and resume it; a real free text stays free text.
 - BR-9: The other boards (`/merge`, `/promote`, `/bugfix`, `/changelog-update`) offer commands with no text after
   them: unchanged.
 
-## Acceptance criteria
+## 4. Acceptance criteria
 
 - AC-1: `identify` with `<name> (step2, medium)` of a request in `doing` gives `name-doing` with the same data as
   `<name>` alone, plus the typed step (unit test).
@@ -74,7 +75,7 @@ name, and resume it; a real free text stays free text.
 - AC-10: The `➜ Next:` line of the summary of `workspace/rules/skills/draft-prompt/SKILL.md` holds only
   `/new-request <clone>/plans/planning/<file>`; the explanation is elsewhere in the summary (reading the rule).
 
-## Out of scope
+## 7. Out of scope
 
 - `identify` of `/new-request` (BR-8) and the boards of BR-9.
 - A path followed by the board's suffix (no board offers a path to `/request`).
@@ -85,8 +86,12 @@ name, and resume it; a real free text stays free text.
   noted, not changed here.
 - Releasing a flow held by a wrong reading (`bash scripts/flow.sh free`): unchanged.
 
-## Files
+## 11. Steps and effort
 
+### step1: the board's name accepted by /request and /caw-request
+
+One stage, developer: the program's reading of the argument and its one-line notice of a different step, with their
+unit tests, the efforts in the component's configuration, and the three rule texts (BR-1 to BR-9). It touches:
 - `components/scripts/execution-flow/execution_flow/request_actions.py` (`identify`, `find_step`)
 - `components/scripts/execution-flow/config.json` (the list of efforts)
 - `components/scripts/execution-flow/tests/test_workspace.py`, `components/scripts/execution-flow/tests/cases.json`
