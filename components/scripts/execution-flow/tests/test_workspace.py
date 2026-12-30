@@ -611,6 +611,24 @@ class Instructions(Workspace):
                 program().actions(self.side, ['request', 'proof', 'instructions-quoted'])
                 self.assertIs(json.loads(out.getvalue())['ok'], ok)
 
+    def test_a_proof_answers_why_or_nothing(self):
+        """Every proof answers the reason, or nothing; any other answer is an error that names it, never a refusal."""
+        flow_program = program()
+        for answer, ok in (('', True), ('not quoted', False)):
+            with (
+                mock.patch.dict(request_actions.PROOFS, {'fake': lambda _side, _run, answer=answer: answer}),
+                mock.patch('sys.stdin', io.StringIO('{}')),
+                mock.patch('sys.stdout', new_callable=io.StringIO) as out,
+            ):
+                flow_program.actions(self.side, ['request', 'proof', 'fake'])
+                self.assertIs(json.loads(out.getvalue())['ok'], ok)
+        with (
+            mock.patch.dict(request_actions.PROOFS, {'fake': lambda _side, _run: {'ok': True}}),
+            mock.patch('sys.stdin', io.StringIO('{}')),
+            self.assertRaisesRegex(SideError, 'the proof fake answered'),
+        ):
+            flow_program.actions(self.side, ['request', 'proof', 'fake'])
+
     def test_a_branch_named(self):
         """A branch is on the remote of each repository, held by no other request, and where this one is open."""
         for why, repos, missing, works, verdict, said in cases('a_branch_named'):

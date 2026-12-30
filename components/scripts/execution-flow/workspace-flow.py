@@ -209,6 +209,8 @@ def actions(side, words):
     if kind == 'act':
         return print(json.dumps(program.ACTS[words[2]](side, given)))
     why = program.PROOFS[words[2]](side, given)
+    if not isinstance(why, str):
+        raise SideError(f'the proof {words[2]} answered {why!r}: a proof answers why it is not proven, or nothing')
     return print(json.dumps({'ok': not why, 'why': why}))
 
 
