@@ -19,6 +19,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Validations of the translated diagrams (patch)
+
+#### Fixed
+
+- The validations of `/caw-merge` and `/caw-promote` read the Mermaid diagrams of the documents outside the product,
+  which they took for missing files.
+
 ### Libraries of the tools (patch)
 
 - Product: safer library versions in the Azurite console and the telemetry relay. See

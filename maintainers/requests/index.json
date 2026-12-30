@@ -7731,6 +7731,27 @@
     },
     {
       "kind": "request",
+      "name": "validations-copy-readable",
+      "path": "maintainers/requests/to-do/validations-copy-readable.md",
+      "status": "to-do",
+      "summary": "The validations read a diagram outside the product",
+      "created": "2026-12-30",
+      "since": "2026-12-30",
+      "history": [
+        {
+          "at": "2026-12-30T20:57:16Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "git-flow",
+      "target": "maintenance",
+      "ready": true,
+      "type": "fix"
+    },
+    {
+      "kind": "request",
       "name": "validators-follow-ups",
       "path": "maintainers/requests/dev/validators-follow-ups.md",
       "status": "dev",
