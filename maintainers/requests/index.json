@@ -549,6 +549,35 @@
     },
     {
       "kind": "request",
+      "name": "2026-12-30-instructions-proof-answer",
+      "path": "maintainers/requests/to-do/2026-12-30-instructions-proof-answer.md",
+      "status": "to-do",
+      "summary": "The proof of the instructions answers as every proof",
+      "keywords": [
+        "request",
+        "flow",
+        "proof",
+        "instructions",
+        "fix"
+      ],
+      "created": "2026-12-30",
+      "since": "2026-12-30",
+      "history": [
+        {
+          "at": "2026-12-30T21:33:58Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "high",
+      "priority": "high",
+      "target": "both",
+      "ready": true,
+      "type": "fix"
+    },
+    {
+      "kind": "request",
       "name": "2026-12-30-request-name-with-step",
       "path": "maintainers/requests/dev/2026-12-30-request-name-with-step.md",
       "status": "dev",
