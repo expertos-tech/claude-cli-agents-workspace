@@ -51,7 +51,7 @@ with its state: up to date, update available, core changed, folder missing, pinn
   error: arguments for `claude` go after `--`.
 - **Read-only core:** the product files in a workspace are read-only (folders and executables 555, files 444), and the
   workspace has no `.git`: `custom/` and each project are the repositories. Writable are only `custom/`, `projects/`,
-  `tmp/`, `.work/`, `.claude/`, `.history/` and a closed list of generated tool outputs (the Grafana data,
+  `tmp/`, `.work/`, `logs/`, `.claude/`, `.history/` and a closed list of generated tool outputs (the Grafana data,
   `node_modules`, built pages and console binaries). To remove a workspace, give write permission back first:
   `chmod -R u+w <folder> && rm -rf <folder>` (push `custom/` and your projects before).
 - **Manifest:** each workspace records the version, its exact form with the ref and the commit it came from (for

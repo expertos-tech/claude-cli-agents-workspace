@@ -1,10 +1,10 @@
-<!-- source: README.md sha256:1dca403e46bcb3d43bb3bdd534e6b03f2545a8553e26b599771603767a213e6a -->
+<!-- source: README.md sha256:882bb5ef8d5361c32f990d36d587f1ab60756c02c668a5b24485b4898530cd7d -->
 
 # Claude CLI Agents Workspace
 
 <p align="center"><img src="../../workspace/assets/logo.png" alt="Claude CLI Agents Workspace" width="320"></p>
 
-<p align="center"><a href="../../README.md">English</a> · Português (Brasil) · <a href="../es/README.md">Español</a></p>
+[English](../../README.md) · Português (Brasil) · [Español](../es/README.md)
 
 Um workspace para o **Claude Code CLI**. Você diz **o que** quer, e o Claude decide **como**, trabalhando num clone
 isolado onde tudo é livre. A verificação pesada e as perguntas para você ficam num lugar só: o gate que leva o trabalho

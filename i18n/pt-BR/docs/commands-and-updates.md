@@ -1,4 +1,4 @@
-<!-- source: docs/commands-and-updates.md sha256:4d59de80a1e90e044e0f12bd620f6feb850a0ca3fbe76c78e7a0cae39e42d676 -->
+<!-- source: docs/commands-and-updates.md sha256:53d744d61e35448f62964d162777d299bcc05c1d0801edd145be15b340446f79 -->
 
 # Comandos e atualizações
 
@@ -54,7 +54,7 @@ interrompido no meio.
   comando desconhecido é erro de uso: os argumentos para o `claude` vão depois de `--`.
 - **Core só de leitura:** os arquivos do produto num workspace são só de leitura (pastas e executáveis 555, arquivos
   444), e o workspace não tem `.git`: `custom/` e cada projeto são os repositórios. Graváveis são só `custom/`,
-  `projects/`, `tmp/`, `.work/`, `.claude/`, `.history/` e uma lista fechada de saídas geradas das ferramentas (os dados
+  `projects/`, `tmp/`, `.work/`, `logs/`, `.claude/`, `.history/` e uma lista fechada de saídas geradas das ferramentas (os dados
   do Grafana, `node_modules`, as páginas compiladas e os binários dos consoles). Para remover um workspace, devolva antes
   a permissão de escrita: `chmod -R u+w <pasta> && rm -rf <pasta>` (faça push do `custom/` e dos seus projetos antes).
 - **Manifesto:** cada workspace guarda a versão, a sua forma exata com o ref e o commit de onde veio (por exemplo

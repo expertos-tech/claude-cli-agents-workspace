@@ -1,4 +1,4 @@
-<!-- source: docs/releases.md sha256:84e903016a5921934084c94b9d7bf40c546fdda481e3e73b3240890c585f5210 -->
+<!-- source: docs/releases.md sha256:d84d10e1cc7ca579fb20ea1fc8d06e9a363908bac468f3d7fe92f09b6d2a743f -->
 
 # Releases
 
@@ -133,8 +133,9 @@ em produção, `vX.Y.Z`.
    (`scripts/check.sh --all`), a instalação de teste e as fixtures de revisão (`tests/review-fixtures/`: mudanças
    inventadas, uma por regra inegociável, cada uma revisada por um `reviewer`) são ferramentas, rodadas quando o dono
    pede.
-5. A revisão final de tudo desde a última tag final, contra os pedidos do passo 2, effort `high` (as três perguntas de
-   `.claude/rules/review.md`). Um BLOCKER a para: o fix é um `/caw-bugfix qa`, depois `/caw-promote main` de novo. Os
+5. A revisão final de tudo desde a última tag final, contra os pedidos do passo 2, effort `high` (as perguntas de
+   `.claude/rules/review.md`, com a quarta sobre os documentos promovidos). Um BLOCKER a para: o fix é um
+   `/caw-bugfix qa`, depois `/caw-promote main` de novo. Os
    avisos vão para o quadro numerado de avisos, cada um respondido com `fix`, `request` ou `accept`.
 6. `bash scripts/caw-work.sh promote main <work> <sha>`, `<sha>` obrigatório: recusado, nada movido, sem uma prova
    registrada de `<sha>` (passo 4); então a prova de documentos, os documentos que a `main` recebe, do produto e da

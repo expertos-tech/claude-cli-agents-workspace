@@ -121,11 +121,19 @@ class Side:
 
 
 def not_clean(clone):
-    """Why a clone is not committed and pushed; '' when it is."""
+    """Why a clone is not committed and pushed; '' when it is. Pushed is against origin/<its branch> as the clone
+    holds it, which the push updates: never @{upstream}, a setting a branch pushed without -u lacks."""
     if git(clone, 'status', '--porcelain'):
         return f'{clone}: there are files not committed'
-    if git(clone, 'rev-list', '@{upstream}..HEAD'):
-        return f'{clone}: there are commits not pushed'
+    branch = git(clone, 'symbolic-ref', '-q', '--short', 'HEAD', check=False)
+    if not branch:
+        return f'{clone}: HEAD is on no branch'
+    remote = f'refs/remotes/origin/{branch}'
+    if not git(clone, 'rev-parse', '-q', '--verify', remote, check=False):
+        return f'{clone}: the branch {branch} was never pushed'
+    ahead = git(clone, 'rev-list', f'{remote}..HEAD').split()
+    if ahead:
+        return f'{clone}: there are commits not pushed: {" ".join(sha[:12] for sha in ahead)}'
     return ''
 
 

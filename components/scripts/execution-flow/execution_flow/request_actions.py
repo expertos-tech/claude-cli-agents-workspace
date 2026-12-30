@@ -445,7 +445,8 @@ def stop_written(side, run):
     if not_clean(custom):
         return not_clean(custom)
     path = os.path.relpath(side.path(run['data']['request']), custom)
-    text = git(custom, 'show', f'@{{upstream}}:{path}', check=False)
+    branch = git(custom, 'symbolic-ref', '-q', '--short', 'HEAD', check=False)
+    text = git(custom, 'show', f'refs/remotes/origin/{branch}:{path}', check=False)
     return '' if heading in text else f'{run["data"]["request"]} has no section "{heading}<yyyy-mm-dd>"'
 
 

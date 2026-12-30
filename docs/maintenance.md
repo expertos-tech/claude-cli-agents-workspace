@@ -64,7 +64,7 @@ Detail in `.claude/rules/process.md`. A typo fix may skip plan and request.
    with effort.
 4. **Execute** in stages, with subagents when worth it, always with explicit model and effort; the tests that
    `workspace/scripts/execute-before-commit.sh` names, recorded by `bash scripts/caw-work.sh run`, close each stage; the
-   review comes once, at the merge.
+   review comes at the merge, and at the close of each step of a request with more than one step.
 5. **Prove** in the request that makes the change, never again by using it: `/caw-merge` runs the tests the script
    names with the base `origin/developer`, then `bash scripts/check.sh --merge --base origin/developer --i18n-pending`,
    the validations of what changed; a promotion runs the validations, and a fix and a way down the validations and
@@ -241,7 +241,7 @@ A `reviewer` subagent with a clean context, which did not write the change (`.cl
   publication; a way down has none, even with a conflict adapted; **the final review of `/caw-promote main`:** everything since
   the last final tag, widened as needed ([releases](releases.md)).
 - **Effort by base:** `medium` into `developer` and for the integration, `high` for a fix and a production; a range too large for one context is split in
-  parts, each to its own reviewer, in parallel. There is no independent review of a stage.
+  parts, each to its own reviewer, in parallel. There is no independent review of a stage, but the one that closes each step of a request with more than one step.
 - **Findings:** a BLOCKER is only a hard rule, a correctness defect, a change outside the request's scope, a risk a
   mistake reaches or a proof the request requires now; it is fixed before the merge and the fix is reviewed. A WARNING
   is only one of the three cases of `workspace/rules/security.md` "Warnings": it never sends the work back; it goes to

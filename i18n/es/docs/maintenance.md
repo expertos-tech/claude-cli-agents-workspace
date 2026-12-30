@@ -1,4 +1,4 @@
-<!-- source: docs/maintenance.md sha256:96f9719ecdc916f3b3521e461838c16bc803e933cd786cc6a93adb5b96e351fa -->
+<!-- source: docs/maintenance.md sha256:5f19db65ecbdb2d63fd4531c974b353113c278e3504df3fd596f9a8e02afd017 -->
 
 # Mantenimiento
 
@@ -68,7 +68,7 @@ Detalle en `.claude/rules/process.md`. Corregir un typo puede saltarse el plan y
    etapas con effort.
 4. **Ejecutar** por etapas, con subagentes cuando valga la pena, siempre con modelo y effort explícitos; las pruebas que
    nombra `workspace/scripts/execute-before-commit.sh`, registradas por `bash scripts/caw-work.sh run`, cierran cada
-   etapa; la revisión llega una vez, en el merge.
+   etapa; la revisión llega en el merge, y en el cierre de cada paso de un pedido con más de un paso.
 5. **Probar** en el pedido que hace el cambio, nunca de nuevo al usarlo: `/caw-merge` ejecuta las pruebas que nombra el
    script con la base `origin/developer`, luego
    `bash scripts/check.sh --merge --base origin/developer --i18n-pending`, las validaciones de lo que cambió; una
@@ -258,7 +258,7 @@ Un subagente `reviewer` con un contexto limpio, que no escribió el cambio (`.cl
   última etiqueta final, ampliada según haga falta ([releases](releases.md)).
 - **Effort según la base:** `medium` hacia `developer` y para la integración, `high` para un fix y una producción; un
   rango demasiado grande para un contexto se divide en partes, cada una para su propio reviewer, en paralelo. No hay
-  revisión independiente de una etapa.
+  revisión independiente de una etapa, salvo la que cierra cada paso de un pedido con más de un paso.
 - **Hallazgos:** un BLOCKER es solo una regla innegociable, un defecto de corrección, un cambio fuera del alcance del
   pedido, un riesgo que un error alcanza o una prueba que el pedido exige ahora; se corrige antes del merge y el fix se
   revisa. Un WARNING es solo uno de los tres casos de `workspace/rules/security.md` "Warnings": nunca devuelve el

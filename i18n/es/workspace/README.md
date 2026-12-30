@@ -1,4 +1,4 @@
-<!-- source: workspace/README.md sha256:3417792a6b0ca75381ad42ee9abb1f279c2f003635b32c8d3861e7015bff8e1f -->
+<!-- source: workspace/README.md sha256:1adced08d23a4fdec646048da772c2b9053e71edd71ca0a5d97b54f74fe7414d -->
 
 # Claude CLI Agents Workspace
 
@@ -83,7 +83,7 @@ Claude pregunta solo lo que le impide empezar y abre un clon en `.work/clones/<d
 /merge
 ```
 
-`/merge` no recibe argumento: lleva todos los clones listos de esta sesión, todos en un solo `/merge`, cada uno a la rama que indica su tipo (`developer` para una rama común). El gate trae la `developer` actualizada, ejecuta la suite completa y las validaciones, busca secretos, muestra lo que sale de la base y pide una revisión contra tu pedido. Solo se te pregunta si aparece algo que el pedido no explica. Luego `developer` avanza exactamente al commit que pasó. `/merge` también escribe la versión del `CHANGELOG.md` del proyecto antes del gate.
+`/merge` no recibe argumento: lleva todos los clones listos de esta sesión, todos en un solo `/merge`, cada uno a la rama que indica su tipo (`developer` para una rama común). El gate trae la `developer` actualizada, ejecuta la prueba de la diferencia (las pruebas que `scripts/execute-before-commit.sh` nombra con la base) y las validaciones, busca secretos, muestra lo que sale de la base y pide una revisión contra tu pedido. Solo se te pregunta si aparece algo que el pedido no explica. Luego `developer` avanza exactamente al commit que pasó. `/merge` también escribe las entradas del `CHANGELOG.md` del proyecto bajo `Unreleased`, sin versión, antes del gate.
 
 **Después:** para pedidos más grandes, construye el pedido con `/new-request` y ejecútalo con `/request`; la sesión toma el nombre del pedido (`acmep-rq-login-sso`), luego `acmep-rq-done-login-sso` cuando termina y `acmep-rq-closed-login-sso` una vez hecho el merge, así la lista de sesiones muestra dónde está cada pedido; una sesión sin pedido es `ai-acmep-01`, `ai-acmep-02`... Aquí `acmep` es el tag del workspace, que pregunta `aiwp new`; sin tag, los nombres son `rq-login-sso` y `ai-workspace-01`. La guía completa está en [docs/usage.md](docs/usage.md).
 
