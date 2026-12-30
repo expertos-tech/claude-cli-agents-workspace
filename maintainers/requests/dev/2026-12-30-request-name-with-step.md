@@ -105,6 +105,12 @@ check (no state never reached, no step of the program without its act); AC-8 by 
 proven in a real repository: opening a request on a branch the remote already holds (`--resume`), proven by mocks
 only.
 
+**Review of the merge:** the qa (claude-opus-5-5, high) found one BLOCKER, fixed in 747b06fa: no test called the open
+and the resume on the named branch; now one proves the branch and `--resume` are passed only when named. Its fixes in
+the same commit: a branch missing on a second repository, the request open on that branch, a work with no request on
+it, the flow's wiring of the instructions and of the way of the status, and the class run when the file runs alone.
+Each new test was seen failing against a copy of the code with its rule broken.
+
 **Checks:** `test_workspace.py` (`Instructions`, `Flows`, `Ending`, `Rules`) and `test_machine.py`, at level 3 with
 the base `origin/developer`; ruff and the Markdown lint of the changed files; the validations of the merge on the sha
 `/caw-merge` judges.
