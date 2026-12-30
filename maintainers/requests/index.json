@@ -550,8 +550,8 @@
     {
       "kind": "request",
       "name": "2026-12-30-request-name-with-step",
-      "path": "maintainers/requests/doing/2026-12-30-request-name-with-step.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/2026-12-30-request-name-with-step.md",
+      "status": "dev",
       "summary": "A request's name with the person's instructions after it",
       "keywords": [
         "request",
@@ -596,11 +596,23 @@
           "from": "doing",
           "to": "done",
           "step": "step1"
+        },
+        {
+          "at": "2026-12-30T21:13:02Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "target": "both",
       "ready": true,
       "type": "fix",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "d0276195f9d7409303364720d629d43519d8a412"
+        }
+      ],
       "steps": [
         {
           "id": "step1",

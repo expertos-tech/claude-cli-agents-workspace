@@ -84,3 +84,29 @@ branch they name, with their unit tests, and the three rule texts (BR-1 to BR-8)
 - `workspace/rules/skills/request/procedure.md`
 - `workspace/rules/skills/draft-prompt/SKILL.md`
 - `.claude/skills/caw-request/SKILL.md`
+
+## Execution
+
+**Done:** step1, in `fix/request-name-with-step`: 6ca6df5f took the closing board's fixed form
+`<name> (<step id>, <effort>)` as the name; on the owner's correction, 2d276960 replaced it by free instructions: a
+name of the index followed by any words is that request with the words as instructions; the session reads them and
+gives a step or a branch only with the person's words, which the program checks (`check_instructions`: a step done or
+missing refuses, a step out of the order of the index goes to the person, a branch must be on the remote, free, and
+where the request's work is open); instructions against a rule go to the person; a dated name unknown to the index is
+not found. The procedure of `/request`, the bullet of `/caw-request` and the summary of `/draft-prompt` say the same.
+
+**Decisions:** the owner: target both, no rule of the maintenance's own (judged so on their request); free
+instructions instead of a fixed form; a dated unknown name is not found; a step out of order is asked; a branch is
+taken when it exists and is free. Running a step out of order stays out: the command that starts a step takes the
+current one, so the question offers the current step or a stop.
+
+**Acceptance:** AC-1 to AC-6 proven by the unit tests of `test_workspace.py` (`Instructions`); AC-7 by the flow's
+check (no state never reached, no step of the program without its act); AC-8 by reading the three rule texts. Not
+proven in a real repository: opening a request on a branch the remote already holds (`--resume`), proven by mocks
+only.
+
+**Checks:** `test_workspace.py` (`Instructions`, `Flows`, `Ending`, `Rules`) and `test_machine.py`, at level 3 with
+the base `origin/developer`; ruff and the Markdown lint of the changed files; the validations of the merge on the sha
+`/caw-merge` judges.
+
+**Left:** none.
