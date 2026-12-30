@@ -88,10 +88,12 @@ def keep(path, project, part):
 
 
 def _is(path, pattern):
-    """Whether a path is one of a pattern: of its name, or, with a /, of all of it."""
+    """Whether a path is one of a pattern: of its name, or, with a /, of all of it. Only a * or a ? makes a pattern:
+    without them it names one file or folder, whatever else its name holds ([...locale] of a route is no set)."""
     if pattern.endswith('/'):
         return path.startswith(pattern)
-    return fnmatch.fnmatchcase(path if '/' in pattern else os.path.basename(path), pattern)
+    whole = path if '/' in pattern else os.path.basename(path)
+    return fnmatch.fnmatchcase(whole, pattern) if any(mark in pattern for mark in '*?') else whole == pattern
 
 
 def language_of(path, config):

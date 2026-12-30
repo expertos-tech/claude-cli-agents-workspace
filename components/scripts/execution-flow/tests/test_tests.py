@@ -492,6 +492,24 @@ class Config(unittest.TestCase):
         self.assertEqual(tests_config.needs_none('b.go', config), 'made by the build')
         self.assertEqual(tests_config.of_project([path], 'other')['paths'], {})
 
+    def test_a_file_kept_is_itself_whatever_its_name(self):
+        """A file a session said how it is proven is that file, even with the marks of a pattern in its path."""
+        path = os.path.join(tempfile.mkdtemp(), 'tests-config.json')
+        page, other = 'site/src/pages/[...locale]/index.astro', 'site/src/pages/l/index.astro'
+        tests_config.keep(path, 'billing-web', {'paths': {page: ['site/test/build.test.ts']}})
+        tests_config.keep(path, 'billing-web', {'none': {'site/src/pages/[id].astro': 'a route the build makes'}})
+        tests_config.keep(path, 'billing-web', {'paths': {'src/a?.py': ['tests/test_a.py']}})
+        tests_config.keep(path, 'billing-web', {'none': {'NOTES.md': 'notes of the team'}})
+        config = tests_config.of_project([path], 'billing-web')
+        self.assertEqual(tests_config.by_project(page, config), [(page, 'site/test/build.test.ts')])
+        self.assertEqual(tests_config.by_project(other, config), [])
+        self.assertEqual(tests_config.by_project('x/' + page, config), [])
+        self.assertEqual(tests_config.by_project('src/ab.py', config), [('src/a?.py', 'tests/test_a.py')])
+        self.assertEqual(tests_config.by_project('src/abc.py', config), [])
+        self.assertEqual(tests_config.needs_none('docs/NOTES.md', config), 'notes of the team')
+        self.assertEqual(tests_config.needs_none('site/src/pages/[id].astro', config), 'a route the build makes')
+        self.assertEqual(tests_config.needs_none('site/src/pages/i.astro', config), '')
+
     def test_what_a_session_says_of_a_file(self):
         """Each file has a test that is there, or a reason; never a command, nor a file that was not asked."""
         clone = tempfile.mkdtemp()
