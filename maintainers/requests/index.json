@@ -7765,6 +7765,39 @@
     },
     {
       "kind": "request",
+      "name": "validations-copy-readable",
+      "path": "maintainers/requests/dev/validations-copy-readable.md",
+      "status": "dev",
+      "summary": "The validations read a diagram outside the product",
+      "created": "2026-12-30",
+      "since": "2026-12-30",
+      "history": [
+        {
+          "at": "2026-12-30T20:57:16Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-30T20:58:22Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "subject": "git-flow",
+      "target": "maintenance",
+      "ready": true,
+      "type": "fix",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "f2f70b9e9721c7fcb912e231f1a349dd10506323"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "validators-follow-ups",
       "path": "maintainers/requests/dev/validators-follow-ups.md",
       "status": "dev",
