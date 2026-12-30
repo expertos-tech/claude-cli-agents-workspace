@@ -122,7 +122,9 @@ The requests and plans of `maintainers/` are indexed: `workspace/rules/index.md`
 - `/caw-promote qa`, `/caw-promote main`, `/caw-bugfix` and each way down: no suite and no test installation. The
   plan of the proof is the validations of what it promotes
   (`bash scripts/check.sh --validations --base <ref> [--i18n-pending]`), with, at `/caw-promote qa`, the review of the
-  integration on the published candidate and, at the production, the document proof and the final review. A fix is
+  integration on the published candidate and, at the production, the document proof and the final review. A defect found
+  before the publication is fixed in the promotion clone when the owner decides so, with its changelog entry, and the
+  plan runs again on its last commit (`.claude/skills/caw-promote/SKILL.md` "A fix in the promotion"). A fix is
   proven in its own clone by the tests `execute-before-commit.sh` names (during the work with no base, then, under
   the owner's `/caw-bugfix --merge`, with the base `origin/qa` or `origin/main`), then one review of the fix (effort
   `high`) before its publication; each step of a way down, by those it names with the base of the branch below,

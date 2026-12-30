@@ -39,6 +39,9 @@ Under the owner's `/caw-promote`, the script makes the version commit, the pushe
 | the `UserPromptSubmit` hook that records `/promote`; the promotion script refusing without it | `scripts/caw-order.py`; `bash scripts/caw-work.sh promote` refuses in the session without it |
 | `bash scripts/aiwp-cmds.sh open <work> <repo> --branch fix/<slug>` | `bash scripts/caw-work.sh open fix/<slug>`, from the root |
 | `bash scripts/aiwp-cmds.sh promote qa\|main --open <project>...`, `prove <repo> <sha> ...`, `promote qa\|main <project>...` | `bash scripts/caw-work.sh promote qa\|main --open`, `prove <work> <sha>`, then the publication `promote qa\|main <work> <sha>` (`--help` there) |
+| `bash scripts/aiwp-cmds.sh promote qa\|main --fix <repo>`, the release path of a fix ("What a promotion finds") | nothing to open: the promotion clone `--open` made is that release path; its fix is committed there, proven by `prove <work> <the last commit>` and published by `promote qa\|main <work> <the last commit>` |
+| the entry of a fix in the `CHANGELOG.md` of its repository | in the newest section of `workspace/CHANGELOG.md` for a fix of a product path, of the root `CHANGELOG.md` for any other, of both when it changes both; `prove` and the publication refuse a fix with no entry |
+| `bash scripts/execute-before-commit.sh <the path> HEAD` | `bash workspace/scripts/execute-before-commit.sh <clone path> HEAD`, from the root |
 | a pending way down (`attention: way down pending`) | `--open` refuses, naming it; the owner's `/caw-bugfix --merge <its work>` ends it (`bash scripts/caw-work.sh bugfix down <its work>`, or `bugfix regularize <upper> <lower>` for a way down made outside the flow) |
 | the repositories promoted, the plan's `proof` | the two projects of this repository, the product (its paths: `docs/releases.md` "Versions", tags `vX.Y.Z`) and the maintenance (the rest, tags `vmX.Y.Z`): the `proof:` lines `--open` prints say which changed; the plan is the same whatever changed |
 | the plan of the proof of qa | run by `prove <work> <sha>`: `bash scripts/check.sh --validations --base <the tip of qa> --i18n-pending`, the deterministic validations of the difference, never a suite |
@@ -78,8 +81,8 @@ The flow probe, temporary, for every operation of its table this skill performs 
 5. The proof of the difference: `bash scripts/caw-work.sh prove <work> <sha>`, `<sha>` the version commit (`git -C
    <clone> rev-parse HEAD`) with nothing uncommitted: it runs the plan of the profile, the validations, against the tip
    of `qa` and records its pass on that commit. No suite and no test installation: the request that changed each area
-   proved it (`/caw-test-install` only when the owner asks). A failure: nothing moved;
-   `bash scripts/caw-work.sh close <work> --discard`, then the product's "What a promotion finds".
+   proved it (`/caw-test-install` only when the owner asks). A failure: nothing moved; the product's "What a promotion
+   finds", its fix in this clone ("A fix in the promotion", below).
 6. The publication: `bash scripts/caw-work.sh promote qa <work> <sha>`, `<sha>` mandatory. It refuses, nothing moved,
    a `<sha>` other than HEAD and a commit with no recorded pass of the plan (`no recorded passing proof`: run
    `prove <work> <sha>`, then publish again). One atomic push of `developer` and `qa` to the version commit and its
@@ -108,8 +111,8 @@ The flow probe, temporary, for every operation of its table this skill performs 
    owner has not decided: stop (`bash scripts/caw-work.sh close <work> --discard`; they stay in `qa`).
 3. The root `CHANGELOG.md`: `--open` already wrote, under `### Product` of its newest final section, the release of the
    product version (`Product vX.Y.Z released: ...`); nothing to write by hand.
-4. One commit of all of it: `chore(release): <tags>`. It must be the only commit on the candidate (or on that join):
-   the publication refuses anything else.
+4. One commit of all of it: `chore(release): <tags>`, on the candidate (or on that join). Only the fixes of "A fix in
+   the promotion" go after it: the publication refuses anything else.
 5. The plan of the proof (the product's step 5), from the `proof:` lines: the strict validations of what `main` gets,
    `bash scripts/check.sh --validations --base <last final tag of main>` (no `--i18n-pending`: a translation missing,
    stale or orphan fails), never a suite or the test installation, whatever changed: each area was proven by the
@@ -130,8 +133,8 @@ The flow probe, temporary, for every operation of its table this skill performs 
    against the requests of step 2. A BLOCKER and the warnings, with the failing fixtures when they ran: the product's
    "What a promotion finds", every warning decided before step 7. A `request` answer is written on `developer`
    through a work branch and `/caw-merge`, never in the version commit (the publication refuses a new request there).
-   Record `git -C <clone> rev-parse HEAD`: anything written after step 5 means step 5's validations again, never the
-   review.
+   Record `git -C <clone> rev-parse HEAD`: anything written after step 5 means step 5's validations again, and of the
+   review only the return review of a fix, on the commits after the version commit.
 7. The production: `bash scripts/caw-work.sh promote main <work> <sha>`, `<sha>` mandatory. It refuses, nothing moved,
    a `<sha>` other than HEAD and a commit with no recorded pass of the plan of step 5 (`no recorded passing proof`:
    prove it, then this step again). Then the document proof (Mapping), its findings as the product's step 6. Then one
@@ -149,3 +152,18 @@ The flow probe, temporary, for every operation of its table this skill performs 
    A fresh installation (`install.sh`) picks up the new `vX.Y.Z`.
 10. The closing board as the product's step 7, `PROMOTED: <tags> → main (<sha>)`, adding in `Verified:` the fixtures
     and in `Commits:` the cycle close.
+
+### A fix in the promotion
+
+The product's "What a promotion finds", its question through `/caw-question`, for a defect found before the publication
+(a failing `prove`, a finding of the document proof, a BLOCKER of the final review):
+
+- The fix is made in the promotion clone, in commits after `chore(release): <tags>` (never an amend: the version commit
+  holds the moves of the requests, and a fix that changes `maintainers/` is refused). The hooks of the clone take them
+  and push nothing.
+- A fix that changes a product path when `<tags>` has no product version is refused: the change would reach the branch
+  with no version of the product. The route is then `Cancel the promotion`, a `fix/<slug>` and `/caw-merge`, and the
+  promotion again.
+- A translation the fix makes stale is brought up to date in the same clone (step 2 of `/caw-promote qa`); it is no fix
+  of its own in the changelog.
+- `Cancel the promotion`: `bash scripts/caw-work.sh close <work> --discard`; the requests stay where they were.

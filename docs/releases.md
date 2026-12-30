@@ -102,9 +102,9 @@ The last version of `developer` to `qa`, as the candidate `vmX.Y.Z-rc.N` and, wh
    recorded sha is in the commit promoted, staged for the version commit; one commit `chore(release): <tags>`. In
    `maintainers/`, the publication accepts only those moves (the index and pure renames of their files).
 4. `bash scripts/caw-work.sh prove <work> <sha>`, `<sha>` the version commit: it runs the plan and records its pass of
-   that commit.
+   that commit. A defect it finds: [a fix in the promotion](#a-fix-in-the-promotion).
 5. `bash scripts/caw-work.sh promote qa <work> <sha>`, `<sha>` mandatory: refused, nothing moved, without a recorded
-   proof of `<sha>`; then `developer` and `qa` to the version commit and its tags, in one atomic push; then the closing
+   proof of `<sha>`; then `developer` and `qa` to `<sha>` and its tags, in one atomic push; then the closing
    check.
 6. The review of the integration, on the published candidate: one `reviewer` (effort `medium`) on the range from the
    previous `qa` to the candidate, since each merge reviewed only its own work. A defect is fixed by
@@ -124,14 +124,14 @@ production yet, `vX.Y.Z`.
 2. The requests the candidate covers, the ones `--open` moved from `qa` to `main` in the clone (their recorded sha is
    in the candidate): each acceptance criterion reported as proven, pending or failed in the summary; a criterion
    failed stops the production, and they stay in `qa`.
-3. One commit `chore(release): <tags>`, the only commit over the candidate.
+3. One commit `chore(release): <tags>`, the only commit over the candidate but for the fixes made in the promotion.
 4. `bash scripts/caw-work.sh prove <work> <sha>`, `<sha>` the version commit: the validations of the plan, their pass
    recorded. The documents are judged by the document proof (step 6). The full run
    (`scripts/check.sh --all`), the test installation and the review fixtures (`tests/review-fixtures/`: made-up
    changes, one per hard rule, each reviewed by a `reviewer`) are tools, run when the owner asks.
 5. The final review of everything since the last final tag, against the requests of step 2, effort `high` (the three
-   questions of `.claude/rules/review.md`). A BLOCKER stops it: the fix is a `/caw-bugfix qa`, then
-   `/caw-promote main` again. The warnings go to the numbered warnings board, each answered `fix`, `request` or
+   questions of `.claude/rules/review.md`). A BLOCKER holds it:
+   [a fix in the promotion](#a-fix-in-the-promotion). The warnings go to the numbered warnings board, each answered `fix`, `request` or
    `accept`.
 6. `bash scripts/caw-work.sh promote main <work> <sha>`, `<sha>` mandatory: refused, nothing moved, without a recorded
    proof of `<sha>` (step 4); then the document proof, the documents `main` gets, of the
@@ -146,6 +146,22 @@ production yet, `vX.Y.Z`.
 8. The GitHub release only when the owner asks, with every section of the product changelog this publication
    released (the tagged one and those `Published within` it) as its notes; a check that a fresh installation picks up
    the new tag.
+
+## A fix in the promotion
+
+A defect found before anything is published (the validations, the document proof, a BLOCKER of the final review) is one
+question to the owner, every finding named:
+
+- **Fix in the promotion**, the recommended answer. The fix is committed in the promotion clone, after the version commit
+  (never an amend, never a change of `maintainers/`), each with its entry in the section being published: of
+  `workspace/CHANGELOG.md` for a product path, of the root `CHANGELOG.md` for anything else. `prove <work> <last commit>` runs the plan again and
+  refuses a fix with no entry; at the production a return review (effort `high`) reads those commits. The publication
+  then takes `<last commit>`: the version commit and its fixes go together, with the tags on the last one. A fix that
+  changes the product in a promotion with no product version is refused.
+- **Cancel the promotion**. `close <work> --discard`; nothing moved, and the fix enters `developer` by a work branch and
+  `/caw-merge` (or, for a candidate, by `/caw-bugfix qa`) before the next promotion.
+
+A defect found after the publication, by the review of the integration, is a `/caw-bugfix qa`.
 
 ## /caw-bugfix
 

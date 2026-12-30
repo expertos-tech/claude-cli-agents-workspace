@@ -14,7 +14,8 @@ The sections below win where they differ; its `paths:` do not limit it here.
   pushed commit (CAW rules); the checkpoint tags of `/normalize-projects`, and "only the person completes a
   publication (the deploy)": nothing deploys here.
 - Work area: a promotion "opens no clone": here `bash scripts/caw-work.sh promote qa|main --open` opens a release path
-  (a promotion clone) where the session completes the version commit, and its publication pushes from the root.
+  (a promotion clone) where the session completes the version commit, and its publication pushes from the root; a
+  defect found before the publication is fixed in that same clone (`promote ... --fix <repo>` does not exist here).
 - Work area: `projects/<repo>` on its base, the `.env` files `open` copies, and the normalization.
 - Gate: all of it but "Never merge with a BLOCKER open or a failing check", which holds for `developer`, `qa` and
   `main` here, the bullet of `/merge` never promoting, of a way down pending, and of one operation at a time: the
