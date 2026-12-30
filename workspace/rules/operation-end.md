@@ -100,13 +100,17 @@ order) is a reply of one or two lines, with no board.
 ```text
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 MERGED: <request> → <branch> (<sha>)
-Done:       <what entered or was published>
+
+<summary, for a person who did not follow the work, 3 to 6 short lines in plain words: what was asked, what was done in
+ this session, what changes for who uses it, what they have to do now; no file, no command, no commit>
+
+Commits:    <what entered or was published>
 Verified:   <each check of the operation with its result; what did not run, with why; the tests: in the footer>
 Review:     <the qa and the reviews, or why not; each BLOCKER and its fix or dispute>
-Decisions:  <the person's answers | none>
-Warnings:   <W-1 accept, W-2 fix in <sha>, W-3 request <file> | none>
-Requests:   <each request moved, from and to; each left where it is, with why | none>
-Pending:    <what the person must act on | none>
+Decisions:  <the person's answers>
+Warnings:   <W-1 accept, W-2 fix in <sha>, W-3 request <file>>
+Requests:   <each request moved, from and to; each left where it is, with why>
+Pending:    <what the person must act on>
 ➜ Next: <the command to run and where | nothing>[; <file>.md in progress: <work>]
 
 ━━━ TESTS: <branch> ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -117,26 +121,30 @@ The title names the operation, what it carried, the branch it reached and the co
 
 - `MERGED: <request> → <branch> (<sha>)`; a clone of plans and requests: the names of the plans and requests it brings;
   no request: the work branch.
-- `/merge` of several works (`rules/skills/merge/SKILL.md` "Several works"): `MERGED: <request>, <request>... → <branch>`,
+- `/merge` of several works: `MERGED: <request>, <request>... → <branch>`,
   with no `(<sha>)`; several destinations: each after its requests (`MERGED: <request>, <request> → <branch>;
   <request> → <branch>`).
 - `PROMOTED: <tags> → <qa|main> (<sha>)` and `FIXED: <tags> → <qa|main> (<sha>)`.
-- Several repositories: no `(<sha>)` in the title; each commit in `Done:`.
+- Several repositories: no `(<sha>)` in the title; each commit in `Commits:`.
 - An operation that stopped with nothing moved (a finding of a promotion, of a production, of a fix):
   `STOPPED: <the operation typed> → <branch>: nothing moved`.
 
-A `/merge` of several works fills its labels per work: `Done:` one item per clone (its repository, branch and sha),
+A `/merge` of several works fills its labels per work: `Commits:` one item per clone (its repository, branch and sha),
 `Review:` one verdict per work, `Decisions:` the person's answers to the question of each work's problem, `Requests:`
 each move, `Pending:` each work that did not enter, with the person's decision or its open question. One work: as
 below.
 
-The labels come in that order, each `none` when it has nothing. `➜ Next:` never offers a request in `doing` to run: it
+The summary comes first and is what the person reads: what was asked, what was done in this session, every work of it,
+and what changes for who uses the project, in plain words. The technical lines come after it, in that order; one with
+nothing to say is left out, never written `none`. `➜ Next:` offers the next request of the same application as the work
+that ended, else of its group of projects (`bash scripts/aiwp-cmds.sh index next <project> --all`), never of another
+subject; none there: it says so. It never offers a request in `doing` to run: it
 names it `<file>.md in progress: <work>` (`rules/git.md` "Waves"). Every field the three skills gave in their summary
 goes to one label:
 
 | Label | What goes there |
 | --- | --- |
-| `Done:` | what entered the destination or was published: the branch and the sha; each tag and the commit it marks (the lines of the script, as printed), the tags reused, the repositories left out and why, the projects joined by the graph; the references made final and the lockfiles regenerated; the CHANGELOG entries and the version; `promotion done`, `fix done`; each step of a way down with its conflicts and how they were adapted |
+| `Commits:` | what entered the destination or was published: the branch and the sha; each tag and the commit it marks (the lines of the script, as printed), the tags reused, the repositories left out and why, the projects joined by the graph; the references made final and the lockfiles regenerated; the CHANGELOG entries and the version; `promotion done`, `fix done`; each step of a way down with its conflicts and how they were adapted |
 | `Verified:` | each check of the operation with its result: phase 1, the closing check, the build per repository, the plan of the proof and what ran against it (passed, reused with its run, failed), the document proof with its pre-existing debt; each one not run or `--untested` named as not run, with why, never as passed. The tests, suites and proofs of the work are in the footer below the board, not listed again |
 | `Review:` | whether the qa ran and why or why not, its file; each review (of the merge, of the integration, the final review, of a fix) with its verdict; each BLOCKER with its fix or dispute |
 | `Decisions:` | the person's answers: the audit items with their classification, the conflicts between projects, the candidate confirmed |

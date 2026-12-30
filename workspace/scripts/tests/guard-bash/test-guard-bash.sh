@@ -1079,21 +1079,24 @@ test_settings_static() {
 import json, sys
 data = json.load(open(sys.argv[1], encoding='utf-8'))
 groups = [g for g in data['hooks']['PreToolUse'] if g['matcher'] == 'Bash']
-commands = [h['command'] for g in groups for h in g['hooks']]
+hooks = [h for g in groups for h in g['hooks']]
+commands = [h['command'] for h in hooks]
+guard = [h for h in hooks if 'guard-bash.sh' in h['command']]
 print('bash-hook=' + '|'.join(commands))
 asks = [rule for rule in data['permissions'].get('ask', []) if rule.startswith('Bash(')]
 print('bash-asks=' + str(len(asks)))
 print('deny-commit=' + str(any('commit' in rule for rule in data['permissions']['deny'])))
-print('timeout=' + '|'.join(str(h.get('timeout')) for g in groups for h in g['hooks']))
+print('timeout=' + '|'.join(str(h.get('timeout')) for h in guard))
 import re
 source = open(sys.argv[2], encoding='utf-8').read()
 budget = int(re.search(r'^BUDGET_SECONDS = (\d+)$', source, re.M).group(1))
-print('room=' + str(all(h.get('timeout', 0) >= budget + 30 for g in groups for h in g['hooks'])))
+print('room=' + str(all(h.get('timeout', 0) >= budget + 30 for h in guard)))
 PY
 )"; RC=$?
   rc_is 0
   # shellcheck disable=SC2016  # the variable is literal text of the settings file
-  has "the Bash hook is this script, and only it" 'bash-hook=bash "$CLAUDE_PROJECT_DIR/scripts/guard-bash.sh"'
+  has "the Bash hooks are this script, then the one of the flows, and only them" \
+    'bash-hook=bash "$CLAUDE_PROJECT_DIR/scripts/guard-bash.sh"|bash "$CLAUDE_PROJECT_DIR/scripts/flow.sh" hook bash'
   has "no text rule asks on Bash: the hook and the permission mode decide" "bash-asks=0"
   has "a commit is not denied by a text rule" "deny-commit=False"
   has "the hook has a timeout" "timeout=300"

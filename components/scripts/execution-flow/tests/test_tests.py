@@ -1,0 +1,520 @@
+"""The scenarios of the test list: what runs, what does not and why, on one repository brought back by git.
+
+Run by ../test-execution-flow.sh, or by name: python3 -m unittest test_tests.List (from this folder).
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(HERE, '..'), os.path.join(HERE, '..', '..', 'repo-marks'), HERE]
+
+import marks  # noqa: E402
+from cases import cases  # noqa: E402
+from execution_flow import ledger, mutation, projects, proof, selection, test_runners, tests_config, tests_of  # noqa: E402
+
+PROGRAM = os.path.join(HERE, '..', 'flow-tests.py')
+PROOF = os.path.join(HERE, '..', 'diff-proof.py')
+CONTROL = os.path.join(HERE, '..', '..', 'change-control', 'change-control.py')
+ERRORS = os.path.join(HERE, 'fake-mutation.py')
+FREIGHT = 'python3 freight/tests/test_price.py'
+TEST = 'import sys, unittest\nsys.path.insert(0, {folder!r})\nimport price\n\n\nclass Price(unittest.TestCase):\n'
+TEST += '    def test_price(self):\n        self.assertEqual(price.price(1), {value})\n\n\n'
+TEST += "if __name__ == '__main__':\n    unittest.main()\n"
+
+
+def write(root, name, text):
+    """A file of the repository."""
+    path = os.path.join(root, 'acme', name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as file:
+        file.write(text)
+
+
+def build(root):
+    """Two parts, freight and tax, with a price.py and its test each."""
+    for folder, value in (('freight', 10), ('tax', 20)):
+        write(root, f'{folder}/price.py', f'def price(n):\n    return {value} * n\n')
+        write(root, f'{folder}/tests/test_price.py', TEST.format(folder=folder, value=value))
+    write(root, '.gitignore', '__pycache__/\n')
+    repo = os.path.join(root, 'acme')
+    marks.run_git(root, 'init', '-q', '-b', 'developer', repo)
+    marks.run_git(repo, 'add', '-A')
+    marks.run_git(repo, 'commit', '-q', '-m', 'feat: billing-api')
+
+
+class List(unittest.TestCase):
+    """The list, a run and the next list."""
+
+    @classmethod
+    def setUpClass(cls):
+        """The one repository of these scenarios."""
+        for role in cases('git_roles'):
+            os.environ.update({f'GIT_{role}_NAME': 'acme', f'GIT_{role}_EMAIL': 'dev@example.com'})
+        cls.world = tempfile.mkdtemp()
+        cls.pair = marks.Pair(os.path.join(cls.world, 'root'), build)
+
+    def setUp(self):
+        """The repository as built, and an empty data folder."""
+        marks.case(self, self.pair)
+        self.repo = os.path.join(self.world, 'root', 'acme')
+        self.data = tempfile.mkdtemp()
+
+    def call(self, command, *arguments, code=0):
+        """A call of the program."""
+        line = [sys.executable, '-I', PROGRAM, command, '--repo', self.repo, '--data', self.data, *arguments]
+        done = subprocess.run(line, capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+        return done.stdout
+
+    def config(self, part):
+        """The options with what the project says of its tests."""
+        path = os.path.join(self.data, 'tests-config.json')
+        with open(path, 'w', encoding='utf-8') as file:
+            json.dump({'billing-api': part}, file)
+        return '--tests-config', path, '--project', 'billing-api'
+
+    def prove(self, *arguments, code=0):
+        """The proof of the change."""
+        line = [sys.executable, '-I', PROOF, '--repo', self.repo, '--data', self.data, '--json', *arguments]
+        done = subprocess.run(line, capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+        return json.loads(done.stdout)
+
+    def list(self):
+        """(the tests to run, why each other one does not)."""
+        plan = json.loads(self.call('list', '--change-control', CONTROL, '--json'))
+        return [item['test'] for item in plan['run']], {item['test']: item['why'] for item in plan['skip']}
+
+    def write(self, name, text):
+        """A change in the repository."""
+        write(os.path.dirname(self.repo), name, text)
+
+    def price(self, value):
+        """The change of these scenarios."""
+        self.write('freight/price.py', f'def price(n):\n    return {value} * n + 0\n')
+
+    def test_the_test_of_another_part_with_the_same_name_does_not_run(self):
+        """Only the test beside what changed."""
+        self.price(10)
+        run, skip = self.list()
+        self.assertEqual(run, [FREIGHT])
+        self.assertIn('it tests tax/price.py, not freight/price.py', skip['python3 tax/tests/test_price.py'])
+
+    def test_what_passed_does_not_run_again_until_it_changes(self):
+        """Again with a new content; not with the old one back, nor after its commit."""
+        self.price(10)
+        self.list()
+        self.call('run', '--', *FREIGHT.split())
+        self.assertEqual(self.call('passed', FREIGHT), 'all passed\n')
+        run, skip = self.list()
+        self.assertEqual(run, [])
+        self.assertIn('passed on this content', skip[FREIGHT])
+        self.price(11)
+        self.assertEqual(self.list()[0], [FREIGHT])
+        self.call('passed', FREIGHT, code=1)
+        self.price(10)
+        self.assertEqual(self.list()[0], [])
+        marks.run_git(self.repo, 'commit', '-qam', 'fix: the price')
+        self.assertEqual(self.list(), ([], {}))
+
+    def test_a_failure_never_leads_to_a_skip(self):
+        """The exit code is the one of the test."""
+        self.price(12)
+        self.list()
+        self.call('run', '--', *FREIGHT.split(), code=1)
+        self.assertEqual(self.list()[0], [FREIGHT])
+
+    def test_a_test_of_an_unknown_runner(self):
+        """It is said and never run; with its runner, it runs alone."""
+        self.write('web/a.spec.ts', 'test 1\n')
+        self.write('test/x', '')
+        control = ('--change-control', CONTROL)
+        plan = json.loads(self.call('list', *control, '--json'))
+        self.assertEqual((plan['verdict'], plan['run'], plan['no_runner']), ('no-runner', [], ['web/a.spec.ts']))
+        self.call('left', *control, code=1)
+        runner = self.config({'runners': {'web': 'grep test web/{inside}'}})
+        plan = json.loads(self.call('list', *control, *runner, '--json'))
+        self.assertEqual([item['test'] for item in plan['run']], ['grep test web/a.spec.ts'])
+        self.assertEqual(self.call('run', '--', *plan['run'][0]['test'].split()), 'test 1\n')
+        self.call('left', *control, *runner)
+        self.call('list', *control, *self.config({'runners': {'web': 'npm test'}}), code=2)
+        self.call('list', *control, *self.config({'runner': {}}), code=2)
+
+    def test_a_barred_test_shows_the_line_that_says_so(self):
+        """The line of its last run, on the content of now; never a short one, nor the one of a test that passed."""
+        self.price(12)
+        self.list()
+        self.call('barred', '--line', 'AssertionError: 12 != 10', FREIGHT, code=1)
+        self.assertIn('12 != 10', self.call('run', '--', *FREIGHT.split(), code=1))
+        self.assertEqual(self.call('barred', '--line', 'AssertionError:  12 != 10', FREIGHT), 'all barred\n')
+        self.call('barred', '--line', 'git: refused: no hooks', FREIGHT, code=1)
+        self.call('barred', '--line', '12 != 10', FREIGHT, code=2)
+        self.price(13)
+        self.call('barred', '--line', 'AssertionError: 12 != 10', FREIGHT, code=1)
+
+    def test_a_merge_asks_whether_something_is_left(self):
+        """And the test runs through the program of the workspace, which gets it after its own words."""
+        self.price(10)
+        control = ('--change-control', CONTROL)
+        self.call('left', *control, code=1)
+        self.list()
+        self.call('run', '--through', f'env -C {self.repo}', '--', *FREIGHT.split())
+        self.assertIn('RUN (0)', self.call('left', *control))
+
+    def test_a_suite_never_runs_whole(self):
+        """It takes the names of the cases of what changed; one that is all new runs whole."""
+        suite = 'python3 -m unittest discover -s freight/tests -p "test_*.py" ${1:+-k "$1"}\n'
+        self.write('freight/tests/test-price.sh', suite)
+        whole = 'bash freight/tests/test-price.sh'
+        self.price(10)
+        self.assertNotIn('a suite:', self.call('list', '--change-control', CONTROL))
+        marks.run_git(self.repo, 'add', '-A')
+        marks.run_git(self.repo, 'commit', '-qm', 'test: the suite')
+        self.write('freight/tests/test_price.py', TEST.format(folder='freight', value=11))
+        self.price(11)
+        self.assertIn('a suite: it runs only with the names', self.call('list', '--change-control', CONTROL))
+        self.call('run', '--', *whole.split(), code=2)
+        self.call('run', '--', *whole.split(), '--real', code=2)
+        self.assertNotIn('error', self.call('run', '--', *whole.split(), 'test_price'))
+
+    def test_only_a_test_of_the_list_runs(self):
+        """With what follows it kept beside the result."""
+        self.price(10)
+        self.call('run', '--', *FREIGHT.split(), code=2)
+        self.list()
+        self.call('run', '--', 'python3', 'tax/tests/test_price.py', code=2)
+        self.call('run', '--', *FREIGHT.split(), 'Price.test_price')
+        self.assertIn('(Price.test_price)', self.list()[1][FREIGHT])
+
+    def test_who_calls_what_changed_is_tested(self):
+        """One level only: the caller of a caller stays out; a caller with no test is said."""
+        self.write('order/total.py', 'from price import price\n\n\ndef total(n):\n    return price(n)\n')
+        self.write('order/tests/test_total.py', '"""Imports total."""\nimport unittest\n')
+        self.write('order/show.py', 'from price import price\n\nprint(price(1))\n')
+        self.write('order/invoice.py', 'from total import total\n\n\ndef invoice(n):\n    return total(n)\n')
+        self.write('order/tests/test_invoice.py', '"""Imports invoice."""\nimport unittest\n')
+        marks.run_git(self.repo, 'add', '-A')
+        marks.run_git(self.repo, 'commit', '-qm', 'feat: the total')
+        self.price(10)
+        plan = json.loads(self.call('list', '--change-control', CONTROL, '--json'))
+        tests = [item['test'] for item in plan['run']]
+        self.assertEqual(sorted(tests), sorted([FREIGHT, 'python3 -m unittest order/tests/test_total.py']))
+        self.assertEqual(plan['callers'], ['order/show.py'])
+
+    def test_one_call_proves_the_change(self):
+        """Every test of it runs once; a failure says why, with no need to read its log."""
+        control = ('--change-control', CONTROL)
+        self.price(10)
+        found = self.prove(*control)
+        self.assertEqual([item['test'] for item in found['passed']], [FREIGHT])
+        found = self.prove(*control)
+        self.assertEqual((found['passed'], found['already']), ([], 1))
+        self.price(12)
+        failed = self.prove(*control, code=1)['failed'][0]
+        self.assertEqual((failed['test'], '12 != 10' in failed['message']), (FREIGHT, True))
+        self.assertTrue(os.path.isfile(failed['log']))
+        self.price(10)
+        self.assertEqual(self.prove('--only', FREIGHT)['already'], 1)
+
+    def shop(self, tools=True):
+        """The options of a project of an invented tool, which says what it does; its dependencies are not there."""
+        self.write('freight/shop.json', '{"lint": "tidy"}\n')
+        self.write('freight/shop.lock', '1\n')
+        self.write('.gitignore', '__pycache__/\nmade/\n')
+        part = {'kinds': [cases('a_kind_of_project')], **({'tools': {'shop': 'env -C {root}'}} if tools else {})}
+        return '--change-control', CONTROL, *self.config(part)
+
+    def steps(self, found, kind='passed'):
+        """The program of what passed, or of another part of an answer."""
+        return [(item['test'].split() + [''] * 3)[3] for item in found[kind]]
+
+    def errors(self, tool=ERRORS):
+        """The options of a merge of that project, with a tool that puts errors in its code."""
+        self.shop()
+        more = cases('errors_put_in_a_kind_of_project')
+        more['mutation']['run'] = more['mutation']['run'].replace('{tool}', f'python3 {tool}')
+        kind = {**cases('a_kind_of_project'), 'lint': [], **more}
+        return '--change-control', CONTROL, *self.config({'kinds': [kind], 'tools': {'shop': 'env -C {root}'}})
+
+    def test_an_error_no_test_sees_needs_an_answer(self):
+        """Only by a merge, only on the lines that changed; the gate asks for it too, and an answer holds."""
+        options = self.errors()
+        self.price(10)
+        self.assertEqual(self.prove(*options)['survived'], [])
+        merge = (*options, '--by', 'merge')
+        self.call('left', *merge, code=1)
+        found = self.prove(*merge, code=1)['survived'][0]
+        named = [one['say'] for one in found['survivors']]
+        self.assertEqual((found['put'], named), (2, ['freight/price.py:2: + 0 became - 0']))
+        self.assertFalse(os.path.exists(os.path.join(self.repo, 'freight', 'made', 'work')))
+        self.call('left', *merge, code=1)
+        self.call('passed', found['test'], code=1)
+        ledger.Ledger(self.data).answer({found['survivors'][0]['id']: {'what': named[0], 'why': 'the same price'}})
+        self.call('passed', found['test'])
+        self.call('left', *merge)
+        self.assertEqual(self.prove(*merge)['already'], 2)
+
+    def test_a_better_test_sees_the_error(self):
+        """The errors are put again when a test changes, and wait for a test that fails."""
+        merge = (*self.errors(), '--by', 'merge')
+        self.write('freight/price.py', 'def price(n):\n    return 10 * n\n\n\ndef double(n):\n    return 2 * n\n')
+        found = self.prove(*merge, code=1)['survived'][0]
+        self.assertEqual(found['survivors'][0]['say'], 'freight/price.py:6: * n became + n')
+        test = TEST.format(folder='freight', value=10)
+        seen = '        self.assertEqual(price.double({n}), {value})\n\n\nif'
+        self.write('freight/tests/test_price.py', test.replace('\n\nif', seen.format(n=3, value=7), 1))
+        self.assertEqual(self.prove(*merge, code=1)['waiting'], [found['test']])
+        self.write('freight/tests/test_price.py', test.replace('\n\nif', seen.format(n=3, value=6), 1))
+        self.assertIn(found['test'], [item['test'] for item in self.prove(*merge)['passed']])
+
+    def test_a_tool_that_breaks_holds_no_work(self):
+        """It says nothing of the tests: the files that got no error are said, as the ones over the limit are."""
+        merge = (*self.errors(tool='/nowhere/tool.py'), '--by', 'merge')
+        self.write('freight/price.py', 'def price(n):\n' + '    n = n + 0\n' * 4 + '    return 10 * n\n')
+        over, broke = self.prove(*merge)['not-mutated']
+        self.assertIn('freight/price.py: 1 changed lines, over the 3', over)
+        self.assertIn('the tool broke', broke)
+
+    def test_the_build_comes_before_the_tests(self):
+        """The dependencies, the lint, the build, then the tests; what passed stays out, but the build a test needs."""
+        options = self.shop()
+        self.price(10)
+        found = self.prove(*options)
+        self.assertEqual(self.steps(found), ['sh', 'awk', 'grep', ''])
+        found = self.prove(*options)
+        self.assertEqual((found['passed'], found['already']), ([], 1))
+        self.call('left', *options)
+        self.write('freight/CHANGELOG.md', '# Freight\n')
+        self.assertEqual(self.prove(*options)['passed'], [])
+        self.write('freight/tests/test_price.py', TEST.format(folder='freight', value=10) + '\n')
+        self.assertEqual(self.steps(self.prove(*options)), ['awk', 'grep', ''])
+
+    def test_with_no_build_no_test_starts(self):
+        """The build that failed comes back with what it said; once it is right, only what is left runs."""
+        options = self.shop()
+        self.write('freight/price.py', 'def cost(n):\n    return 10 * n\n')
+        found = self.prove(*options, code=1)
+        self.assertEqual((self.steps(found, 'failed'), found['waiting']), (['grep'], [FREIGHT]))
+        named = [item['test'] for item in found['failed']]
+        self.price(10)
+        self.assertEqual(self.steps(self.prove('--only', *named)), ['grep'])
+        self.assertEqual(self.steps(self.prove(*options)), ['awk', 'grep', ''])
+
+    def test_a_build_that_writes_a_file_of_the_repository(self):
+        """It builds again on what it wrote; one that never ends the same proves nothing."""
+        self.write('freight/shop.json', '{}\n')
+        self.price(10)
+        for line, code in cases('a_build_that_writes'):
+            kind = {'tool': 'shop', 'manifest': 'shop.json', 'files': ['*.py'], 'build': [{'run': line}]}
+            options = self.config({'kinds': [kind], 'tools': {'shop': 'env -C {root}'}})
+            with self.subTest(line):
+                found = self.prove('--change-control', CONTROL, *options, code=code)
+                self.assertEqual(len(found['failed']), code)
+                self.assertIn('it broke' if 'broke' in line else '', found['failed'][0]['message'] if code else '')
+
+    def test_the_lint_comes_back_with_the_tests(self):
+        """Both in one answer: a lint that fails holds no test."""
+        options = self.shop()
+        self.write('freight/price.py', 'def price(n):\n    return 10 * n  # TODO\n')
+        found = self.prove(*options, code=1)
+        self.assertEqual((self.steps(found, 'failed'), found['waiting']), (['awk'], []))
+        self.assertIn(FREIGHT, [item['test'] for item in found['passed']])
+
+    def test_a_tool_nobody_said_how_to_run(self):
+        """It is asked, once, and nothing runs before."""
+        options = self.shop(tools=False)
+        self.price(10)
+        found = self.prove(*options, code=3)
+        self.assertEqual((found['no-runner'], found['passed']), (['tool:shop'], []))
+
+    def test_a_run_of_no_test_proves_nothing(self):
+        """A filter that finds no test passes for the runner, never here."""
+        control = ('--change-control', CONTROL)
+        self.write('order/show.py', 'print(1)\n')
+        line = "echo 'No test matches the given testcase filter' {files}"
+        found = self.prove(*control, *self.config({'paths': {'order/show.py': [line]}}), code=1)
+        self.assertIn('No test matches', found['failed'][0]['message'])
+
+    def test_why_a_test_failed(self):
+        """The lines that say it, else the last ones; a clone with nothing installed is said first."""
+        for lines, why in cases('why_a_test_failed'):
+            with self.subTest(lines=lines):
+                self.assertEqual(proof.why_failed(lines), why)
+
+    def test_a_protection_is_no_failure(self):
+        """The line of its refusal comes with it."""
+        self.write('freight/price.py', "raise SystemExit('git: refused: a commit on developer')\n")
+        found = self.prove('--change-control', CONTROL, code=1)
+        self.assertEqual((found['failed'], found['barred'][0]['line']), ([], 'git: refused: a commit on developer'))
+
+    def test_what_no_test_reaches_is_said_and_stops_the_proof(self):
+        """Until the project says how it is proven; never the tests themselves, nor what its language needs none of."""
+        control = ('--change-control', CONTROL)
+        self.price(10)
+        self.write('order/show.py', 'print(1)\n')
+        self.write('order/tests/helper.py', 'ONE = 1\n')
+        self.write('README.md', '# Billing\n')
+        found = self.prove(*control, code=3)
+        self.assertEqual((found['not-tested'], found['passed']), (['order/show.py'], []))
+        self.assertEqual(self.prove(*control, *self.config({'none': {'order/show.py': 'a demo'}}))['not-tested'], [])
+        line = self.config({'paths': {'order/show.py': ['tax/tests/test_price.py']}})
+        found = self.prove(*control, *line)
+        self.assertEqual([item['test'] for item in found['passed']], ['python3 tax/tests/test_price.py'])
+
+    def test_the_test_of_a_folder(self):
+        """It runs when anything in it changes, a command too; it proves a file only when it is given it."""
+        control = ('--change-control', CONTROL)
+        self.write('order/show.py', 'print(1)\n')
+        rules = {'order/': ['tax/tests/test_price.py', 'grep -c print', 'order/tests/gone.py']}
+        plan = json.loads(self.call('list', *control, '--json', *self.config({'paths': rules})))
+        self.assertEqual([item['test'] for item in plan['run']], ['grep -c print', 'python3 tax/tests/test_price.py'])
+        self.assertEqual((plan['not_tested'], plan['gone']), (['order/show.py'], ['order/: order/tests/gone.py']))
+        found = self.prove(*control, *self.config({'paths': {'order/': ['grep -c print {files}']}}))
+        self.assertEqual([item['test'] for item in found['passed']], ['grep -c print order/show.py'])
+
+    def test_a_check_of_a_file_that_fails(self):
+        """What change-control finds wrong in it stops the proof."""
+        self.write('README.md', '# Billing\n\n[a route of the site](/orders)\n')
+        self.write('web/tsconfig.app.json', '// the options of the app\n{}\n')
+        self.assertEqual(self.prove('--change-control', CONTROL)['checks'], [])
+        self.write('README.md', '# Billing\n\n[the api](api.md)\n')
+        self.assertIn('link to missing api.md', self.prove('--change-control', CONTROL, code=1)['checks'][0])
+
+    def test_nothing_changed(self):
+        """No test."""
+        self.assertEqual(self.list(), ([], {}))
+
+
+class Runners(unittest.TestCase):
+    """How one test file of a project runs."""
+
+    def test_the_nearest_folder_wins(self):
+        """And a file with a space stays one word."""
+        runners = [test_runners.parse(line) for line in ('. => all {path}', 'web/ => web {inside} {name}')]
+        for path, command in cases('the_nearest_folder_wins'):
+            self.assertEqual(test_runners.command_of(test_runners.UNKNOWN + path, runners), command)
+        self.assertIsNone(test_runners.command_of(test_runners.UNKNOWN + 'a/b.ts', runners[1:]))
+        self.assertEqual(test_runners.command_of('bash a.sh', []), 'bash a.sh')
+
+    def test_never_the_whole_suite(self):
+        """A line that names no file is refused."""
+        for line in cases('a_runner_of_the_whole_suite'):
+            self.assertRaises(ValueError, test_runners.parse, line)
+
+    def test_a_line_holds_every_test_with_none(self):
+        """In the clone it names, when there is more than one."""
+        for clones, lines, files, why in cases('a_line_holds_every_test_with_none'):
+            with self.subTest(lines=lines, files=files):
+                said = tests_of.runner_wrong(clones, lines, files)
+                self.assertEqual(bool(said), bool(why))
+                self.assertIn(why, said)
+
+
+class KindsOfProject(unittest.TestCase):
+    """What the configuration of the program says of each kind of project."""
+
+    def test_the_commands_of_each_kind(self):
+        """Of a change in a repository: its lint, its build and how one test of it runs."""
+        for name, (texts, changed, test, lint, built, run) in cases('commands_of_a_project').items():
+            config = tests_config.join(
+                tests_config.of_project([], ''), {'tools': {'node': 'N {root}', 'dotnet': 'D {root}'}}
+            )
+            known = projects.Projects(config, '/w', sorted(texts), texts.get)
+            with self.subTest(name):
+                self.assertEqual([item['test'] for item in known.lint(changed)[0]], lint)
+                self.assertEqual([item['test'] for item in known.build(changed)[0]], built)
+                self.assertEqual([item['test'] for item in known.test(test)[0]], run)
+
+    def test_the_errors_put_in_each_kind(self):
+        """The tool apart from the project, the lines that changed and the tests of the file."""
+        for name, (texts, tests, lines, commands, options, left) in cases('errors_put_in_a_project').items():
+            config = tests_config.join(
+                tests_config.of_project([], ''), {'tools': {'node': 'N {root}', 'dotnet': 'D {root}'}}
+            )
+            known = projects.Projects(config, '/w', sorted(texts), texts.get)
+            items, _missing, said = mutation.items_of(known, tests, lines, texts.get)
+            with self.subTest(name):
+                self.assertEqual(
+                    [item['test'][: len(one)] for item, one in zip(items, commands, strict=True)], commands
+                )
+                given = items[-1].get('options', {}) if items else {}
+                self.assertEqual({key: given[key] for key in options}, options)
+                self.assertEqual(said, left)
+
+    def test_every_survivor_has_its_answer(self):
+        """A better test, or why it does not matter."""
+        for lines, why in cases('answers_of_the_survivors'):
+            with self.subTest(lines=lines):
+                said = tests_of.answers_wrong(lines, ['1a a.ts:3: x became y', '2b a.ts:4: z became w'])
+                self.assertEqual(bool(said), bool(why), said)
+                self.assertIn(why, said)
+
+
+class Config(unittest.TestCase):
+    """What the languages and the project say of the tests."""
+
+    def test_the_place_of_each_language(self):
+        """Beside the file, or the nearest one elsewhere; never the test of another part."""
+        files = cases('files_of_the_languages')
+        config = tests_config.of_project([], 'billing-api')
+        for path, tests in cases('the_place_of_each_language'):
+            with self.subTest(path=path):
+                self.assertEqual(tests_config.by_language(path, config, files), tests)
+
+    def test_who_uses_a_file_leads_to_its_tests(self):
+        """The tests that import or name it, else those of the files that do; a file of the same name elsewhere does
+        not count, nor what is two steps away."""
+        texts = cases('texts_of_the_files')
+        config = tests_config.of_project([], 'billing-api')
+
+        def search(pattern):
+            return [path for path, text in texts.items() if re.search(pattern, text)]
+
+        for path, tests in cases('who_uses_a_file_leads_to_its_tests'):
+            with self.subTest(path=path):
+                self.assertEqual(tests_config.by_use(path, config, list(texts), search, texts.get), tests)
+
+    def test_the_project_comes_first(self):
+        """Its language over the one of the program, its lines added; another project has none of it."""
+        path = os.path.join(tempfile.mkdtemp(), 'new', 'tests-config.json')
+        for part in cases('what_a_project_keeps'):
+            tests_config.keep(path, 'billing-api', part)
+        config = tests_config.of_project([path], 'billing-api')
+        self.assertEqual(config['paths'], {'src/': ['a.test.ts', 'b.test.ts']})
+        self.assertEqual(config['runners'], {'web': 'c {path}'})
+        self.assertEqual(tests_config.by_language('a.go', config, ['a.check.go', 'a_test.go']), ['a.check.go'])
+        self.assertEqual(tests_config.needs_none('b.go', config), 'made by the build')
+        self.assertEqual(tests_config.of_project([path], 'other')['paths'], {})
+
+    def test_what_a_session_says_of_a_file(self):
+        """Each file has a test that is there, or a reason; never a command, nor a file that was not asked."""
+        clone = tempfile.mkdtemp()
+        with open(os.path.join(clone, 'a.test.ts'), 'w', encoding='utf-8'):
+            pass
+        for lines, why in cases('what_a_session_says_of_a_file'):
+            with self.subTest(lines=lines):
+                said = tests_of.proofs_wrong([clone], lines, ['a.yml', 'b.yml'])
+                self.assertEqual(bool(said), bool(why))
+                self.assertIn(why, said)
+
+
+class Judge(unittest.TestCase):
+    """The reasons, one by one."""
+
+    def test_each_kind_of_reason(self):
+        """Changed, by name, named, and one it does not know: when in doubt the test stays."""
+        changes = {'a/flow.py': 'A', 'b/run.sh': 'M'}
+        files = [*changes, 'c/flow.sh', 'c/test-flow.sh', 'c/test-all.sh', 'd/test-flow.sh', 'a/tests/test_flow.py']
+        for reason, test, kept in cases('each_kind_of_reason'):
+            with self.subTest(reason=reason, test=test):
+                self.assertEqual(selection.judge([reason], changes, test, files)[0], kept)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,246 @@
+{
+  "skill": "merge",
+  "purpose": "Take the works of this session, each into the branch it goes into, one at a time.",
+  "source": "workspace/rules/skills/merge/procedure.md",
+  "release": false,
+  "first": "find-work",
+  "states": {
+    "find-work": {
+      "who": "program",
+      "do": "Find the next work of this session that is ready to merge.",
+      "results": { "work": "check-steps", "none": "say-none", "all-merged": "ending", "refused": "say-refused" },
+      "saves": ["work", "clones", "branch"]
+    },
+    "check-steps": {
+      "who": "program",
+      "do": "A request with a step not done does not enter.",
+      "results": { "ready": "bring-base", "steps-left": "say-refused" }
+    },
+    "bring-base": {
+      "who": "program",
+      "do": "Bring the branch it goes into into the work.",
+      "results": { "updated": "changelog", "conflict": "resolve-conflict" }
+    },
+    "resolve-conflict": {
+      "who": "ai",
+      "do": "Resolve the conflict in the clone and commit it. One that changes a business rule is the person's: need-person.",
+      "allows": { "write-clone": null, "commit": null },
+      "results": { "resolved": "bring-base", "need-person": "ask-person" },
+      "proof": { "resolved": "clone-clean" }
+    },
+    "changelog": {
+      "who": "ai",
+      "do": "Write under \"## [Unreleased]\" of the CHANGELOG.md that covers what changed one line per change, what it is for the reader, never a list of files; create the file when it is missing. Commit it alone. not-needed: only plans and requests, or the form of a document, changed.",
+      "allows": { "write-clone": null, "commit": null },
+      "results": { "written": "list-tests", "not-needed": "list-tests" },
+      "proof": { "written": "changelog-written", "not-needed": "clone-clean" }
+    },
+    "list-tests": {
+      "who": "program",
+      "do": "List the tests of all the work, less the ones that passed on the same content.",
+      "results": { "some": "test", "none": "check", "too-long": "ask-tests", "no-runner": "find-runner", "not-tested": "choose-tests", "failed": "fix" },
+      "saves": ["tests"]
+    },
+    "find-runner": {
+      "who": "ai",
+      "do": "Nothing says how one test file of this project runs (no_runner). Read its README, its package file and its scripts, and give the command that runs ONE test file, as runner: \"<folder> => <command>\". folder: the one that holds those tests, or . for all of it. The command runs from the top of the repository and has {path} (the file from the top), {inside} (from that folder) or {name} (no folder, no extension). Never the one of the whole suite. It is asked once for each project. A name as tool:node or tool:dotnet asks how the project runs that tool, as runner: \"tool:node => <what comes before npm, npx or node>\", from the top of the repository, with {root} for the folder of the package: its own script or container, as its README says (bash scripts/node.sh --dir {root}); env -C {root} when it runs on the machine itself.",
+      "results": { "found": "save-runner", "need-person": "ask-person" },
+      "needs": { "found": ["runner"] },
+      "proof": { "found": "runner-valid" }
+    },
+    "save-runner": {
+      "who": "program",
+      "do": "Keep it for this project.",
+      "results": { "saved": "list-tests" },
+      "clears": ["runner", "no_runner"]
+    },
+    "choose-tests": {
+      "who": "ai",
+      "do": "No pattern of a language, no test and no line of the project reaches the files of not_tested: how to prove them is the only thing you decide about tests. For each one, write its test where the tests of that project are and commit it, then: written. Or give one line of proofs for every file of not_tested: \"<file> => <a test file that is there>\", or \"<file> => none: <why>\" when nothing in it can break. It is kept for the project, and never asked again: say each line in your last reply.",
+      "allows": { "write-clone": null, "commit": null },
+      "results": { "written": "list-tests", "answered": "save-proofs", "need-person": "ask-person" },
+      "needs": { "answered": ["proofs"] },
+      "proof": { "answered": "proofs-valid", "written": "clone-clean" },
+      "maxVisits": 3,
+      "over": "ask-person"
+    },
+    "save-proofs": {
+      "who": "program",
+      "do": "Keep it for this project.",
+      "results": { "saved": "list-tests" },
+      "saves": ["learned"],
+      "clears": ["proofs", "not_tested"]
+    },
+    "ask-tests": {
+      "who": "person",
+      "do": "The tests take more than 15 minutes. Run them, or only the ones you choose?",
+      "results": { "run": "test", "choose": "test" },
+      "needs": { "choose": ["tests"] }
+    },
+    "test": {
+      "who": "ai",
+      "do": "One call of prove installs what is missing, runs the lint, the build and all these tests, keeps each result and goes on by itself to the next step: give it a timeout of 600000, or run it in the background when time says more than 500 s. Call it again if it was cut: what passed does not run again. With the tests passed, it puts small errors in the lines that changed, and each one no test fails with survived. It leaves only the tests of suites, which never run whole: run each by run-test with the names of the cases of what changed, then prove again.",
+      "allows": { "prove": null, "run-test": "tests" },
+      "results": { "passed": "check", "failed": "fix", "barred": "ask-barred", "survived": "survivors" },
+      "needs": {
+        "failed": ["failures", "message"],
+        "barred": ["barred", "refusal"],
+        "survived": ["survivors"]
+      },
+      "proof": { "passed": "tests-recorded", "barred": "tests-barred" },
+      "clears": ["barred", "refusal", "broken"]
+    },
+    "survivors": {
+      "who": "ai",
+      "do": "Your tests pass, and still pass with each of these errors in the code that changed (survivors: its id, its place, and what the code became). Give one line of answers for each one. \"<id> => test\": you made better the test that should have seen it, and committed it; the errors are put again. \"<id> => none: <why>\": nothing anyone can see changes with it, or only the words of a message do; the reviewer judges each why, and it is never asked again. Never a test that only repeats the text of the code or reads its list from it, and never change the code so that the error has no place.",
+      "allows": { "write-clone": null, "commit": null },
+      "results": { "answered": "save-answers", "need-person": "ask-person" },
+      "needs": { "answered": ["answers"] },
+      "proof": { "answered": "answers-valid" },
+      "maxVisits": 3,
+      "over": "ask-person"
+    },
+    "save-answers": {
+      "who": "program",
+      "do": "Keep each why, and put the errors again where a test changed.",
+      "results": { "saved": "list-tests" },
+      "saves": ["explained"],
+      "clears": ["answers", "survivors"]
+    },
+    "ask-barred": {
+      "who": "person",
+      "do": "Show each barred test and the line of the protection: it proved nothing, and nothing enters with a test left to prove. run-again: the person removed what barred it, or ran it in a terminal, outside the session, with the command of run-test, which records it: give that command whole, never the bare test, whose pass nobody records. The list is made again, and what passed there is out of it. defect: it is the code, to fix.",
+      "allows": { "run-test": "barred" },
+      "results": { "run-again": "list-tests", "defect": "fix" },
+      "needs": { "defect": ["failures", "message"] }
+    },
+    "check": {
+      "who": "program",
+      "do": "The checks of the gate on the work: its own commits only, no secret, the lint, and the recorded tests.",
+      "results": { "passed": "find-range", "failed": "fix" },
+      "saves": ["shas"],
+      "clears": ["failures", "message"]
+    },
+    "fix": {
+      "who": "ai",
+      "do": "Read the code of the failure, fix it in the clone and commit it. Message says why it failed, and names its log. It was a protection (a hook, a guard, a permission) and not the code: barred, with the tests and the line that says so.",
+      "allows": { "write-clone": null, "commit": null },
+      "results": { "fixed": "list-tests", "barred": "ask-barred", "need-person": "ask-person" },
+      "needs": { "barred": ["barred", "refusal"] },
+      "proof": { "barred": "tests-barred", "fixed": "clone-clean" },
+      "maxVisits": 3,
+      "over": "ask-person"
+    },
+    "find-range": {
+      "who": "program",
+      "do": "What no review saw yet.",
+      "results": { "range": "review", "unseen": "read-tests", "nothing": "warnings" },
+      "saves": ["range"]
+    },
+    "read-tests": {
+      "who": "ai",
+      "do": "In the files of unseen no error could be put, so nothing says that their tests would see one. One qa agent (claude-opus-5-5, effort high) with no context reads whether those tests protect the rules and the criteria of the request: give it the rules, the criteria, the files and the command of read-diff, as it is, the only way it reads the change. Record it with record-agent. qa: what it answered, one --set for each finding, in its words, or the one line that says there is none. Any blocker of it: weak, and you correct it before the review. You do not agree with it: need-person, never protected.",
+      "allows": { "read-diff": null, "record-agent": null },
+      "results": { "protected": "review", "weak": "fix", "need-person": "ask-person" },
+      "needs": { "protected": ["qa"], "weak": ["findings"] },
+      "proof": { "protected": "qa-found-none" },
+      "maxVisits": 4,
+      "over": "ask-person"
+    },
+    "review": {
+      "who": "ai",
+      "do": "Have the range reviewed by one reviewer agent (claude-opus-5-5, effort medium) with no context: give it the range, the rules and the criteria of the request, qa, when there (what was read of the tests), audits (what the gate found that leaves the code) and what the person already decided, never your conclusion. Record it with record-agent. Write the command of read-diff, as it is, in its brief: it reads the change only by it, never by git, which would ask the person. It also judges each line of explained: an error put in the code that no test sees, and why it does not matter. A why that hides a test that is missing is a blocker.",
+      "allows": { "read-diff": null, "record-agent": null },
+      "results": { "approved": "warnings", "blocker": "fix" },
+      "needs": { "blocker": ["findings"] }
+    },
+    "warnings": {
+      "who": "ai",
+      "do": "Is there something only the person can decide: a problem you cannot solve, a hard rule or a flow it breaks? So is, always: something of audits or of the review that no request explains, a destruction outside this machine, and a branch that publishes to production when it moves. The warnings of the checks (notes) and of the review count only then; the others go in the closing.",
+      "results": { "none": "enter", "some": "ask-warnings" },
+      "needs": { "some": ["warnings"] }
+    },
+    "ask-warnings": {
+      "who": "person",
+      "do": "Decide each warning.",
+      "results": { "decided": "enter", "fix": "fix" }
+    },
+    "enter": {
+      "who": "program",
+      "do": "Move the branch to the commit the checks passed, on the order the person typed.",
+      "results": { "entered": "find-record", "moved": "bring-base", "refused": "say-refused" }
+    },
+    "find-record": {
+      "who": "program",
+      "do": "Where the work is recorded.",
+      "results": { "request": "write-execution", "draft": "write-record", "docs": "close-work" },
+      "saves": ["request"]
+    },
+    "write-execution": {
+      "who": "ai",
+      "do": "Append to the file of the request the section \"## Execution\": what was done with its commits, decisions, each criterion (proven, pending or failed), the tests and checks seen, the decision of each warning, and the errors put in the code: each line of explained, and what got none (not_mutated, broken). Only what was seen in this work.",
+      "allows": { "write-request": null },
+      "results": { "written": "record" },
+      "proof": { "written": "execution-written" }
+    },
+    "write-record": {
+      "who": "ai",
+      "do": "The work came from a text, with no request. Write its file at request, with a title, \"## Requested\" (the words of the person) and \"## Execution\" (what was done, its commits, the tests seen, each line of explained, and what got no error: not_mutated, broken). It is recorded already concluded. summary: one line. keywords: one --set each. focus: the project.",
+      "allows": { "write-request": null },
+      "results": { "written": "record" },
+      "needs": { "written": ["summary", "keywords", "focus"] },
+      "proof": { "written": "execution-written" }
+    },
+    "record": {
+      "who": "program",
+      "do": "Record the request as delivered in developer.",
+      "results": { "recorded": "close-work" }
+    },
+    "close-work": {
+      "who": "program",
+      "do": "Close the work, when nothing would be lost, and go to the next one.",
+      "results": { "closed": "find-work" },
+      "clears": ["shas", "titles", "range", "tests", "suites", "not_run", "not_mutated", "broken", "explained", "unseen", "qa", "findings", "audits", "notes", "request", "warnings"]
+    },
+    "ending": {
+      "who": "program",
+      "do": "Name the session for its end, and make the closing board with the telemetry.",
+      "results": { "ready": "close", "held": "ask-name" }
+    },
+    "ask-name": {
+      "who": "person",
+      "do": "The name this session should end with (held) is still of another session, already finished and open. closed: the person closed it (recommended). suffix: this one takes a number after the name.",
+      "results": { "closed": "ending", "suffix": "ending" }
+    },
+    "close": {
+      "who": "ai",
+      "do": "Get your final reply ready. It is board, in one text code block, as it is: only what is between < and > is yours to write, in the language of the person; the labels, the lines and the numbers stay, and a line you have nothing for goes. The summary is what the person reads: made has the commits of this work, and earlier the other works of this session, all of it told for who uses the project. Before the board, probes, when there, as they are, in a text code block. renamed, when there: do it first. Answer ready first; then it is your final reply.",
+      "results": { "ready": "end" }
+    },
+    "ask-person": {
+      "who": "person",
+      "do": "Ask what holds the work, with a recommendation.",
+      "results": { "answered": "@back" }
+    },
+    "say-none": {
+      "who": "ai",
+      "do": "Say this session has nothing ready to merge.",
+      "results": { "said": "end" }
+    },
+    "say-refused": {
+      "who": "ai",
+      "do": "Show the reasons of the refusal, and what is left. Never work around them.",
+      "results": { "said": "end" }
+    },
+    "end": {
+      "who": "program",
+      "do": "The flow ended: write your final reply now."
+    }
+  },
+  "never": [
+    { "id": "promote", "what": "Promote to qa or main, or deploy: only the person types those commands." },
+    { "id": "retest", "what": "Run a test that is not in the list: what passed on the same content is proven." },
+    { "id": "move-by-hand", "what": "Push or move developer, qa or main by hand." },
+    { "id": "release", "what": "Use a release of the development: a merge takes none." }
+  ]
+}

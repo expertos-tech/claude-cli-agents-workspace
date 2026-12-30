@@ -1,0 +1,27 @@
+{
+  "entry": "bash scripts/flow.sh",
+  "command": ["bash", "scripts/aiwp-cmds.sh"],
+  "data": ".work/flow",
+  "clones": ".work/clones",
+  "drafts": ".work/requests",
+  "custom": "custom",
+  "projects": "projects",
+  "testsConfig": "custom/tests-config.json",
+  "changeControl": "scripts/components/change-control/change-control.py",
+  "index": "scripts/index.py",
+  "settings": [".claude/settings.local.json", ".claude/settings.json"],
+  "sessionName": ["python3", "-I", "-B", "scripts/session-rename.py"],
+  "record": ["python3", "-I", "-B", "scripts/run-record.py"],
+  "probe": ["python3", "-I", "-B", "scripts/flow-probe.py"],
+  "promptLog": ["python3", "-I", "-B", "scripts/prompt-log.py", "sync", "--scan"],
+  "dockerFix": "python3 -I scripts/docker-network.py fix",
+  "requestFormat": "scripts/request-format.py",
+  "sessionClones": ["python3", "-I", "-B", "scripts/session-clones.py", "--root", ".", "--namespace", "aiwp", "--json"],
+  "commit": {
+    "types": ["feat", "fix", "docs", "refactor", "test", "chore", "perf", "build", "ci"],
+    "title": 72,
+    "last": "[#automatic-agent-commit]",
+    "never": ["co-authored-by", "generated with"]
+  },
+  "flows": { "request": "flows/request.json", "merge": "flows/merge.json", "new-request": "flows/new-request.json" }
+}

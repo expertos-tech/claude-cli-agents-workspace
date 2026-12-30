@@ -360,7 +360,10 @@ test_claude_md_excludes_of_the_custom_layer_reach_the_settings() {
 
 # The allow rules setup-claude.sh adds to the generated settings, one per line, in order (BR-2 of autonomous-work).
 core_allow() {
-  printf '%s\n' 'Edit(/.work/clones/**)' 'Bash(bash scripts/aiwp-cmds.sh open *)' 'Bash(bash scripts/aiwp-cmds.sh status)' \
+  printf '%s\n' 'Edit(/.work/clones/**)' 'Edit(/.work/requests/**)' 'Edit(/custom/requests/**)' \
+    'Bash(bash scripts/flow.sh *)' 'Bash(bash scripts/execute-before-commit.sh *)' \
+    'Bash(python3 -I -B scripts/run-record.py agent *)' 'Bash(python3 -I -B scripts/run-record.py agent-end *)' \
+    'Bash(bash scripts/aiwp-cmds.sh open *)' 'Bash(bash scripts/aiwp-cmds.sh status)' \
     'Bash(bash scripts/aiwp-cmds.sh status *)' 'Bash(bash scripts/aiwp-cmds.sh push *)' 'Bash(bash scripts/aiwp-cmds.sh up *)' \
     'Bash(bash scripts/aiwp-cmds.sh down *)' 'Bash(bash scripts/aiwp-cmds.sh index *)' \
     'Bash(bash scripts/aiwp-cmds.sh merged *)' 'Bash(bash scripts/aiwp-cmds.sh drop *)' \

@@ -29,6 +29,9 @@
     "deny": [
       "Edit(/.history/merge-orders/**)",
       "Edit(/.work/cache/**)",
+      "Edit(/.work/flow/**)",
+      "Bash(bash scripts/flow.sh free)",
+      "Bash(bash scripts/flow.sh free *)",
       "Edit(/logs/usage/**)",
       "Read(/custom/env/**)",
       "Edit(/custom/env/**)",
@@ -79,12 +82,32 @@
         ]
       },
       {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/flow.sh\" hook bash",
+            "timeout": 20
+          }
+        ]
+      },
+      {
         "matcher": "Write|Edit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/guard-write.sh\"",
             "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/flow.sh\" hook write",
+            "timeout": 20
           }
         ]
       },
@@ -165,6 +188,16 @@
         ]
       },
       {
+        "matcher": "resume|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/flow.sh\" hook session",
+            "timeout": 20
+          }
+        ]
+      },
+      {
         "matcher": "startup|resume|clear|compact|fork",
         "hooks": [
           {
@@ -189,6 +222,15 @@
         "hooks": [
           {
             "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/flow.sh\" hook stop",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
             "command": "[ -f \"$CLAUDE_PROJECT_DIR/.work/usage-log/on\" ] || { cat >/dev/null; exit 0; }; python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/usage-log.py\" hook \"$CLAUDE_PROJECT_DIR\"",
             "timeout": 10
           }
@@ -202,6 +244,15 @@
             "type": "command",
             "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/session-title.py\" \"$CLAUDE_PROJECT_DIR\"",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/flow.sh\" hook prompt",
+            "timeout": 300
           }
         ]
       },

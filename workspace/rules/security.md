@@ -46,9 +46,9 @@ Nothing else is shown or asked. Not a warning:
 - what the human asked for or already answered, at any step (the request, its plan, the conversation, a warnings board);
 - a rare or highly hypothetical case, an attack that needs someone writing code to escape the checks on purpose;
 - a gap an existing protection already covers;
-- a best practice, a hardening idea, hygiene. A small, obvious defect within the scope is fixed by the session and named in the `Done` line of its board, without asking; outside the scope it is dropped. The qa and the reviewer give it as a fix, apart from their warnings (`rules/review.md` "Report format").
+- a best practice, a hardening idea, hygiene. A small, obvious defect within the scope is fixed by the session and named in the `Commits` line of its board, without asking; outside the scope it is dropped. The qa and the reviewer give it as a fix, apart from their warnings (`rules/review.md` "Report format").
 
-No warning is the normal result of a change: with none, there is no warnings board, and the closing board says `Warnings: none`. Showing warnings is never a duty of the end of a task.
+No warning is the normal result of a change: with none, there is no warnings board, and the closing board has no `Warnings` line. Showing warnings is never a duty of the end of a task.
 
 Before any question or warnings board, read the original request and the answers already given again; ask only what can really cause an error; otherwise follow the rule asked for, unless it breaks the workspace (cases 2 and 3). Never ask again what was answered.
 

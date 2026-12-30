@@ -19,6 +19,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Flows of request, merge and new-request (minor)
+
+- Product: `/request`, `/merge` and `/new-request` run as flows of a program, which runs only the tests of what
+  changed, checks them by mutation at the merge and opens the closing board with a summary; a typed request works from
+  a draft. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-request`, `/caw-merge` and `/caw-new-request` follow the same steps, read from the product's
+  procedure, until the maintenance has a flow of its own.
+
 ### One command for the product and the maintenance (minor)
 
 - Product: `aiwp-cmds.sh` on the components' command, installed as `scripts/components/`; the work-branch record read

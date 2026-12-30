@@ -483,6 +483,72 @@
     },
     {
       "kind": "request",
+      "name": "2026-12-28-execution-flow",
+      "path": "maintainers/requests/dev/2026-12-28-execution-flow.md",
+      "status": "dev",
+      "summary": "a Python program in components/scripts that keeps each request's flow state and says the next step, never runs again a test that passed on unchanged content, and checks a request against the workspace's rules before it is saved",
+      "keywords": [
+        "execution-flow",
+        "deterministic",
+        "next step",
+        "flow state",
+        "test ledger",
+        "tests",
+        "rules check",
+        "contradiction",
+        "new-request",
+        "compaction"
+      ],
+      "created": "2026-12-28",
+      "since": "2026-12-29",
+      "history": [
+        {
+          "at": "2026-12-28T19:28:45Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-28T19:28:45Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        },
+        {
+          "at": "2026-12-28T19:29:10Z",
+          "event": "steps",
+          "from": null,
+          "to": "step1,step2,step3,step4,step5,step6,step7,step8,step9,step10"
+        },
+        {
+          "at": "2026-12-28T19:57:10Z",
+          "event": "steps",
+          "from": "step1,step2,step3,step4,step5,step6,step7,step8,step9,step10",
+          "to": ""
+        },
+        {
+          "at": "2026-12-29T21:43:38Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
+        }
+      ],
+      "subject": "tools",
+      "criticality": "high",
+      "priority": "high",
+      "target": "both",
+      "ready": true,
+      "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "6f1d0bf7183309f613cc5503188a0c985f898fdf"
+        }
+      ],
+      "steps": []
+    },
+    {
+      "kind": "request",
       "name": "accordion-motion",
       "path": "maintainers/requests/dev/accordion-motion.md",
       "status": "dev",

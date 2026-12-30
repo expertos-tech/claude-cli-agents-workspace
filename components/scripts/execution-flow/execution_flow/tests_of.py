@@ -1,0 +1,232 @@
+"""The tests of the clones of a work, by flow-tests.py: what the flows of /request and /merge share."""
+
+import json
+import os
+import subprocess
+import sys
+
+from . import test_runners, tests_config
+from .config import section
+from .ledger import Ledger
+from .projects import TOOL
+from .side import SideError, said
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PROGRAM, PROOF = os.path.join(HERE, 'flow-tests.py'), os.path.join(HERE, 'diff-proof.py')
+
+
+def call(side, command, clone, *arguments):
+    """A call of flow-tests.py on a clone."""
+    line = [sys.executable, '-I', '-B', PROGRAM, command, '--repo', clone, '--data', side.data, *arguments]
+    return subprocess.run(line, cwd=side.root, capture_output=True, text=True, check=False)
+
+
+def label(clones, clone, test):
+    """A test as the flow names it: with its clone in front when the work has more than one."""
+    return f'{os.path.basename(clone)}: {test}' if len(clones) > 1 else test
+
+
+def unlabel(clones, name):
+    """(clone, test) of a name the flow gave."""
+    if len(clones) == 1:
+        return clones[0], name
+    folder, _colon, test = name.partition(': ')
+    found = [clone for clone in clones if os.path.basename(clone) == folder]
+    if not found:
+        raise SideError(f'{name}: no clone of this work is named {folder}')
+    return found[0], test
+
+
+def project_of(clone):
+    """The project of a clone."""
+    return os.path.basename(clone).replace('--', '/')
+
+
+def learned(side, clone):
+    """The file with what a work learned of the tests of its projects, until its merge."""
+    return os.path.join(side.data, 'tests-config', f'{os.path.basename(os.path.dirname(clone))}.json')
+
+
+def with_config(side, clone):
+    """The options with what is said of the tests of the project of a clone."""
+    files = (side.path(side.config['testsConfig']), learned(side, clone))
+    return [*(word for path in files for word in ('--tests-config', path)), '--project', project_of(clone)]
+
+
+def list_all(side, clones, bases, by):
+    """The list of every clone, from its base, for who asks, the skill: (verdict, {tests, suites, not_run, no_runner,
+    not_tested, not_mutated, gone, message, time})."""
+    of_plan_too = ('no_runner', 'not_tested', 'not_mutated', 'gone')
+    data = {name: [] for name in ('tests', 'suites', 'not_run', 'message', *of_plan_too)}
+    seconds, unknown = 0, 0
+    for clone in clones:
+        options = (
+            '--change-control',
+            side.path(side.config['changeControl']),
+            '--base',
+            bases[clone],
+            '--by',
+            by,
+            '--json',
+        )
+        done = call(side, 'list', clone, *options, *with_config(side, clone))
+        if done.returncode:
+            raise SideError(said(done))
+        plan = json.loads(done.stdout)
+        seconds, unknown = seconds + plan['seconds'], unknown + len(plan['unknown'])
+        data['tests'] += [label(clones, clone, item['test']) for item in plan['run']]
+        data['suites'] += [
+            f'{label(clones, clone, item["test"])}: it runs only with the names of its cases, after it; changed: '
+            f'{", ".join(item["suite"]) or "what it tests"}'
+            for item in plan['run']
+            if 'suite' in item
+        ]
+        data['not_run'] += [f'{label(clones, clone, item["test"])}: {item["why"]}' for item in plan['skip']]
+        for name, of_plan in (('message', 'checks'), *((one, one) for one in of_plan_too)):
+            data[name] += [label(clones, clone, line) for line in plan[of_plan]]
+    data['time'] = f'about {seconds:.0f} s' + (f', and {unknown} never timed' if unknown else '')
+    for name, verdict in (('no_runner', 'no-runner'), ('message', 'failed'), ('not_tested', 'not-tested')):
+        if data[name]:
+            return verdict, data
+    long = seconds > section('tests')['askAfterMinutes'] * 60
+    return 'none' if not data['tests'] else 'too-long' if long else 'some', data
+
+
+def prove(side, clones, names, through):
+    """Runs the tests named; through(clone): what runs each. {passed, failed, barred, survived,
+    waiting, suites, not-mutated}, as diff-proof.py."""
+    found = {name: [] for name in ('passed', 'failed', 'barred', 'survived', 'waiting', 'suites', 'not-mutated')}
+    for clone in clones:
+        mine = [test for at, test in (unlabel(clones, name) for name in names) if at == clone]
+        if not mine:
+            continue
+        line = [sys.executable, '-I', '-B', PROOF, '--repo', clone, '--data', side.data, '--through', through(clone)]
+        done = subprocess.run(
+            [*line, '--json', '--only', *mine], cwd=side.root, capture_output=True, text=True, check=False
+        )
+        if done.returncode not in (0, 1, 3):
+            raise SideError(said(done))
+        answer = json.loads(done.stdout)
+        for kind in ('passed', 'failed', 'barred', 'survived'):
+            found[kind] += [{**item, 'test': label(clones, clone, item['test'])} for item in answer[kind]]
+        for kind in ('waiting', 'suites', 'not-mutated'):
+            found[kind] += [label(clones, clone, test) for test in answer[kind]]
+    return found
+
+
+def not_passed(side, clones, names):
+    """Why the tests named did not all pass on the content of now; '' when they did."""
+    whys = []
+    for name in names:
+        clone, test = unlabel(clones, name)
+        done = call(side, 'passed', clone, '--', test)
+        if done.returncode:
+            whys.append(said(done))
+    return '\n'.join(whys)
+
+
+def not_barred(side, clones, names, lines):
+    """Why the tests named were not all kept from running by what one of these lines says; '' when they were."""
+    whys = []
+    for name in names:
+        clone, test = unlabel(clones, name)
+        tries = [call(side, 'barred', clone, '--line', line, '--', test) for line in lines]
+        if all(done.returncode for done in tries):
+            whys.append(said(tries[0]))
+    return '\n'.join(whys)
+
+
+def answers_wrong(lines, survivors):
+    """Why these lines do not answer each of these survivors, "<id> <place>", and no other; '' when they do."""
+    given = [line.partition(' => ') for line in lines]
+    for name, _arrow, what in given:
+        if what.strip() != 'test' and not what.startswith('none:'):
+            return f'"{name}": "<id> => test", once a test was made better, or "<id> => none: <why>"'
+        if what.startswith('none') and not what.partition(':')[2].strip():
+            return f'"{name}": say why it does not matter'
+    names, mine = {one.split()[0] for one in survivors}, {name.strip() for name, _arrow, _what in given}
+    if mine - names:
+        return f'no survivor of this step: {", ".join(sorted(mine - names))}'
+    return f'nothing said of {", ".join(sorted(names - mine))}' if names - mine else ''
+
+
+def keep_answers(side, lines, survivors):
+    """Keeps why the survivors of a line with none do not matter: they are never asked again. Each one, as said."""
+    places = {one.split()[0]: one.partition(' ')[2] for one in survivors}
+    whys = {
+        name.strip(): what.partition(':')[2].strip()
+        for name, _arrow, what in (line.partition(' => ') for line in lines)
+        if what.startswith('none')
+    }
+    Ledger(side.data).answer({name: {'what': places[name], 'why': why} for name, why in whys.items()})
+    return [f'{places[name]}: {why}' for name, why in whys.items()]
+
+
+def runner_wrong(clones, lines, files):
+    """Why these lines are not how one test file of each of these files runs; '' when they are."""
+    given = {clone: [] for clone in clones}
+    try:
+        for line in lines:
+            clone, line = unlabel(clones, line)
+            given[clone].append(test_runners.parse(line))
+    except (ValueError, SideError) as error:
+        return str(error)
+    left = []
+    for name in files:
+        clone, path = unlabel(clones, name)
+        if path.startswith(TOOL):
+            held = path in dict(given[clone])
+        else:
+            held = test_runners.command_of(test_runners.UNKNOWN + path, given[clone]) is not None
+        if not held:
+            left.append(name)
+    return f'no line of these is for {", ".join(left)}' if left else ''
+
+
+def keep_runners(side, clones, lines):
+    """Keeps how one test file of each project runs."""
+    for line in lines:
+        clone, line = unlabel(clones, line)
+        folder, command = test_runners.parse(line)
+        part = {'tools': {folder[len(TOOL) :]: command}} if folder.startswith(TOOL) else {'runners': {folder: command}}
+        tests_config.keep(learned(side, clone), project_of(clone), part)
+
+
+def read_proof(clones, line):
+    """(clone, file, its test, '') or (clone, file, '', why it needs none) of "<file> => <test file>" or "<file> =>
+    none: <why>"; SideError when the line is neither, or its test is not in the clone."""
+    clone, line = unlabel(clones, line)
+    path, arrow, test = (part.strip() for part in line.partition(' => '))
+    if not arrow or not test:
+        raise SideError(f'"{line}" is not "<file> => <test file>" nor "<file> => none: <why>"')
+    if test.startswith('none'):
+        why = test.partition(':')[2].strip()
+        if not why:
+            raise SideError(f'"{line}": say why it needs no test')
+        return clone, path, '', why
+    inside = os.path.normpath(test)
+    if inside.startswith(('/', '..')) or not os.path.isfile(os.path.join(clone, inside)):
+        raise SideError(f'"{line}": {test} is no file of the clone')
+    return clone, path, inside, ''
+
+
+def proofs_wrong(clones, lines, files):
+    """Why these lines do not say how each of these files, and no other, is proven; '' when they do."""
+    try:
+        said_of = {
+            label(clones, clone, path) for clone, path, _test, _why in (read_proof(clones, one) for one in lines)
+        }
+    except SideError as error:
+        return str(error)
+    other, left = sorted(said_of - set(files)), [name for name in files if name not in said_of]
+    if other:
+        return f'not in not_tested: {", ".join(other)}'
+    return f'nothing said of {", ".join(left)}' if left else ''
+
+
+def keep_proofs(side, clones, lines):
+    """Keeps how each of these files is proven, for the project."""
+    for line in lines:
+        clone, path, test, why = read_proof(clones, line)
+        part = {'paths': {path: [test]}} if test else {'none': {path: why}}
+        tests_config.keep(learned(side, clone), project_of(clone), part)

@@ -1,0 +1,155 @@
+{
+  "*": {
+    "kinds": [
+      {
+        "tool": "node",
+        "manifest": "package.json",
+        "files": [
+          "*.ts",
+          "*.tsx",
+          "*.js",
+          "*.jsx",
+          "*.mjs",
+          "*.cjs",
+          "*.vue",
+          "*.astro",
+          "*.html",
+          "*.css",
+          "*.scss",
+          "*.json"
+        ],
+        "install": {"makes": "node_modules/.package-lock.json", "from": "package-lock.json", "run": "npm ci --no-audit --no-fund"},
+        "lint": [
+          {
+            "when": "\"eslint\"",
+            "files": ["*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.vue", "*.astro", "*.html"],
+            "run": "npx eslint --no-warn-ignored {files}"
+          },
+          {"when": "\"prettier\"", "run": "npx prettier --check --ignore-unknown {files}"},
+          {"when": "\"lint\": \"[^\"]*\\btsc\\b", "files": ["*.ts", "*.tsx"], "run": "npx tsc --noEmit"}
+        ],
+        "build": [
+          {"when": "\"build\"\\s*:", "run": "npm run build"},
+          {"when": "\"typescript\"", "run": "npx tsc --noEmit"}
+        ],
+        "test": [
+          {"uses": "[\"']node:test[\"']", "run": "node --test {path}"},
+          {"when": "\"@angular/build\"", "run": "npx ng test --no-watch --no-coverage --include {path}"},
+          {"when": "\"vitest\"", "run": "npx vitest run --coverage.enabled=false {path}"},
+          {"when": "\"jest\"", "run": "npx jest --coverage=false --runTestsByPath {path}"}
+        ],
+        "mutation": {
+          "files": ["*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.vue"],
+          "not": ["\\.d\\.ts$"],
+          "changed": "lines",
+          "mostLines": 100,
+          "makes": "node_modules/.cache/mutation/node_modules/.package-lock.json",
+          "install": "npm install --prefix node_modules/.cache/mutation --no-audit --no-fund --ignore-scripts @stryker-mutator/core@10.3.0",
+          "run": "node node_modules/.cache/mutation/run.mjs run node_modules/.cache/mutation/{id}.json",
+          "config": "node_modules/.cache/mutation/{id}.json",
+          "report": "node_modules/.cache/mutation/{id}.report.json",
+          "leaves": ".flow-mutation",
+          "options": {
+            "testRunner": "command",
+            "reporters": ["json"],
+            "concurrency": 4,
+            "cleanTempDir": "always",
+            "allowConsoleColors": false,
+            "logLevel": "warn"
+          }
+        }
+      },
+      {
+        "tool": "dotnet",
+        "manifest": "*.sln*",
+        "files": ["*.cs", "*.csproj", "*.props", "*.targets", "*.razor"],
+        "lint": [{"files": ["*.cs"], "run": "dotnet format {manifest} --verify-no-changes --include {files}"}],
+        "build": [{"run": "dotnet build {manifest} --nologo -v quiet"}]
+      },
+      {
+        "tool": "dotnet",
+        "manifest": "*.csproj",
+        "files": ["*.cs"],
+        "test": [
+          {
+            "run": "dotnet test {manifest} --no-build --nologo -v quiet --logger 'console;verbosity=normal' -p:CollectCoverage=false --filter FullyQualifiedName~.{name}.",
+            "names": "FullyQualifiedName~.{name}."
+          }
+        ],
+        "mutation": {
+          "files": ["*.cs"],
+          "changed": "characters",
+          "project": "*.csproj",
+          "mostLines": 400,
+          "makes": "obj/mutation/tool/dotnet-stryker",
+          "install": "dotnet tool install dotnet-stryker --version 5.2.0 --tool-path obj/mutation/tool",
+          "run": "obj/mutation/tool/dotnet-stryker -f obj/mutation/{id}.json -O obj/mutation/out --skip-version-check",
+          "config": "obj/mutation/{id}.json",
+          "report": "obj/mutation/out/reports/mutation-report.json",
+          "leaves": "obj/mutation/out/logs",
+          "options": {"reporters": ["json"], "concurrency": 4}
+        }
+      },
+      {
+        "tool": "go",
+        "manifest": "go.mod",
+        "files": ["*.go"],
+        "lint": [{"run": "go vet ./..."}],
+        "build": [{"run": "go build ./..."}]
+      },
+      {
+        "tool": "python",
+        "manifest": "pyproject.toml",
+        "files": ["*.py"],
+        "lint": [{"when": "\\bruff\\b", "run": "python3 -m ruff check {files}"}]
+      }
+    ],
+    "languages": [
+      {"files": ["*.go"], "tests": ["{dir}/{name}_test.go"]},
+      {"files": ["*.d.ts"], "none": "only types: the build reads them"},
+      {
+        "files": ["*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.vue", "*.astro"],
+        "tests": [
+          "{dir}/{name}.spec{ext}",
+          "{dir}/{name}.test{ext}",
+          "{dir}/{name}.spec.ts",
+          "{dir}/{name}.test.ts",
+          "**/{name}.spec{ext}",
+          "**/{name}.test{ext}",
+          "**/{name}.test.ts"
+        ],
+        "imports": "[\"'](?P<path>[^\"']*/{name}(\\.[a-z]+)?)[\"']"
+      },
+      {
+        "files": ["*.html", "*.css", "*.scss"],
+        "tests": ["{dir}/{name}.spec.ts", "{dir}/{name}.test.ts"],
+        "none": "how it looks: the review and the browser judge it"
+      },
+      {"files": ["I[A-Z]*.cs"], "tests": ["**/{name}Tests.cs"], "none": "a contract: the compiler checks it"},
+      {"files": ["*.cs"], "tests": ["**/{name}Tests.cs", "**/{name}Test.cs"], "names": "\\b{name}\\b"},
+      {"files": ["*.csproj", "*.props", "*.targets", "*.sln", "*.slnx"], "none": "the build reads it"},
+      {"files": ["*.tf", "*.tfvars", "*.hcl"], "none": "no test: its plan is read before it is applied"},
+      {"files": ["*.py"], "tests": ["{dir}/test_{name}.py", "{dir}/{name}_test.py", "**/test_{name}.py"]},
+      {"files": ["*.sh", "*.bash"], "tests": ["{dir}/test-{name}.sh", "**/test-{name}.sh"]},
+      {"files": ["*.md"], "none": "change-control checks its links"},
+      {"files": ["*.json"], "none": "change-control checks that it can be read"},
+      {
+        "files": ["*.txt", "*.svg", "*.png", "*.jpg", "*.ico", "*.webp", "*.woff2", "*.lock", "*.example"],
+        "none": "no code"
+      },
+      {
+        "files": [
+          ".gitignore",
+          ".gitattributes",
+          ".editorconfig",
+          ".dockerignore",
+          ".prettierignore",
+          ".prettierrc",
+          ".npmrc",
+          "LICENSE"
+        ],
+        "none": "no code"
+      }
+    ]
+  }
+}

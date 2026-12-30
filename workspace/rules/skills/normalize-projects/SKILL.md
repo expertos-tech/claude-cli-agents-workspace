@@ -167,7 +167,7 @@ projects only when the person gives it so. Every other rule of this skill holds.
 - **Its own subagents:** a project subagent that cannot launch the four analysts of stage 1 step 3 or the
   `docs-writer` of step 5.3 (the platform does not let it) returns there; this session launches them with the same
   briefs, within the 4 at once, and resumes that same subagent with what they return, as `/merge` does for its review
-  (`rules/skills/merge/SKILL.md` "Several works").
+  (`rules/skills/merge/procedure.md` "Several works").
 - **The rounds:** the person answers in rounds, each one reply with one block per project:
   1. **Analysis.** The subagents run stage 1 steps 1 to 4 and return the findings. This session writes each plan and
      commits it in `custom/` by path (step 5), one project at a time, then asks the approval round of step 6 for every
@@ -189,10 +189,10 @@ projects only when the person gives it so. Every other rule of this skill holds.
   session's, unchanged, one POC at a time, after its approval; its clone of the repository of the POCs is among those
   the end offers to `/merge`.
 - **The end**, once every project reached step 8 or stopped: one offer of `/merge` for all of them (step 9). It takes
-  every normalization clone of this session (`rules/skills/merge/SKILL.md` "Which work"), each with its plan as its
+  every normalization clone of this session (`rules/skills/merge/procedure.md` "Which work"), each with its plan as its
   request and its own test command, or `--untested` where the person chose it in step 6. A project stopped at step 6
   is named in the offer as not ready: `/merge` lists its clone too, the gate refuses it with no marker (never added
-  there), and the person leaves it out at the question of that problem (`rules/skills/merge/SKILL.md` "Several
+  there), and the person leaves it out at the question of that problem (`rules/skills/merge/procedure.md` "Several
   works"). After that `/merge`, steps 10 and 11 for each
   project it merged, one at a time. The summary and the alerts below: per project, in one reply.
 

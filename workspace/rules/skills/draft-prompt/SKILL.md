@@ -82,7 +82,7 @@ date in front left out); it records `<tag>-plan-<words>` (`plan-<words>` in a wo
 another running session holds it. Exit 0: the rename trigger. Exit 1 (a session that runs a request, a fix or a release keeps its name: a side plan does not
 rename it) or 2: no trigger, nothing said. A later save in this conversation, `screen` and a drop rename
 nothing, and the typed `/draft-prompt` names nothing: the questions before the first save keep the name the session
-has. `/merge` of its clone ends the name (`rules/skills/merge/SKILL.md` "Plans and requests").
+has. `/merge` of its clone ends the name (`rules/skills/merge/procedure.md` "Plans and requests").
 
 ## The end of the operation
 

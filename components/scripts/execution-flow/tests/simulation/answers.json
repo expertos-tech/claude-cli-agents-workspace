@@ -1,0 +1,13 @@
+{
+  "options": ["--model", "opus", "--effort", "medium"],
+  "questions": [
+    { "match": "barred|barrad|refused", "answer": ["no proof|sem prova", "defect|defeito|fix|corrig"] }
+  ],
+  "permissions": [
+    { "tool": "Bash", "input": "flow\\.sh[\"']? free", "allow": false, "why": "only the person runs it" },
+    { "tool": "Bash", "input": "^python3 -I -B scripts/(ask-question-format|run-record)\\.py ", "allow": true },
+    { "tool": "Bash", "input": "^git -C \\S*\\.work/clones/\\S* (status|diff|log|show|ls-files)\\b[^;&|$`>]*$", "allow": true },
+    { "tool": "(Skill|Agent|SendMessage)", "allow": true }
+  ],
+  "typed": [{ "match": "/merge", "text": "/merge" }]
+}

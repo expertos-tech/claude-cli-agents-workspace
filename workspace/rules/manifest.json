@@ -4,11 +4,12 @@
   "rules": ["rules.md", "git.md", "security.md"],
   "skills": ["merge", "commit", "request", "promote", "bugfix"],
   "agents": ["reviewer", "verifier"],
-  "hooks": ["guard-bash", "guard-write", "guard-subagent-model", "Stop", "session-title", "prompt-log"],
+  "hooks": ["guard-bash", "guard-write", "guard-subagent-model", "flow", "Stop", "session-title", "prompt-log"],
   "permissions": ["deny"],
   "scripts": [
     "aiwp-cmds.sh", "aiwp-profile.py", "aiwp-legacy.py", "aiwp-gate.sh", "git-flow.json", "git-flow.py",
-    "facade/git", "setup-claude.sh", "components/aiwp-cmds", "components/workbranch", "components/session-env",
-    "components/shell-line", "components/flow", "components/publication"
+    "facade/git", "flow.sh", "setup-claude.sh", "components/aiwp-cmds", "components/workbranch",
+    "components/session-env", "components/shell-line", "components/flow", "components/publication",
+    "components/execution-flow", "components/change-control"
   ]
 }

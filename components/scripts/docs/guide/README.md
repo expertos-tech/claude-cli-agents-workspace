@@ -5,6 +5,7 @@ changes that script. Every path written `./...` on these pages and in the README
 `components/scripts/`. Who runs them: [./README.md](../../README.md).
 
 - [./docs/guide/change-control.md](change-control.md): `./change-control/change-control.py`, what a change needs.
+- [./docs/guide/execution-flow.md](execution-flow.md): `./execution-flow/execution-flow.py`, the next step of a skill.
 - [./docs/guide/flow.md](flow.md): `./flow/flow.py`, the git flow program, from a table.
 - [./docs/guide/flow-verdict.md](flow-verdict.md): `./flow-verdict/flow-verdict.py`, the flow's verdict on a git
   command line.

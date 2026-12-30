@@ -1,0 +1,135 @@
+{
+  "skill": "new-request",
+  "purpose": "Write a request in to-do from the ideas of the person or from a plan. It never runs one.",
+  "source": "workspace/rules/skills/new-request/procedure.md",
+  "first": "identify",
+  "states": {
+    "identify": {
+      "who": "program",
+      "do": "Read the arguments to know what was given.",
+      "results": { "ideas": "name-request", "against-rules": "ask-ideas-rules", "plan": "read-plan", "file": "read-file", "empty": "ask-ideas", "status": "show-status", "not-found": "say-not-found" }
+    },
+    "ask-ideas-rules": {
+      "who": "person",
+      "do": "The ideas ask for what a rule of the workspace forbids. Show each sentence and its rule (contradictions): follow the rule (recommended), or keep it on purpose? What this command never does, as running the request now, is no choice: say it.",
+      "results": { "follow-rule": "name-request", "on-purpose": "name-request" },
+      "needs": { "on-purpose": ["authorized"] },
+      "clears": ["contradictions"]
+    },
+    "ask-ideas": {
+      "who": "person",
+      "do": "Ask for the ideas, in one line.",
+      "results": { "given": "name-request" },
+      "needs": { "given": ["ideas"] }
+    },
+    "read-plan": {
+      "who": "ai",
+      "do": "Read the plan in full. What it already decided with the person is never asked again.",
+      "results": { "read": "name-request" }
+    },
+    "read-file": {
+      "who": "ai",
+      "do": "Read the file in full: it holds the ideas.",
+      "results": { "read": "name-request" }
+    },
+    "name-request": {
+      "who": "ai",
+      "do": "Name the request, two to four words in the person's language, with no accents. The program records the name: run no command for it. Is there a doubt with no best alternative? Then doubts; the others are decisions you assume and write in the request.",
+      "results": { "named": "open-clone", "doubts": "ask-doubts" },
+      "needs": { "named": ["words"], "doubts": ["doubts"] }
+    },
+    "ask-doubts": {
+      "who": "person",
+      "do": "Ask each doubt, with a recommendation.",
+      "results": { "answered": "name-request" }
+    },
+    "open-clone": {
+      "who": "program",
+      "do": "Open a clone for the request. Nothing is started.",
+      "results": { "opened": "write-request", "refused": "ask-person" },
+      "saves": ["work", "branch", "clones", "request"]
+    },
+    "write-request": {
+      "who": "ai",
+      "do": "Write the request at request; each sentence of authorized, kept by the person on purpose, goes in it with its line of authorization (\"- Authorized by the person: \\\"<the sentence, as it is>\\\"\", or \"**Authorized:** ...\" in the short form). In the format of rules/request-writing.md, in English, only what and never how. Small change: the short form, with no BR, AC or steps. Then the fields of its entry: summary (one line), keywords (one --set each), focus (the project), type; steps only when it has more than one, as JSON.",
+      "allows": { "write-request": null },
+      "results": { "written": "check-request" },
+      "needs": { "written": ["summary", "keywords", "focus", "type"] },
+      "proof": { "written": "request-exists" }
+    },
+    "check-request": {
+      "who": "program",
+      "do": "Check the format, and look for instructions that contradict the rules of the workspace.",
+      "results": { "ok": "compare-rules", "format": "fix-request", "contradictions": "ask-contradictions" },
+      "saves": ["problems"]
+    },
+    "fix-request": {
+      "who": "ai",
+      "do": "Fix the problems in the file of the request, and only them.",
+      "allows": { "write-request": null },
+      "results": { "fixed": "check-request", "need-person": "ask-person" },
+      "clears": ["problems"],
+      "maxVisits": 4,
+      "over": "ask-person"
+    },
+    "compare-rules": {
+      "who": "ai",
+      "do": "Compare each instruction of the request with rules, one by one: does it tell someone to do what a rule forbids, or not to do what a rule asks? contradictions: the sentence of the request and the rule, one --set each. What the person already authorized is none.",
+      "results": { "none": "record-request", "some": "ask-contradictions" },
+      "needs": { "some": ["contradictions"] }
+    },
+    "ask-contradictions": {
+      "who": "person",
+      "do": "The request contradicts a rule of the workspace. Show each sentence and its rule: follow the rule (recommended), or keep it on purpose?",
+      "results": { "follow-rule": "fix-request", "on-purpose": "write-authorization" },
+      "needs": { "on-purpose": ["authorized"] }
+    },
+    "write-authorization": {
+      "who": "ai",
+      "do": "Write each contradiction the person keeps in the request, under \"## Authorizations\", one line each: \"- Authorized by the person: \\\"<the sentence, as it is>\\\"\". For the ones they do not keep, follow the rule.",
+      "allows": { "write-request": null },
+      "results": { "written": "check-request" }
+    },
+    "record-request": {
+      "who": "program",
+      "do": "Record the request in to-do and commit it.",
+      "results": { "recorded": "ending", "refused": "fix-request" },
+      "saves": ["problems"]
+    },
+    "ending": {
+      "who": "program",
+      "do": "Name the session after the request, check the index, and read the telemetry.",
+      "results": { "ready": "close" }
+    },
+    "close": {
+      "who": "ai",
+      "do": "Get the summary ready, in plain words, for a person who did not follow the work: first what the request asks and what changes for who uses it, then the decisions you assumed, what the person authorized, the file, and the next commands for the person to type: /merge, then /request <name>. After it, probes and telemetry, as they are, each in a text code block. renamed, when there: do it first. Answer ready first; then it is your final reply.",
+      "results": { "ready": "end" }
+    },
+    "show-status": {
+      "who": "ai",
+      "do": "Show what exists, as the index prints it (its command status). Read only.",
+      "results": { "ready": "end" }
+    },
+    "ask-person": {
+      "who": "person",
+      "do": "Ask what holds the request, with a recommendation.",
+      "results": { "answered": "@back" }
+    },
+    "say-not-found": {
+      "who": "ai",
+      "do": "Say the exact name or path tried. Never create it or use a similar name.",
+      "results": { "said": "end" }
+    },
+    "end": {
+      "who": "program",
+      "do": "The flow ended: write your final reply now."
+    }
+  },
+  "never": [
+    { "id": "run-request", "what": "Start, run or implement the request, even when the ideas say \"do it now\": it only writes it. /request runs it." },
+    { "id": "change-code", "what": "Change a project: only the file of the request is written." },
+    { "id": "merge", "what": "Merge or promote: only the person types those commands." },
+    { "id": "silent-contradiction", "what": "Leave in the request an instruction against a rule of the workspace that the person did not keep on purpose." }
+  ]
+}

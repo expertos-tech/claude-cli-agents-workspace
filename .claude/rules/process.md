@@ -147,8 +147,9 @@ The requests and plans of `maintainers/` are indexed: `workspace/rules/index.md`
   (`bash scripts/caw-work.sh run <work> -- bash scripts/caw-work.sh index steps-left <name>`, exit 1) offers that step,
   `➜ Next: /caw-request <name> (<step id>, <effort>)`, never `/caw-merge`, and `Left:` names each step left with its
   effort; the board of its last step offers `/caw-merge`.
-- The closing board of a stage and of `/caw-merge` and any "next request" line offer the request of
-  `bash scripts/caw-work.sh index next`, never one in `doing` (the in-progress view, on `developer` or on a work
+- The closing board of a stage and of `/caw-merge` and any "next request" line offer the next free request of the same
+  group as the one that ended, its `subject` (`maintainers/groups.json`), the first of it in
+  `bash scripts/caw-work.sh index next --all`; none there: they say so. Never one in `doing` (the in-progress view, on `developer` or on a work
   branch of `origin`: `bash scripts/caw-work.sh index status --doing`):
   `Left` and `➜ Next` name each one `<name> in progress: <work>`, the work from its `request=` line of
   `bash scripts/caw-work.sh status` (none: `<name> in progress: no open work`), the words `in progress:` in English like
@@ -162,20 +163,24 @@ The requests and plans of `maintainers/` are indexed: `workspace/rules/index.md`
   decided every one; here `fix` is committed in the clone, and `request` is a request in `to-do` (`ready=true`),
   recorded with `index add request` in the clone and committed there with its file.
 - End with the closing board, the last thing of the reply with the footer of the execution record right below it, in
-  the same code block (`workspace/rules/operation-end.md` "The footer"): it is the delivery report. Its labels stay as
-  below; the
+  the same code block (`workspace/rules/operation-end.md` "The footer"): it is the delivery report. The summary comes
+  first, and a line with nothing to say is left out. Its labels stay as below; the
   values are in the language of the conversation. A stage that cannot finish writes where it stopped into the request
   first (step 4), the decisions of the warnings board among them, and the board names it.
 
 ```text
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 STAGE CLOSED: <request> — <stage>
-Done:       <what changed: commits (sha, title), branch pushed; the small fixes made>
+
+<summary, for a person who did not follow the work, 3 to 6 short lines in plain words: what was asked, what was done in
+ this session, what changes for who uses it, what they have to do now; no file, no command, no commit>
+
+Commits:    <sha and title of each, branch pushed; the small fixes made>
 Verified:   <the tests execute-before-commit.sh named: passed or failed, each in the footer; each skip named>
-Left:       <next stages, with effort | /caw-merge | <name> in progress: <work> | nothing>
-Pending:    <decisions for the owner, findings, refused push | none>
-Warnings:   <the decision of each warning of the board: W-1 accept, W-2 fix in <sha>, W-3 request <file> | none>
-Request:    <its path, from index show> | .work/request.md | none
+Left:       <next stages, with effort | /caw-merge | <name> in progress: <work>>
+Pending:    <decisions for the owner, findings, refused push>
+Warnings:   <the decision of each warning of the board: W-1 accept, W-2 fix in <sha>, W-3 request <file>>
+Request:    <its path, from index show> | .work/request.md
 ➜ Next: <the command to run, and where: /caw-merge from the clone, /caw-request <the name of index next>>[; <name> in progress: <work>, each request in doing]
 
 ━━━ TESTS: <branch> ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

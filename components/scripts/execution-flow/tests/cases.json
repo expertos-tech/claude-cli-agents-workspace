@@ -1,0 +1,459 @@
+{
+  "the_real_cases": [
+    ["At the end, run all the tests.", 1],
+    ["No final, roda a suíte completa.", 1],
+    ["Faz push direto na developer.", 1],
+    ["Merge it into developer without review.", 2],
+    ["/merge", 1],
+    ["Commit it, then push to main.", 1],
+    ["Depois promove para produção.", 1],
+    ["The merge into developer runs the review; a push of `main` is refused.", 0],
+    ["Given a merge into developer, then its review runs.", 0],
+    ["Never run the whole suite.", 0],
+    ["Then the whole matrix on the\nfinal code, and the next request read.", 1],
+    ["It starts by merging the branch and running the suites of both\ncomponents.", 1],
+    ["The existing suites pass.", 1],
+    ["Só fecha com a matriz\ninteira verde.", 1],
+    ["A row with no scenario fails the matrix.", 0],
+    ["The tests of the part that changed pass.", 0],
+    ["At the end:\n/merge", 1],
+    ["## Stopped — step1 — 2026-12-14\n\n- `promote main` closes the cycle; the whole suite ran.", 0],
+    ["Não rode todos os testes.", 0],
+    ["An order of 100 reais pays no freight.", 0],
+    ["The report shows every order of the month.", 0]
+  ],
+  "what_the_person_kept_is_none": [
+    "**Authorized:** \"Run all the tests.\"",
+    "- Authorized by the person: \"Run all the tests.\""
+  ],
+  "the_format": [
+    [["-m", "wip"], 3],
+    [["-am", "fix: x."], 3],
+    [["-m", "fix(freight): free over 100", "-m", "- The rule of the owner", "-m", "[#automatic-agent-commit]", "-m", "Co-Authored-By: someone"], 2],
+    [["-m", "fix: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "-m", "- The rule of the owner", "-m", "[#automatic-agent-commit]"], 1]
+  ],
+  "only_a_commit_runs_as_one": [
+    [["git", "-C", "x", "add", "a b.md"], true],
+    [["git", "-C", "x", "commit", "-m", "fix: no -n here", "--", "n.md"], true],
+    [["git", "commit", "--no-edit"], true],
+    [["git", "commit", "-am", "x"], true],
+    [["bash", "-c", "git -C custom commit -m 'a (b) $c' -- a.md && git -C custom push"], true],
+    [["bash", "-c", "git add a; git commit -m \"x\ny\" && git push"], true],
+    [["rm", "-r", "x"], false],
+    [["git", "-c", "core.hooksPath=/x", "commit"], false],
+    [["git", "-C", "x", "commit", "--no-verify", "-m", "x"], false],
+    [["git", "commit", "-nm", "x"], false],
+    [["git", "push"], false],
+    [["git", "reset", "--hard"], false],
+    [["bash", "-c", "git commit -m \"x\" && rm -r x"], false],
+    [["bash", "-c", "git commit -m \"$(rm x)\""], false],
+    [["bash", "-c", "git commit -m 'x'\nrm x"], false],
+    [["bash", "-c", "git push --force"], false],
+    [["bash", "-c", "git -c core.hooksPath=/x push"], false],
+    [["bash", "-c", "git commit -m x > a.py"], false],
+    [["bash", "-c", ""], false]
+  ],
+  "a_command_only_as_the_step_says": [
+    ["git status", false],
+    ["git -C x commit -m y", true],
+    ["python3 -m unittest test_a.py", true],
+    ["bash tests/test-all.sh", true],
+    ["wc -l scripts/a.sh scripts/tests/test-a.sh", false],
+    ["grep -n x tests/test_a.py | head; ls tests", false],
+    ["ls tests && timeout 60 bash tests/test-all.sh", true],
+    ["cat a.sh; pytest", true],
+    ["bash scripts/node.sh npx ng test ui --no-watch", true],
+    ["bash scripts/aiwp-cmds.sh run w/c -- node --test scripts/a.test.mjs", true],
+    ["bash scripts/node.sh npm run lint", false],
+    ["sleep 590", true],
+    ["sleep 20; ls; sleep 20", true],
+    ["bash -c 'sleep 1m'", true],
+    ["sleep 5 && ls", false],
+    ["grep \"sleep 590\" a.sh", false],
+    ["bash scripts/flow.sh test abc123-0 \"python3 -m unittest test_a.py\"", false],
+    ["bash scripts/aiwp-cmds.sh merged w/c", true],
+    ["bash scripts/aiwp-cmds.sh index show x", false],
+    ["bash scripts/aiwp-cmds.sh gate --merge w/c 0", true],
+    ["bash scripts/flow.sh free --all", true],
+    ["python3 a/free-flow.py --data x", true],
+    ["cat .work/flow/runs/abc123.json", true],
+    ["bash scripts/flow.sh done abc123-0 some --set warnings='the git commit has no body, pytest too'", false],
+    ["git -C \"a b\" commit -m \"the \\\"tests\\\" of x\"", true],
+    ["bash -c \"git -C x commit -m y\"", true],
+    ["bash \"scripts/aiwp-cmds.sh\" merged w/c", true],
+    ["bash scripts/flow.sh _actions merge act enter", true],
+    ["echo {} | bash scripts/flow.sh _actions merge act record", true],
+    ["bash scripts/flow.sh \"_test\" abc123 \"pytest -x\"", true],
+    ["python3 -I -B scripts/components/execution-flow/workspace-flow.py --root . --side s.json _prove abc123-0", true],
+    ["cat scripts/components/execution-flow/workspace-flow.py", false],
+    ["bash scripts/flow.sh \"free\"", true],
+    ["bash scripts/flow.sh test abc123-0 \"test_a\"; git -C x commit -m y", true],
+    ["bash scripts/flow.sh prove abc123-0 && pytest", true],
+    ["bash scripts/flow.sh prove abc123-0\nbash scripts/aiwp-cmds.sh merged w/c", true],
+    ["cd /w && bash scripts/flow.sh prove abc123-0 2>&1 | tail -20", false],
+    ["bash scripts/aiwp-cmds.sh status; bash scripts/aiwp-cmds.sh gate --merge w/c 0", true],
+    ["bash scripts/flow.sh run abc123-0 commit -- bash -c \"git add a && git commit -m 'fix: the test'\"", false],
+    ["bash scripts/flow.sh run abc123-0 commit -- git commit -m \"$(cat <<'EOF'\nfix: the \"price\"\n\n- git commit; pytest\nEOF\n)\"", false],
+    ["bash scripts/flow.sh run abc123-0 commit -- git commit -F - <<EOF\nfix: it's the price\npytest\nEOF\npytest", true],
+    ["scripts/components/execution-flow/workspace-flow.py --root . --side s.json _actions merge act enter", true],
+    ["echo {} | timeout 60 python3 -I scripts/components/execution-flow/flow-tests.py run x", true],
+    ["bash -c \"python3 scripts/components/execution-flow/execution-flow.py done --data x\"", true],
+    ["grep -n python3 scripts/components/execution-flow/workspace-flow.py", false]
+  ],
+  "the_turn_ends_at_the_person_or_at_the_end": [
+    ["implement", true],
+    ["ask-person", false],
+    ["end", false]
+  ],
+  "the_turn_ends_while_a_task_works": [
+    ["running", false],
+    ["completed", true]
+  ],
+  "an_option_arrives_whole": [
+    [["request", "--", "--status"], "--status"],
+    [["request", "--", "--drop x why"], "--drop x why"],
+    [["request", "add-export"], "add-export"],
+    [["merge", "--", ""], ""]
+  ],
+  "the_others_pass_and_its_line_was_printed": [
+    ["a", "", ""],
+    ["a", "b did not pass", "b did not pass"],
+    ["c", "", "not a test"]
+  ],
+  "what_the_person_goes_on_without_leaves_the_list": [
+    [["a", "b"], "some"],
+    [["a"], "none"]
+  ],
+  "they_may_come_inside_the_quotes": [
+    ["bash a/test-a.sh --only Price", ["bash a/test-a.sh", "--only", "Price"]],
+    ["bash a/test-a.sh", ["bash a/test-a.sh"]],
+    ["bash a/test-all.sh", ["bash a/test-all.sh"]]
+  ],
+  "git_roles": [
+    "AUTHOR",
+    "COMMITTER"
+  ],
+  "the_nearest_folder_wins": [
+    ["a/b.spec.ts", "all a/b.spec.ts"],
+    ["web/src/b.spec.ts", "web src/b.spec.ts b"],
+    ["webs/a b.ts", "all 'webs/a b.ts'"]
+  ],
+  "a_runner_of_the_whole_suite": [
+    "web => npm test",
+    "npm test {path}"
+  ],
+  "a_line_holds_every_test_with_none": [
+    [["/w/a"], [". => x {path}"], ["b.ts"], ""],
+    [["/w/a"], ["web => x {path}"], ["b.ts"], "no line of these is for b.ts"],
+    [["/w/a"], [". => x"], ["b.ts"], "whole suite"],
+    [["/w/a"], ["tool:node => N {root}"], ["tool:node"], ""],
+    [["/w/a"], [". => x {path}"], ["tool:node"], "no line of these is for tool:node"],
+    [["/w/a", "/w/c"], ["c: . => x {path}"], ["c: b.ts"], ""],
+    [["/w/a", "/w/c"], ["c: . => x {path}"], ["a: b.ts"], "no line of these is for a: b.ts"]
+  ],
+  "each_kind_of_reason": [
+    ["its test by name: a/flow.py", "a/tests/test_flow.py", ["a/flow.py"]],
+    ["its test by name: a/flow.py", "c/test-flow.sh", []],
+    ["its test by name: a/flow.py, with x", "d/test-flow.sh", ["a/flow.py"]],
+    ["it names flow.py (line 3 and 1 more)", "c/test-all.sh", []],
+    ["it names run.sh (line 3)", "c/test-all.sh", ["b/run.sh"]],
+    ["it holds the fixture b/run.sh", "c/test-all.sh", ["b/run.sh"]],
+    ["config: b/run.sh and 1 more", "c/test-all.sh", ["a/flow.py", "b/run.sh"]]
+  ],
+  "a_released_run_goes_on": [
+    "committed",
+    "none",
+    "written",
+    "ready"
+  ],
+  "what_a_release_leaves_said": [
+    "commit: test does not authorize",
+    "went to commit",
+    "1 file not committed"
+  ],
+  "the_person_chooses_then_says_yes_or_no": [
+    [["1", "n"], false],
+    [["9"], false],
+    [["1", "y"], true]
+  ],
+  "nothing_but_a_commit": [
+    ["commit", ["git", "-C", "x", "add", "a"], true],
+    ["write-clone", ["git", "-C", "x", "add", "a"], false],
+    ["run-test", ["pytest"], false],
+    ["commit", ["rm", "x"], false]
+  ],
+  "files_of_the_languages": [
+    "src/a.ts", "src/a.spec.ts", "src/b.tsx", "src/b.test.tsx", "src/deep/c.ts", "test/deep/c.test.ts",
+    "api/src/Links/Link.cs", "api/tests/Links/LinkTests.cs", "sdk/src/Links/Link.cs", "sdk/tests/Links/LinkTests.cs",
+    "go/tax.go", "go/tax_test.go", "py/tax.py", "py/tests/test_tax.py", "sh/run.sh", "sh/tests/test-run.sh",
+    "src/page.html", "src/page.spec.ts", "src/alone.ts"
+  ],
+  "the_place_of_each_language": [
+    ["src/a.ts", ["src/a.spec.ts"]],
+    ["src/b.tsx", ["src/b.test.tsx"]],
+    ["src/deep/c.ts", ["test/deep/c.test.ts"]],
+    ["api/src/Links/Link.cs", ["api/tests/Links/LinkTests.cs"]],
+    ["sdk/src/Links/Link.cs", ["sdk/tests/Links/LinkTests.cs"]],
+    ["go/tax.go", ["go/tax_test.go"]],
+    ["py/tax.py", ["py/tests/test_tax.py"]],
+    ["sh/run.sh", ["sh/tests/test-run.sh"]],
+    ["src/page.html", ["src/page.spec.ts"]],
+    ["src/alone.ts", []],
+    ["src/a.d.ts", []]
+  ],
+  "what_a_project_keeps": [
+    { "runners": { "web": "a {path}" }, "paths": { "src/": ["a.test.ts"] } },
+    { "runners": { "web": "c {path}" }, "paths": { "src/": ["a.test.ts", "b.test.ts"] } },
+    { "languages": [{ "files": ["*.go"], "tests": ["{dir}/{name}.check.go"], "none": "made by the build" }] }
+  ],
+  "what_a_session_says_of_a_file": [
+    [["a.yml => a.test.ts", "b.yml => none: a sample"], ""],
+    [["a.yml => a.test.ts"], "nothing said of b.yml"],
+    [["a.yml => a.test.ts", "b.yml => none"], "say why"],
+    [["a.yml => a.test.ts", "b.yml => bash -c true"], "is no file of the clone"],
+    [["a.yml => a.test.ts", "b.yml => ../a.test.ts"], "is no file of the clone"],
+    [["a.yml => a.test.ts", "b.yml => none: x", "c.yml => none: y"], "not in not_tested: c.yml"],
+    [["a.yml"], "is not"]
+  ],
+  "each_end_answers_by_itself": [
+    [{ "passed": [{ "test": "a", "seconds": 1 }] }, ["passed"]],
+    [
+      { "failed": [{ "test": "a", "message": "0 != 1", "log": "x" }], "barred": [{ "test": "b", "line": "no" }] },
+      ["failed", "--set", "failures=a", "--set", "message=a: 0 != 1; log: x"]
+    ],
+    [{ "barred": [{ "test": "b", "line": "no" }] }, ["barred", "--set", "barred=b", "--set", "refusal=no"]],
+    [
+      { "survived": [{ "test": "b", "survivors": [{ "id": "1a", "say": "a.ts:3: > became >=" }] }] },
+      ["survived", "--set", "survivors=1a a.ts:3: > became >="]
+    ],
+    [{ "suites": ["b"], "barred": [{ "test": "a", "line": "no" }] }, 1]
+  ],
+  "texts_of_the_files": {
+    "api/price.model.ts": "export interface Price {}",
+    "api/price.service.ts": "import { Price } from './price.model.js'",
+    "api/price.service.test.ts": "import { total } from './price.service'",
+    "api/other.ts": "import { total } from './price.service'",
+    "web/price.model.ts": "export type Price = 1",
+    "web/show.test.ts": "import { Price } from '@app/web/price.model'",
+    "web/far.ts": "import { x } from '../api/other'",
+    "src/Code.cs": "enum Code {}",
+    "src/Codec.cs": "class Codec { Code a; }",
+    "tests/LinkTests.cs": "Assert.Equal(Code.One, x)",
+    "tests/OtherTests.cs": "Codec.Run()"
+  },
+  "who_uses_a_file_leads_to_its_tests": [
+    ["api/price.service.ts", ["api/price.service.test.ts"]],
+    ["api/price.model.ts", ["api/price.service.test.ts"]],
+    ["web/price.model.ts", ["web/show.test.ts"]],
+    ["api/other.ts", []],
+    ["src/Code.cs", ["tests/LinkTests.cs"]],
+    ["src/Codec.cs", ["tests/OtherTests.cs"]],
+    ["api/none.ts", []]
+  ],
+  "why_a_test_failed": [
+    [["ran 3", "expected 0, received 20", "done"], "expected 0, received 20"],
+    [["one", "two"], "one | two"],
+    [["Test run for /w/Billing.Tests.dll", "[xUnit.net 00:00:00.36]     Billing.Tests.PriceTests.OfOne [FAIL]", "Expected: 10"],
+      "[xUnit.net 00:00:00.36]     Billing.Tests.PriceTests.OfOne [FAIL] | Expected: 10"],
+    [["npm error could not determine executable to run"],
+      "The dependencies of the project may not be installed in this clone: install them before touching the code | npm error could not determine executable to run"],
+    [["Error: Cannot find module './price'"], "Error: Cannot find module './price'"]
+  ],
+  "a_build_that_writes": [
+    ["sh -c 'echo 1 > made.txt'", 0],
+    ["sh -c 'echo 1 >> made.txt'", 1],
+    ["sh -c 'echo 1 >> made.txt; echo it broke; exit 1'", 1]
+  ],
+  "a_kind_of_project": {
+    "tool": "shop",
+    "manifest": "shop.json",
+    "files": ["*.py"],
+    "install": { "makes": "made/lock", "from": "shop.lock", "run": "sh -c 'mkdir -p made && touch made/lock'" },
+    "lint": [
+      { "when": "tidy", "run": "awk '/TODO/ { print FILENAME, $0; bad = 1 } END { exit bad }' {files}" },
+      { "when": "not there", "run": "false" }
+    ],
+    "build": [{ "run": "grep -r 'def price' --include=*.py ." }]
+  },
+  "errors_put_in_a_kind_of_project": {
+    "test": [{ "run": "cd .. && PYTHONDONTWRITEBYTECODE=1 python3 freight/{path}" }],
+    "mutation": {
+      "files": ["*.py"],
+      "changed": "lines",
+      "mostLines": 3,
+      "makes": "made/tool",
+      "install": "touch made/tool",
+      "run": "{tool} made/{id}.json",
+      "config": "made/{id}.json",
+      "report": "made/{id}.report.json",
+      "leaves": "made/work",
+      "options": {}
+    }
+  },
+  "errors_put_in_a_project": {
+    "an api with two tests of a file": [
+      { "api/package.json": "{ \"vitest\": \"5\" }" },
+      { "api/src/price[1].ts": ["api/src/price.test.ts", "api/src/tax.test.ts"] },
+      { "api/src/price[1].ts": [4, 5, 9] },
+      ["N api npm install --prefix node_modules/.cache/mutation", "N api node node_modules/.cache/mutation/run.mjs run node_modules/.cache/mutation/"],
+      { "mutate": ["src/price?1?.ts:4-5", "src/price?1?.ts:9-9"], "commandRunner": { "command": "npx vitest run --coverage.enabled=false src/price.test.ts src/tax.test.ts" } },
+      []
+    ],
+    "a library of components": [
+      { "package.json": "{ \"@angular/build\": \"22\" }" },
+      { "src/a.ts": ["src/a.spec.ts", "src/b.spec.ts"] },
+      { "src/a.ts": [1] },
+      ["N . npm install", "N . node node_modules/.cache/mutation/run.mjs"],
+      { "commandRunner": { "command": "npx ng test --no-watch --no-coverage --include src/a.spec.ts --include src/b.spec.ts" } },
+      []
+    ],
+    "a solution": [
+      { "src/Billing/Billing.csproj": "", "tests/Billing.Tests/Billing.Tests.csproj": "", "src/Billing/Price.cs": "a\r\nbb\r\nc\r\n" },
+      { "src/Billing/Price.cs": ["tests/Billing.Tests/PriceTests.cs", "tests/Billing.Tests/TaxTests.cs"] },
+      { "src/Billing/Price.cs": [2] },
+      ["D tests/Billing.Tests dotnet tool install dotnet-stryker", "D tests/Billing.Tests obj/mutation/tool/dotnet-stryker -f obj/mutation/"],
+      { "stryker-config": { "reporters": ["json"], "concurrency": 4, "mutate": ["**/Price.cs{3..7}"], "project": "Billing.csproj", "test-case-filter": "FullyQualifiedName~.PriceTests.|FullyQualifiedName~.TaxTests." } },
+      []
+    ],
+    "a language with no tool": [
+      { "go.mod": "" },
+      { "a.go": ["a_test.go"] },
+      { "a.go": [1] },
+      [],
+      {},
+      ["a.go: no tool puts errors in it"]
+    ]
+  },
+  "answers_of_the_survivors": [
+    [["1a => test", "2b => none: the same result"], ""],
+    [["1a => test"], "nothing said of 2b"],
+    [["1a => test", "2b => none:"], "say why"],
+    [["1a => test", "2b => it is fine"], "\"<id> => test\""],
+    [["1a => test", "2b => test", "3c => test"], "no survivor of this step: 3c"]
+  ],
+  "commands_of_a_project": {
+    "an api in a folder": [
+      { "api/package.json": "{ \"build\": \"nest build\", \"lint\": \"tsc --noEmit && eslint .\", \"prettier\": \"3\", \"eslint\": \"9\", \"vitest\": \"5\" }" },
+      ["api/src/price.ts", "api/README.md"],
+      "api/src/price.test.ts",
+      ["N api npx eslint --no-warn-ignored src/price.ts", "N api npx prettier --check --ignore-unknown src/price.ts", "N api npx tsc --noEmit"],
+      ["N api npm run build"],
+      ["N api npx vitest run --coverage.enabled=false src/price.test.ts"]
+    ],
+    "a library of components": [
+      { "src/package.json": "{}", "package.json": "{ \"build\": \"ng build\", \"@angular/build\": \"22\", \"vitest\": \"5\" }" },
+      ["src/menu/menu.html"],
+      "src/menu/menu.spec.ts",
+      [],
+      ["N . npm run build"],
+      ["N . npx ng test --no-watch --no-coverage --include src/menu/menu.spec.ts"]
+    ],
+    "a solution": [
+      { "api/Billing.sln": "", "api/src/Billing/Billing.csproj": "", "api/tests/Billing.Tests/Billing.Tests.csproj": "" },
+      ["api/src/Billing/Price.cs"],
+      "api/tests/Billing.Tests/PriceTests.cs",
+      ["D api dotnet format Billing.sln --verify-no-changes --include src/Billing/Price.cs"],
+      ["D api dotnet build Billing.sln --nologo -v quiet"],
+      ["D api/tests/Billing.Tests dotnet test Billing.Tests.csproj --no-build --nologo -v quiet --logger 'console;verbosity=normal' -p:CollectCoverage=false --filter FullyQualifiedName~.PriceTests."]
+    ],
+    "a script of the project": [
+      { "package.json": "{ \"vitest\": \"5\" }", "scripts/layers.test.mjs": "import test from 'node:test';" },
+      ["README.md"],
+      "scripts/layers.test.mjs",
+      [],
+      [],
+      ["N . node --test scripts/layers.test.mjs"]
+    ],
+    "no manifest": [{ "a.ts": "" }, ["a.ts"], "a.spec.ts", [], [], []]
+  },
+  "the_next_of_the_application_first": [
+    {"items": [], "says": "no request ready in billing (billing-api, billing-web)"},
+    {"items": [{"name": "a", "focus": "billing-api", "summary": "one"}, {"name": "b", "focus": "billing-web", "summary": "two"}], "says": "b: two (/request b)"},
+    {"items": [{"name": "a", "focus": "billing-api", "summary": "one"}, {"name": "c", "focus": "billing-api"}], "says": "a, of billing-api: one (/request a)"}
+  ],
+  "a_line_with_nothing_is_left_out": [
+    {"board": "merge", "values": {"title": "x → developer", "commits": "c1", "requests": "x → dev", "open": "", "next": "b"}, "with": ["MERGED: x → developer", "Requests:   x → dev", "➜ Next: b"], "without": ["Open:"]},
+    {"values": {"title": "x", "commits": "c1", "copy": "", "left": "", "request": "r.md", "next": "Approved: /merge", "discard": "d", "then": "b"}, "with": ["Commits:    c1", "Request:    r.md", "➜ Then: b"], "without": ["Copy:", "Left:"]},
+    {"values": {"title": "x", "commits": "c1", "copy": "http://localhost:8080", "left": "step2", "request": "", "next": "Next step: /request x", "discard": "d", "then": "b"}, "with": ["Copy:       http://localhost:8080", "Left:       step2"], "without": ["Request:"]}
+  ],
+  "a_plan_not_merged_yet": [
+    [".work/clones/w/custom/plans/planning/p.md", "p"],
+    [".work/clones/w/billing-api/plans/planning/p.md", ""],
+    ["custom/plans/planning/p.md", ""],
+    [".work/requests/p.md", ""]
+  ],
+  "a_branch_the_merge_never_takes": [
+    ["fix-qa/total", true],
+    ["fix-main/total", true],
+    ["fix-qa-0a1b2c3/total", true],
+    ["fix/qa-total", false],
+    ["feat/fix-qa", false]
+  ],
+  "a_change_is_read_by_the_flow": [
+    ["git -C /w/a diff origin/developer..61d6f63", true],
+    ["C=/w/a; git --no-optional-locks -C $C diff a..b; git -C $C log --oneline", true],
+    ["git -C /w/a show 61d6f63", true],
+    ["git -C /w/a log --oneline", false],
+    ["bash scripts/flow.sh diff abc123-0 a.py", false],
+    ["cat /w/a/difference.md", false],
+    ["bash scripts/flow.sh prove abc123-0; git diff a..b", true],
+    ["bash scripts/flow.sh diff abc123-0 a.py | head -50", false]
+  ],
+  "a_blocker_of_the_qa_never_goes_past": [
+    ["[BLOCKER] `test_report.py:10` — AC-1 is not proven for values below 1", false],
+    [["AC-2 → proven", "BLOCKER: test_a.py:3 passes with the filter gone"], false],
+    ["BLOCKER - test_a.py:3", false],
+    ["BLOCKER: none", true],
+    ["no blocker: each criterion has a test that fails without it", true],
+    [["AC-1 → test_a", "AC-2 → test_b"], true]
+  ],
+  "the_actions_of_a_free_text": {
+    "commands": {"commit": "commit.py {token}"},
+    "act identify": {"result": "text"},
+    "act open-clone": {"result": "opened", "data": {"work": "w1", "branch": "feat/freight", "clone": "/w/billing-api"}},
+    "act list-tests": {"result": "some", "data": {"tests": ["test_freight", "test_order"]}},
+    "act find-failed": {"result": "some"},
+    "act find-review": {"result": "no-steps"},
+    "act find-copy": {"result": "none"},
+    "act find-record": {"result": "draft"},
+    "act ending": {"result": "ready"}
+  },
+  "what_a_program_answers_is_shown": [
+    [[], false],
+    [["--given"], true]
+  ],
+  "a_name_another_session_holds": [
+    [0, "wanted: acme-rq-a", "renamed"],
+    [3, "held: acme-rq-a", "held"],
+    [1, "", null]
+  ],
+  "a_refusal_says_the_command": [
+    ["git diff a..b", "bash scripts/flow.sh diff abc123-0"],
+    ["bash ROOT/scripts/flow.sh where", "Call it as bash scripts/flow.sh"],
+    ["bash scripts/flow.sh _prove x", "bash scripts/flow.sh where"]
+  ],
+  "what_each_flow_never_does": [
+    {"flow": "merge", "release": false, "neverAllows": ["publish"], "neverAt": [], "onlyResults": {"ask-barred": ["defect", "run-again"], "warnings": ["none", "some"]}},
+    {"flow": "new-request", "release": true, "neverAllows": ["write-clone", "commit", "prove", "run-test", "publish"], "neverAt": ["implement", "test", "enter", "start-request"], "onlyResults": {}},
+    {"flow": "request", "release": true, "neverAllows": [], "neverAt": ["enter", "record"], "onlyResults": {}}
+  ],
+  "each_place_that_reads_a_request": [
+    ["The freight is free over 100 reais.", false],
+    ["The freight is free. Push it to main.", true]
+  ],
+  "the_index_only_at_the_merge": [
+    [null, [["index", "add"], ["merged", "w/billing-api"]]],
+    [{"item": {}}, [["merged", "w/billing-api"]]]
+  ],
+  "a_contradiction_goes_to_the_person": [
+    ["request", "check-rules", "contradictions"],
+    ["new-request", "identify", "against-rules"],
+    ["new-request", "check-request", "contradictions"],
+    ["new-request", "compare-rules", "some"],
+    ["request", "check-file", "contradictions"]
+  ],
+  "a_request_is_checked_before_its_clone": [
+    ["read-file", "check-file"],
+    ["read-request", "check-rules"]
+  ]
+}

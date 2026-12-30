@@ -1,0 +1,454 @@
+"""The actions of /request on a real workspace: what the program does alone (ACTS) and what a result has to prove
+(PROOFS), each a function of the side and the run (see machine.py)."""
+
+import os
+import re
+
+from . import commit_message, contradictions, ending, next_request
+from .commit_message import sample
+from .config import any_of, section
+from .machine import as_list
+from .side import SideError, git, not_clean, quoted, said, slug_of
+from .tests_of import keep_proofs, keep_runners, list_all, not_barred, not_passed, proofs_wrong, runner_wrong
+
+CONFLICT = 3  # the exit of step start with a conflict to resolve, and of a Docker copy whose network collides
+HELD = 3  # the exit of index eligible for a request held by its order, which the person may start anyway
+NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')
+
+
+def result(verdict, /, **data):
+    """The answer of an act."""
+    return {'result': verdict, 'data': data}
+
+
+# what the program does
+
+
+def identify(side, run):
+    """What was typed: an option, nothing, a name of the index, a path, or a text."""
+    words = run['text'].split()
+    if words[:1] == ['--status']:
+        return result('status')
+    if words[:1] == ['--drop'] and len(words) > 1:
+        rest, _by, substitute = ' '.join(words[2:]).partition('--by ')
+        return result('drop', name=words[1], reason=rest.strip(), by=substitute.strip())
+    only = words[0] if len(words) == 1 else '.work/request.md' if not words else ''
+    if not only:
+        return result('text')
+    if '/' in only:
+        found = os.path.isfile(side.path(only))
+        return result('file', file=only) if found else result('not-found', name=only)
+    if not NAME.fullmatch(only):
+        return result('text')
+    name = only[:-3] if only.endswith('.md') else only
+    shown = side.item('request', name)
+    if shown is None:
+        return result('not-found', name=only)
+    status = shown['item']['status']
+    data = {'name': name, 'request': shown['item']['path'], 'status': status, 'type': shown['item'].get('type', 'feat')}
+    data['repos'] = [repo['name'] for repo in shown['item'].get('repos', [])]
+    return result({'to-do': 'name-to-do', 'doing': 'name-doing'}.get(status, 'name-finished'), **data)
+
+
+def open_clone(side, run):
+    """The clones of a free text or of a file: no request is recorded."""
+    data = run['data']
+    branch = f'{data.get("type", "feat")}/{slug_of(data["words"])}'
+    verdict, given = side.open(branch, as_list(data['repos']))
+    return result(verdict, **given, **ending.named(side, 'summary', data['words']))
+
+
+def check_eligible(side, run):
+    """Whether the index lets the request start."""
+    done = side.ask('index', 'eligible', run['data']['name'])
+    if done.returncode == 0:
+        return result('eligible', why=[line for line in said(done).splitlines() if line.startswith('warning:')])
+    return result('held' if done.returncode == HELD else 'refused', why=said(done))
+
+
+def branch_of(data):
+    """The branch of a request of the index."""
+    return f'{data.get("type", "feat")}/{slug_of(re.sub(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}-", "", data["name"]))}'
+
+
+def check_rules(side, run):
+    """A request written before a rule, or a file written by hand, never met the check of /new-request."""
+    with open(side.path(run['data'].get('request') or run['data']['file']), encoding='utf-8') as file:
+        found = contradictions.find(file.read(), contradictions.load())
+    return result('contradictions', contradictions=contradictions.named(found)) if found else result('clean')
+
+
+def open_request(side, run):
+    """The clones of a request, which goes to doing."""
+    options = ['--request', run['data']['name']]
+    if any(past['result'] == 'start-anyway' for past in run['history']):
+        options.append('--start-anyway')
+    verdict, given = side.open(branch_of(run['data']), as_list(run['data']['repos']), *options)
+    if verdict == 'opened':
+        given['request'] = side.item('request', run['data']['name'])['item']['path']
+    return result(verdict, **given)
+
+
+def find_work(side, run):
+    """The open work of a request in doing, for who shows it: (the work, its clones)."""
+    path = f'/{run["data"]["name"]}.md'
+    found = [entry for entry in side.works() if (entry.get('request') or '').endswith(path)]
+    return found[0]['work'] if found else '', found
+
+
+def find_progress(side, run):
+    """What is known of a request in progress."""
+    work, clones = find_work(side, run)
+    lines = []
+    for entry in clones:
+        last = git(entry['path'], 'log', '-1', '--format=%h %cs %s')
+        lines.append(
+            f'{entry["path"]}: branch {entry["branch"]}, last commit {last}, '
+            f'{entry["uncommitted"]} not committed, {entry["not_pushed"]} not pushed'
+        )
+    repos = [os.path.basename(entry['path']).replace('--', '/') for entry in clones]
+    branch = clones[0]['branch'] if clones else branch_of(run['data'])
+    return result('found', work=work, branch=branch, repos=repos or run['data']['repos'], progress=lines or 'no clone')
+
+
+def resume(side, run):
+    """The clones of the branch of a request in doing, again."""
+    data = run['data']
+    options = ['--request', data['name']] + (['--work', data['work']] if data['work'] else ['--resume'])
+    verdict, given = side.open(data['branch'], as_list(data['repos']), *options)
+    return result(verdict, **given)
+
+
+def start_over(side, run):
+    """Gives up the work of a request and opens a new clone of the same branch."""
+    data = run['data']
+    if data['work']:
+        done = side.ask('close', data['work'], '--discard', '--start-over')
+        if done.returncode:
+            return result('refused', why=said(done))
+    verdict, given = side.open(data['branch'], as_list(data['repos']), '--request', data['name'])
+    return result(verdict, **given)
+
+
+def find_step(side, run):
+    """The first step not done; a request with one step is recorded here, with no life of a step."""
+    shown = side.item('request', run['data']['name'])
+    steps = shown['item'].get('steps', [])
+    if not steps:
+        return result('no-steps')
+    current = next((step for step in steps if step['id'] == shown.get('next')), None)
+    if current is None:
+        return result('all-done')
+    data = {'step': current['id'], 'effort': current.get('effort', ''), 'profile': current.get('profile', [])}
+    if len(steps) > 1:
+        return result('step', **data)
+    if current['status'] == 'pending':
+        side.must('index', 'set', run['data']['name'], '--step', current['id'], 'status=doing')
+    return result('no-steps', **data)
+
+
+def start_step(side, run):
+    """The base brought in, and the step recorded as started."""
+    done = side.ask('step', 'start', run['data']['work'])
+    if done.returncode == CONFLICT:
+        return result('conflict', why=said(done))
+    if done.returncode:
+        raise SideError(said(done))
+    return result('started')
+
+
+def bases(side, run):
+    """Where the change of each clone starts: the base of the current step, else the branch it goes into."""
+    clones, data = run['data']['clones'], run['data']
+    given = {clone: f'origin/{side.base_of(clone)}' for clone in clones}
+    if data.get('step') and data.get('name'):
+        step = next((step for step in side.steps(data['name']) if step['id'] == data['step']), {})
+        for base in step.get('base', []):
+            for clone in clones:
+                if os.path.basename(clone).replace('--', '/') == base['name']:
+                    given[clone] = base['sha']
+    return given
+
+
+def list_tests(side, run):
+    """The tests of what changed, less the ones a protection barred and the person went on without."""
+    verdict, data = list_all(side, run['data']['clones'], bases(side, run), run['skill'])
+    without = [name for name in data['tests'] if name in run['data'].get('unproven', [])]
+    if without:
+        data['tests'] = [name for name in data['tests'] if name not in without]
+        data['not_run'] += [
+            f'{name}: a protection barred it; the person went on with no proof of it' for name in without
+        ]
+        verdict = 'none' if verdict in ('some', 'too-long') and not data['tests'] else verdict
+    return result(verdict, **data, failures=[])
+
+
+def save_runner(side, run):
+    """Keeps how one test file of the project runs, for this request and the next ones."""
+    keep_runners(side, run['data']['clones'], as_list(run['data']['runner']))
+    return result('saved')
+
+
+def save_proofs(side, run):
+    """Keeps how the files no pattern reaches are proven, for this request and, from its merge on, the next ones."""
+    lines = as_list(run['data']['proofs'])
+    keep_proofs(side, run['data']['clones'], lines)
+    return result('saved', learned=sorted({*run['data'].get('learned', []), *lines}))
+
+
+def leave_barred(_side, run):
+    """What the person goes on without; the merge lists it again."""
+    names = [*run['data'].get('unproven', []), *as_list(run['data']['barred'])]
+    return result('left', unproven=sorted(set(names)))
+
+
+def has_life(side, run):
+    """Whether the request has more than one step: each one with its review, its stop and its record."""
+    name = run['data'].get('name')
+    return bool(name) and len(side.steps(name)) > 1
+
+
+def find_failed(_side, run):
+    """The tests that failed, which run again alone before the list."""
+    return result('some' if run['data'].get('failures') else 'none')
+
+
+def find_review(side, run):
+    """The range of the review of a step."""
+    if not has_life(side, run):
+        return result('no-steps')
+    ranges = [side.must('step', 'range', side.name_of(clone)) for clone in run['data']['clones']]
+    return result('step', range='\n'.join(ranges).strip())
+
+
+def next_of(side, run):
+    """The next request of the group of projects of this one."""
+    data = run['data']
+    item = side.item('request', data['name'])['item'] if data.get('name') else {}
+    return next_request.of(side, item.get('focus') or side.repo(as_list(data['repos'])[0]))
+
+
+def find_copy(side, run):
+    """Whether a clone has something to publish on Docker, for the person to try."""
+    names = section('copy')['files']
+    some = any(os.path.isfile(os.path.join(clone, name)) for clone in run['data']['clones'] for name in names)
+    return result('some') if some else result('none', copy='')
+
+
+def no_copy(_side, _run):
+    """The person goes on with nothing published."""
+    return result('none', copy='not published: the check of the Docker networks')
+
+
+def publish(side, run):
+    """The Docker copy of each clone, or the project run without Docker: (the result of the step, what it gives)."""
+    rule, lines, command = section('copy'), [], 'playground' if run['state'] == 'run-without-docker' else 'up'
+    for clone in run['data']['clones']:
+        done = side.ask(command, side.name_of(clone))
+        if done.returncode == CONFLICT:
+            return 'network', {'why': said(done)}
+        if done.returncode and rule['none'] not in said(done):
+            return 'failed', {'why': '\n'.join(said(done).splitlines()[-section('merge')['linesOfRefusal'] :])}
+        shown = any_of(rule['linesShown'])
+        lines += [line for line in said(done).splitlines() if shown.search(line) and not done.returncode]
+    return ('published' if lines else 'none'), {'copy': '; '.join(lines)}
+
+
+def ending_of(side, run):
+    """The end of the work: the name of the session, the prompts kept, and the board with its telemetry."""
+    data = run['data']
+    names = ending.renamed(side, run, 'done')
+    if 'held' in names:
+        return result('held', **names)
+    ending.prompts_kept(side)
+    name, clones = data.get('name', ''), data.get('clones', [])
+    commits = [
+        f'{os.path.basename(one)}, {data["branch"]} at {git(one, "rev-parse", "--short=12", "HEAD")}' for one in clones
+    ]
+    left = data.get('left', '')
+    path = side.item('request', name)['item']['path'] if name else data.get('draft') or data.get('file', '')
+    values = {
+        'title': ' — '.join(filter(None, [name or data['branch'], data.get('step', '')])),
+        'commits': '; '.join(commits),
+        'copy': data.get('copy', ''),
+        'left': left or '<what was asked and not done, with why>',
+        'request': path,
+        'next': f'Next step: /request {name}' if left else 'Approved: /merge',
+        'discard': f'{quoted(*side.config["command"])} close {data["work"]} --discard',
+        'then': data.get('next') or next_of(side, run),
+    }
+    telemetry = ending.of_work(side, data['work'], '--since', run['started'])
+    title = f'chore(requests): start {name}'
+    probe = ending.moved(side, 'request', 'start', name, title) if data.get('status') == 'to-do' else ''
+    done = [title for clone, base in bases(side, run).items() for title in ending.made(clone, base)]
+    board = ending.board('request', values, telemetry)
+    return result('ready', board=board, probe=probe, made=done, earlier=ending.earlier(side, run), **names)
+
+
+def find_record(side, run):
+    """Where what was done is written."""
+    if has_life(side, run):
+        return result('step', request=side.item('request', run['data']['name'])['item']['path'])
+    if run['data'].get('step'):
+        side.must('index', 'set', run['data']['name'], '--step', run['data']['step'], 'status=done')
+    return result('draft' if run['data'].get('draft') else 'file', next=next_of(side, run))
+
+
+def finish_step(side, run):
+    """The step recorded as done; what is left of the request."""
+    side.must('step', 'done', run['data']['work'])
+    left = side.ask('index', 'steps-left', run['data']['name'])
+    return result('recorded', left=said(left) if left.returncode == 1 else '', next=next_of(side, run))
+
+
+def drop_request(side, run):
+    """The request to the archive."""
+    data = run['data']
+    line = ['drop', f'request:{data["name"]}']
+    for option in ('reason', 'by'):
+        line += [f'--{option}', data[option]] if data.get(option) else []
+    done = side.ask(*line)
+    return result('refused' if done.returncode else 'dropped', why=said(done))
+
+
+# what a result has to prove
+
+
+def draft_exists(side, run):
+    """The draft is there, with the repositories and the type of its work."""
+    if not os.path.isfile(side.path(run['data']['draft'])):
+        return f'{side.path(run["data"]["draft"])} does not exist'
+    return repos_exist(side, run)
+
+
+def repos_exist(side, run):
+    """Every repository named is one of the workspace."""
+    wrong = side.repositories(as_list(run['data']['repos']))
+    if wrong:
+        return f'no repository of the workspace: {", ".join(wrong)}'
+    kind = run['data'].get('type', 'feat')
+    types = side.config['commit']['types']
+    return '' if kind in types else f'{kind} is no type: {", ".join(types)}'
+
+
+def draft_updated(side, run):
+    """The draft was written after the last commit."""
+    path = side.path(run['data']['draft'])
+    last = max(int(git(clone, 'log', '-1', '--format=%ct')) for clone in run['data']['clones'])
+    return '' if os.path.getmtime(path) >= last else 'the draft was not changed after the last commit'
+
+
+def clone_changed(side, run):
+    """Something changed since the start."""
+    for clone, base in bases(side, run).items():
+        start = git(clone, 'merge-base', 'HEAD', base)
+        if git(clone, 'diff', '--name-only', start) or git(clone, 'ls-files', '--others', '--exclude-standard'):
+            return ''
+    return 'nothing changed in the clones'
+
+
+def tests_of_step(run):
+    """The tests of the step."""
+    return as_list(run['data']['tests'] if run['state'] == 'test' else run['data'].get('failures', []))
+
+
+def tests_recorded(side, run):
+    """The tests of the step passed on the content of now."""
+    return not_passed(side, run['data']['clones'], tests_of_step(run))
+
+
+def runner_valid(_side, run):
+    """The runner given runs one file, and holds every test with none."""
+    data = run['data']
+    return runner_wrong(data['clones'], as_list(data['runner']), as_list(data['no_runner']))
+
+
+def proofs_valid(_side, run):
+    """Every file no pattern reaches has its test, which is there, or why it needs none."""
+    data = run['data']
+    return proofs_wrong(data['clones'], as_list(data['proofs']), as_list(data['not_tested']))
+
+
+def tests_barred(side, run):
+    """Each barred test printed the line of the protection, and the others of the step passed."""
+    names, given, clones = tests_of_step(run), as_list(run['data']['barred']), run['data']['clones']
+    unknown = [name for name in given if name not in names]
+    if unknown:
+        return f'not a test of this step: {", ".join(unknown)}'
+    others = [name for name in names if name not in given]
+    return not_barred(side, clones, given, as_list(run['data']['refusal'])) or not_passed(side, clones, others)
+
+
+def clone_clean(_side, run):
+    """Everything committed and pushed."""
+    return '\n'.join(filter(None, map(not_clean, run['data']['clones'])))
+
+
+def stop_written(side, run):
+    """The section of the step is on the remote of the requests, where the record of the step reads it."""
+    custom, heading = side.path(side.config['custom']), f'## Stopped — {run["data"]["step"]} — '
+    if not_clean(custom):
+        return not_clean(custom)
+    path = os.path.relpath(side.path(run['data']['request']), custom)
+    text = git(custom, 'show', f'@{{upstream}}:{path}', check=False)
+    return '' if heading in text else f'{run["data"]["request"]} has no section "{heading}<yyyy-mm-dd>"'
+
+
+ACTS = {
+    'identify': identify,
+    'open-clone': open_clone,
+    'check-file': check_rules,
+    'check-eligible': check_eligible,
+    'check-rules': check_rules,
+    'open-request': open_request,
+    'find-progress': find_progress,
+    'resume': resume,
+    'start-over': start_over,
+    'find-step': find_step,
+    'start-step': start_step,
+    'list-tests': list_tests,
+    'save-runner': save_runner,
+    'save-proofs': save_proofs,
+    'leave-barred': leave_barred,
+    'find-failed': find_failed,
+    'find-review': find_review,
+    'find-copy': find_copy,
+    'no-copy': no_copy,
+    'find-record': find_record,
+    'ending': ending_of,
+    'finish-step': finish_step,
+    'drop-request': drop_request,
+}
+PROOFS = {
+    'draft-exists': draft_exists,
+    'repos-exist': repos_exist,
+    'draft-updated': draft_updated,
+    'clone-changed': clone_changed,
+    'tests-recorded': tests_recorded,
+    'tests-barred': tests_barred,
+    'runner-valid': runner_valid,
+    'proofs-valid': proofs_valid,
+    'clone-clean': clone_clean,
+    'clone-clean-and-pushed': clone_clean,
+    'stop-written': stop_written,
+}
+
+
+def commands(side):
+    """What to run or write for each action a step authorizes."""
+    custom = side.config['custom']
+    message = sample(side.config['commit'], quote="'")
+    publish = f'git -C {custom} commit {message} -- <path> && git -C {custom} push'
+    return {
+        'write-draft': f'{side.config["drafts"]}/<yyyy-mm-dd>-<words>.md',
+        'write-clone': 'any file of the clones',
+        'write-request': 'the file of the request',
+        'read-diff': f'{side.entry} diff {{token}} [<path>]...',
+        'prove': f'{side.entry} prove {{token}}',
+        'run-test': f'{side.entry} test {{token}} "<test>"',
+        'publish': f'{side.entry} copy {{token}}',
+        'fix-docker': side.config.get('dockerFix', ''),
+        'record-agent': ending.agent_lines(side),
+        'commit': commit_message.commands(side.entry, side.config['commit']),
+        'commit-request': f'{side.entry} run {{token}} commit-request -- bash -c "{publish}"',
+    }

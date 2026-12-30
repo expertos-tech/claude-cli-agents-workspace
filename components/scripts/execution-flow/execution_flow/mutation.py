@@ -1,0 +1,251 @@
+"""Whether the tests of a change would see an error in it: small errors are put in the lines that changed, one at a
+time, and one that no test fails with survived. The tool of each kind of project is in tests-config.json (mutation):
+
+  makes, install  what the tool leaves when installed, in a folder git ignores, and the command that installs it: the
+                  project itself gets no dependency
+  run, report     the command, and the JSON it writes (the mutation testing report schema, which Stryker writes)
+  leaves          a folder of the project the command works in, removed after it
+  config, options the file it reads, and what is always in it. No path with a pattern goes in the command itself: a
+                  protection of the workspace could not tell where it leads
+  changed         how it takes the lines: "lines" (a.ts:5-9, StrykerJS) or "characters" ({30..81}, Stryker.NET)
+  mostLines       how many changed lines it takes, the first ones: the others are said
+
+A survivor needs an answer: a better test, seen when it runs again, or why it does not matter, kept by its id.
+
+Example:
+    items, missing, left = items_of(known, {"src/a.ts": ["src/a.spec.ts"]}, {"src/a.ts": [5, 6, 9]}, read)
+    prepare("/w/acme", items[-1])  # then its command runs
+    survivors("/w/acme", items[-1])  # [{"id": "1f0c22aa", "say": "src/a.ts:5: a > 1 became a >= 1"}]
+"""
+
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+
+from .config import any_of, section
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CHUNK = re.compile(r'^@@ -\S+ \+(\d+)(?:,(\d+))? @@', re.MULTILINE)
+LISTS = section('mutation')
+ESCAPED = re.compile(r'[\[\](){}*!]')
+
+
+class BrokenTool(Exception):
+    """The tool gave no report: nothing is known of the tests."""
+
+
+def changed_lines(repo, base, path, text):
+    """The numbers of the lines of a file that changed since the base, less the empty ones and the comments."""
+    line = ['git', '-C', repo, 'diff', '--no-ext-diff', '--no-textconv', '-U0', base, '--', path]
+    done = subprocess.run(line, capture_output=True, text=True, errors='replace', check=True)
+    lines = text.splitlines()
+    numbers = [
+        number
+        for start, count in CHUNK.findall(done.stdout)
+        for number in range(int(start), int(start) + int(count or 1))
+    ]
+    known = subprocess.run(['git', '-C', repo, 'cat-file', '-e', f'{base}:{path}'], capture_output=True, check=False)
+    if not done.stdout and known.returncode:  # a new file, not added yet
+        numbers = range(1, len(lines) + 1)
+    nothing = any_of(LISTS['noCode'])
+    return [number for number in numbers if number <= len(lines) and not nothing.search(lines[number - 1])]
+
+
+def start_of(repo, base):
+    """The commit a change is read from: where the work left its base."""
+    line = ['git', '-C', repo, 'merge-base', base or 'HEAD', 'HEAD']
+    return subprocess.run(line, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def ranges(numbers):
+    """The first and the last of each run of numbers."""
+    found = []
+    for number in sorted(numbers):
+        if found and found[-1][1] == number - 1:
+            found[-1][1] = number
+        else:
+            found.append([number, number])
+    return found
+
+
+def characters(text, first, last):
+    """Where some lines start and end in a text, in characters."""
+    lines = text.splitlines(True)
+    return sum(map(len, lines[: first - 1])), sum(map(len, lines[:last]))
+
+
+def _named(path):
+    """A path as a pattern that is only it: a bracket of its name is none of the pattern."""
+    return ESCAPED.sub('?', path)
+
+
+def _cut(files, most):
+    """({file: its lines}, up to so many lines in all; what was left out, as said)."""
+    kept, left, room = {}, [], most
+    for path, numbers in sorted(files.items()):
+        if numbers[:room]:
+            kept[path] = numbers[:room]
+        if numbers[room:]:
+            left.append(f'{path}: {len(numbers[room:])} changed lines, over the {most} of one merge')
+        room -= len(numbers[:room])
+    return kept, left
+
+
+def items_of(known, tests, lines, read):
+    """(the mutation of these files, {file: its tests}, on the lines of each that changed, with the install of its tool
+    first; the tools nobody said how to run; the files left out, and why)."""
+    groups, left = {}, []
+    for path in sorted(tests):
+        if not lines.get(path):
+            continue
+        found = [known.of_test(test, path) for test in tests[path]]
+        found = [one for one in found if one]
+        if not found:
+            left.append(f'{path}: no tool puts errors in it')
+        for key, test in found:
+            _mine, files, of_group = groups.setdefault(key, (key, {}, set()))
+            files[path] = lines[path]
+            of_group.add(test)
+    items, missing, installs = [], set(), {}
+    for (at, number, manifest, project), files, its_tests in groups.values():
+        kind = known.config['kinds'][at]
+        tool, root = kind['mutation'], os.path.dirname(manifest)
+        files, over = _cut(files, tool['mostLines'])
+        left += over
+        named = _lines(files, root) if tool['changed'] == 'lines' else _spans(files, project, read)
+        seed = json.dumps([number, named, sorted(its_tests), project])
+        name_of = hashlib.sha256(seed.encode()).hexdigest()[:10]
+        install = known.command(kind, tool['install'], manifest, [])
+        if install is None:
+            missing.add('tool:' + kind['tool'])
+            continue
+        makes = os.path.join(root, tool['makes'])
+        installs[install] = {'step': 'install', 'test': install, 'paths': [manifest], 'makes': makes, 'after': []}
+        kept = {
+            name: os.path.join(root, tool[name].replace('{id}', name_of)) for name in ('config', 'report', 'leaves')
+        }
+        command = known.command(kind, tool['run'], manifest, sorted(its_tests), {'id': name_of})
+        item = {
+            'step': 'mutation',
+            'test': command,
+            'paths': sorted({*files, *its_tests}),
+            'after': [install],
+            'root': root,
+        }
+        line, inside = kind['test'][number], {name: os.path.relpath(path, root or '.') for name, path in kept.items()}
+        if tool['changed'] == 'lines':
+            more = {
+                'commandRunner': {'command': known.fill(line['run'], manifest, sorted(its_tests))},
+                'jsonReporter': {'fileName': inside['report']},
+                'tempDirName': inside['leaves'],
+            }
+        else:
+            each = (known.fill(line['names'], manifest, [test]) for test in sorted(its_tests))
+            more = {'project': os.path.basename(project), 'test-case-filter': '|'.join(each)}
+        options = {**tool['options'], 'mutate': named, **more}
+        item.update(kept, options=options if tool['changed'] == 'lines' else {'stryker-config': options})
+        items.append(item)
+    return [*installs.values(), *items], missing, left
+
+
+def _lines(files, root):
+    """The changed lines of these files, by number."""
+    return [
+        f'{_named(os.path.relpath(path, root or "."))}:{first}-{last}'
+        for path in files
+        for first, last in ranges(files[path])
+    ]
+
+
+def _spans(files, project, read):
+    """The changed lines of these files, by where they start and end, in characters."""
+    found = []
+    for path in files:
+        text = read(path)
+        spans = (f'{{{"..".join(map(str, characters(text, first, last)))}}}' for first, last in ranges(files[path]))
+        inside = _named(os.path.relpath(path, os.path.dirname(project) or '.'))
+        found.append(f'**/{inside}{"".join(spans)}')
+    return found
+
+
+def prepare(repo, item):
+    """What the command of an item reads, in the folder its tool was installed in; no report of before."""
+    clean(repo, item)
+    report = os.path.join(repo, item['report'])
+    if os.path.exists(report):
+        os.remove(report)
+    path = os.path.join(repo, item['config'])
+    os.makedirs(os.path.join(os.path.dirname(path), 'bin'), exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as file:
+        json.dump(item['options'], file, indent=2)
+    # Stryker ends its tests by ps, which a small image does not have
+    for name, there in (('mutation-ps.sh', 'bin/ps'), ('mutation-run.mjs', 'run.mjs')):
+        shutil.copy(os.path.join(HERE, name), os.path.join(os.path.dirname(path), there))
+
+
+def clean(repo, item):
+    """The folder the tool works in, gone, also after a run that was cut."""
+    shutil.rmtree(os.path.join(repo, item['leaves']), ignore_errors=True)
+
+
+def _became(text, found):
+    """(what was in the code, what the error put there), short."""
+    lines, start, end = text.splitlines(), found['location']['start'], found['location']['end']
+    was = lines[start['line'] - 1 : end['line']]
+    if was:
+        was[-1] = was[-1][: end['column'] - 1]
+        was[0] = was[0][start['column'] - 1 :]
+    return [short(' '.join(was)), short(found.get('replacement') or found.get('mutatorName', ''))]
+
+
+def short(text):
+    """A text in one line, cut."""
+    text = ' '.join(text.split())
+    return text if len(text) <= LISTS['mostCharacters'] else f'{text[: LISTS["mostCharacters"]]}...'
+
+
+def survivors(repo, item):
+    """(the errors no test failed with, how many were put); BrokenTool when there is no report."""
+    try:
+        with open(os.path.join(repo, item['report']), encoding='utf-8') as file:
+            files = json.load(file)['files']
+    except (FileNotFoundError, ValueError, KeyError) as error:
+        raise BrokenTool(f'{type(error).__name__}: {item["report"]}') from error
+    found, put, seen = [], 0, {}
+    for path in (one for one in item['paths'] if one):
+        mine = _of(path, files, item['root'])
+        for one in mine['mutants'] if mine else []:
+            put += one['status'] in LISTS['put']
+            if one['status'] not in LISTS['survived']:
+                continue
+            was, now = _became(mine['source'], one)
+            line = mine['source'].splitlines()[one['location']['start']['line'] - 1].strip()
+            key = json.dumps([path, line, one['mutatorName'], was, now])
+            seen[key] = seen.get(key, 0) + 1
+            name = hashlib.sha256(f'{key} {seen[key]}'.encode()).hexdigest()[:8]
+            found.append(
+                {'id': name, 'say': f'{path}:{one["location"]["start"]["line"]}: {was or "nothing"} became {now}'}
+            )
+    return found, put
+
+
+def _of(path, files, root):
+    """What a report says of a file, which it names from the folder of the project, or by a longer or a shorter path;
+    None when it says nothing."""
+    named = {os.path.normpath(name): found for name, found in files.items()}
+    exact = named.get(os.path.relpath(path, root or '.'))
+    return exact or next(
+        (found for name, found in named.items() if name.endswith('/' + path) or path.endswith('/' + name)), None
+    )
+
+
+def is_source(path, tool):
+    """Whether a tool puts errors in a file: one of its languages, and no test."""
+    name = os.path.basename(path)
+    return any(fnmatch.fnmatchcase(name, one) for one in tool['files']) and not any_of(
+        [*section('tests')['files'], *tool.get('not', [])]
+    ).search(name)

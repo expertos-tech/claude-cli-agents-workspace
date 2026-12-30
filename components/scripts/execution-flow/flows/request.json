@@ -1,0 +1,406 @@
+{
+  "skill": "request",
+  "purpose": "Run a request: one that exists, or the free text the person typed.",
+  "source": "workspace/rules/skills/request/procedure.md",
+  "first": "identify",
+  "states": {
+    "identify": {
+      "who": "program",
+      "do": "Read the arguments and the index to know what was asked.",
+      "results": { "text": "classify", "name-to-do": "check-eligible", "name-doing": "find-progress", "name-finished": "say-finished", "not-found": "say-not-found", "file": "read-file", "status": "show-status", "drop": "drop-request" }
+    },
+    "classify": {
+      "who": "ai",
+      "do": "Is the text work to do? It is, unless a sentence of the person clearly asks only to analyze, explain or think. A text that says \"create a request\" is work too: do what the request asks. For analysis, quote is that sentence, in the exact words of the person.",
+      "results": { "work": "name-session", "analysis": "answer" },
+      "needs": { "analysis": ["quote"] },
+      "proof": { "analysis": "quote-in-text" }
+    },
+    "answer": {
+      "who": "ai",
+      "do": "Read the code and what else the answer needs, change no file, and prepare the answer. Say in it that nothing was changed, and that a new /request does the work. Answer ready first; then it is your final reply.",
+      "results": { "ready": "end" }
+    },
+    "name-session": {
+      "who": "ai",
+      "do": "Name the session after the work, two to four words in the person's language, with no accents. They also name the draft and the branch. The program records the name: run no command for it, even when a hook asks.",
+      "results": { "named": "write-draft" },
+      "needs": { "named": ["words"] }
+    },
+    "write-draft": {
+      "who": "ai",
+      "do": "Write the person's words in a draft. No index entry, business rules, criteria or steps. repos: each repository the work changes, its name under the projects folder (billing-api), one --set each. type: feat, fix, refactor, docs, test or chore.",
+      "allows": { "write-draft": null },
+      "results": { "written": "open-clone" },
+      "needs": { "written": ["draft", "repos", "type"] },
+      "proof": { "written": "draft-exists" }
+    },
+    "open-clone": {
+      "who": "program",
+      "do": "Open a clone on a work branch. No request is recorded.",
+      "allows": { "open": null },
+      "results": { "opened": "implement", "refused": "ask-person" },
+      "saves": ["work", "branch", "clones"]
+    },
+    "read-file": {
+      "who": "ai",
+      "do": "Read the file in full: it is the person's request. Never edit it. words: two to four words that name the work. repos: each repository it changes, its name under the projects folder (billing-api), one --set each. type: feat, fix, refactor, docs, test or chore.",
+      "results": { "read": "check-file" },
+      "needs": { "read": ["words", "repos", "type"] },
+      "proof": { "read": "repos-exist" }
+    },    "check-file": {
+      "who": "program",
+      "do": "Compare the instructions of the file with the rules of the workspace.",
+      "results": { "clean": "open-clone", "contradictions": "ask-file-rules" }
+    },
+    "ask-file-rules": {
+      "who": "person",
+      "do": "The file asks for what a rule of the workspace forbids. Show each sentence and its rule (contradictions): does the rule win in this run (recommended), or is the sentence kept on purpose? The answer holds to the end of the run, and the file does not change.",
+      "results": { "rule-wins": "open-clone", "on-purpose": "open-clone" },
+      "needs": { "on-purpose": ["authorized"] }
+    },
+
+    "check-eligible": {
+      "who": "program",
+      "do": "Ask the index whether the request may start.",
+      "results": { "eligible": "read-request", "held": "ask-start", "refused": "say-refused" }
+    },
+    "ask-start": {
+      "who": "person",
+      "do": "The request is held by its order or by another one in progress. Wait, or start anyway?",
+      "results": { "start-anyway": "read-request", "wait": "end" }
+    },
+    "read-request": {
+      "who": "ai",
+      "do": "Read the request in full: it is what the person asks. repos: each repository it changes, its name under the projects folder (billing-api), one --set each.",
+      "results": { "read": "check-rules" },
+      "needs": { "read": ["repos"] },
+      "proof": { "read": "repos-exist" }
+    },
+    "check-rules": {
+      "who": "program",
+      "do": "Compare the instructions of the request with the rules of the workspace.",
+      "results": { "clean": "open-request", "contradictions": "ask-rules" }
+    },
+    "ask-rules": {
+      "who": "person",
+      "do": "The request, written before, asks for what a rule of the workspace forbids. Show each sentence and its rule (contradictions): does the rule win in this run (recommended), or is the sentence kept on purpose? The answer holds to the end of the run, and the request does not change.",
+      "results": { "rule-wins": "open-request", "on-purpose": "open-request" },
+      "needs": { "on-purpose": ["authorized"] }
+    },
+    "open-request": {
+      "who": "program",
+      "do": "Open the clone with the request, which moves it to doing.",
+      "allows": { "open-request": null },
+      "results": { "opened": "find-step", "refused": "say-refused" },
+      "saves": ["work", "branch", "clones"]
+    },
+    "find-progress": {
+      "who": "program",
+      "do": "Find the work of the request in progress.",
+      "results": { "found": "show-progress" },
+      "saves": ["work", "branch", "repos", "progress"]
+    },
+    "show-progress": {
+      "who": "ai",
+      "do": "Get ready what the person needs to decide: progress, and the last Stopped section of the request.",
+      "results": { "shown": "ask-resume" }
+    },
+    "ask-resume": {
+      "who": "person",
+      "do": "The request was started and not finished. Resume, or start over?",
+      "results": { "resume": "resume", "start-over": "start-over" }
+    },
+    "resume": {
+      "who": "program",
+      "do": "Open the clone of its branch again.",
+      "allows": { "open-request": null },
+      "results": { "opened": "find-step", "refused": "say-refused" },
+      "saves": ["work", "branch", "clones"]
+    },
+    "start-over": {
+      "who": "program",
+      "do": "Discard the work the person gave up and open a new clone of the same branch.",
+      "allows": { "start-over": null },
+      "results": { "opened": "find-step", "refused": "say-refused" },
+      "saves": ["work", "branch", "clones"]
+    },
+    "find-step": {
+      "who": "program",
+      "do": "Find the first step not done.",
+      "results": { "step": "start-step", "no-steps": "implement", "all-done": "ending" },
+      "saves": ["step"]
+    },
+    "start-step": {
+      "who": "program",
+      "do": "Bring the base branch in and record the step as started.",
+      "allows": { "step-start": null },
+      "results": { "started": "read-stopped", "conflict": "resolve-conflict" }
+    },
+    "resolve-conflict": {
+      "who": "ai",
+      "do": "Resolve the conflict in the clone and commit it.",
+      "allows": { "write-clone": null, "commit": null },
+      "results": { "resolved": "start-step", "need-person": "ask-person" },
+      "proof": { "resolved": "clone-clean" }
+    },
+    "read-stopped": {
+      "who": "ai",
+      "do": "Read the request and where every earlier step stopped (its Stopped sections). They go as text in each brief.",
+      "results": { "read": "implement" }
+    },
+    "implement": {
+      "who": "ai",
+      "do": "Do what was asked, only in the clones; in a request with steps, only the current step. Run no test, lint or build here, by any command: the next step finds and runs them.",
+      "allows": { "write-clone": null },
+      "results": { "done": "list-tests", "need-person": "ask-person" },
+      "proof": { "done": "clone-changed" }
+    },
+    "list-tests": {
+      "who": "program",
+      "do": "List the tests of what changed, less the ones that passed on the same content.",
+      "results": { "some": "test", "none": "commit", "too-long": "ask-tests", "no-runner": "find-runner", "not-tested": "choose-tests", "failed": "fix" },
+      "saves": ["tests"]
+    },
+    "find-runner": {
+      "who": "ai",
+      "do": "Nothing says how one test file of this project runs (no_runner). Read its README, its package file and its scripts, and give the command that runs ONE test file, as runner: \"<folder> => <command>\". folder: the one that holds those tests, or . for all of it. The command runs from the top of the repository and has {path} (the file from the top), {inside} (from that folder) or {name} (no folder, no extension). Never the one of the whole suite. It is asked once for each project. A name as tool:node or tool:dotnet asks how the project runs that tool, as runner: \"tool:node => <what comes before npm, npx or node>\", from the top of the repository, with {root} for the folder of the package: its own script or container, as its README says (bash scripts/node.sh --dir {root}); env -C {root} when it runs on the machine itself.",
+      "results": { "found": "save-runner", "need-person": "ask-person" },
+      "needs": { "found": ["runner"] },
+      "proof": { "found": "runner-valid" }
+    },
+    "save-runner": {
+      "who": "program",
+      "do": "Keep it for this project.",
+      "results": { "saved": "list-tests" },
+      "clears": ["runner", "no_runner"]
+    },
+    "choose-tests": {
+      "who": "ai",
+      "do": "No pattern of a language, no test and no line of the project reaches the files of not_tested: how to prove them is the only thing you decide about tests. For each one, write its test where the tests of that project are, then: written. Or give one line of proofs for every file of not_tested: \"<file> => <a test file that is there>\", or \"<file> => none: <why>\" when nothing in it can break. It is kept for the project, and never asked again: say each line in your last reply.",
+      "allows": { "write-clone": null },
+      "results": { "written": "list-tests", "answered": "save-proofs", "need-person": "ask-person" },
+      "needs": { "answered": ["proofs"] },
+      "proof": { "answered": "proofs-valid" },
+      "maxVisits": 3,
+      "over": "ask-person"
+    },
+    "save-proofs": {
+      "who": "program",
+      "do": "Keep it for this project.",
+      "results": { "saved": "list-tests" },
+      "saves": ["learned"],
+      "clears": ["proofs", "not_tested"]
+    },
+    "ask-tests": {
+      "who": "person",
+      "do": "The tests take more than 15 minutes. Run them, or only the ones you choose?",
+      "results": { "run": "test", "choose": "test" },
+      "needs": { "choose": ["tests"] }
+    },
+    "test": {
+      "who": "ai",
+      "do": "One call of prove installs what is missing, runs the lint, the build and all these tests, keeps each result and goes on by itself to the next step: give it a timeout of 600000, or run it in the background when time says more than 500 s. Call it again if it was cut: what passed does not run again. It leaves only the tests of suites, which never run whole: run each by run-test with the names of the cases of what changed, then prove again.",
+      "allows": { "prove": null, "run-test": "tests" },
+      "results": { "passed": "commit", "failed": "fix", "barred": "ask-barred" },
+      "needs": { "failed": ["failures", "message"], "barred": ["barred", "refusal"] },
+      "proof": { "passed": "tests-recorded", "barred": "tests-barred" },
+      "clears": ["barred", "refusal"]
+    },
+    "ask-barred": {
+      "who": "person",
+      "do": "Show each barred test and the line of the protection: it proved nothing. run-again: the person removed what barred it, or ran it in a terminal, outside the session, with the command of run-test, which records it: give that command whole, never the bare test, whose pass nobody records. The list is made again, and what passed there is out of it. go-on: with no proof of it, which the merge asks for again. defect: it is the code, to fix.",
+      "allows": { "run-test": "barred" },
+      "results": { "run-again": "list-tests", "defect": "fix", "go-on": "leave-barred" },
+      "needs": { "defect": ["failures", "message"] }
+    },
+    "leave-barred": {
+      "who": "program",
+      "do": "Leave the barred tests out of the list of this request.",
+      "results": { "left": "list-tests" },
+      "saves": ["unproven"],
+      "clears": ["barred", "refusal"]
+    },
+    "fix": {
+      "who": "ai",
+      "do": "Read the code of the failure, then fix it. Message says why it failed, and names its log. It was a protection (a hook, a guard, a permission) and not the code: barred, with the tests and the line that says so.",
+      "allows": { "write-clone": null },
+      "results": { "fixed": "find-failed", "barred": "ask-barred", "need-person": "ask-person" },
+      "needs": { "barred": ["barred", "refusal"] },
+      "proof": { "barred": "tests-barred" },
+      "maxVisits": 2,
+      "over": "ask-person"
+    },
+    "find-failed": {
+      "who": "program",
+      "do": "See whether the correction came from a test that failed; one of the review or of a refused commit has none.",
+      "results": { "some": "test-failed", "none": "list-tests" }
+    },
+    "test-failed": {
+      "who": "ai",
+      "do": "One call of prove runs only the tests that failed, and goes on by itself.",
+      "allows": { "prove": null, "run-test": "failures" },
+      "results": { "passed": "list-tests", "failed": "fix", "barred": "ask-barred" },
+      "needs": { "failed": ["failures", "message"], "barred": ["barred", "refusal"] },
+      "proof": { "passed": "tests-recorded", "barred": "tests-barred" },
+      "clears": ["failures", "message", "barred", "refusal"]
+    },
+    "commit": {
+      "who": "ai",
+      "do": "Commit the change. More to implement: committed-more-to-do. A check stopped the commit: refused.",
+      "allows": { "commit": null },
+      "results": { "committed": "find-review", "committed-more-to-do": "implement", "refused": "fix" },
+      "proof": { "committed": "clone-clean-and-pushed", "committed-more-to-do": "clone-clean-and-pushed" },
+      "clears": ["not_run", "suites"],
+      "resets": ["fix", "choose-tests"]
+    },
+    "find-review": {
+      "who": "program",
+      "do": "A request with steps has a review at the end of each one.",
+      "results": { "step": "review", "no-steps": "warnings" }
+    },
+    "review": {
+      "who": "ai",
+      "do": "Have the range reviewed by one reviewer agent (claude-opus-5-5, effort medium) with no context: give it the range, the rules and the criteria of the step, and what the person already decided, never your conclusion. Record it with record-agent. Write the command of read-diff, as it is, in its brief: it reads the change only by it, never by git, which would ask the person.",
+      "allows": { "read-diff": null, "record-agent": null },
+      "results": { "approved": "warnings", "blocker": "fix" },
+      "needs": { "blocker": ["findings"] }
+    },
+    "warnings": {
+      "who": "ai",
+      "do": "Is there something only the person can decide: a problem you cannot solve, a hard rule or a flow it breaks? What you left out of the request, and notes, are no warning: they go in the closing.",
+      "results": { "none": "find-copy", "some": "ask-warnings" },
+      "needs": { "some": ["warnings"] }
+    },
+    "ask-warnings": {
+      "who": "person",
+      "do": "Decide each warning.",
+      "results": { "decided": "find-copy", "fix": "implement" }
+    },
+    "find-copy": {
+      "who": "program",
+      "do": "See whether the work has something to publish on Docker.",
+      "results": { "some": "publish-copy", "none": "find-record" }
+    },
+    "publish-copy": {
+      "who": "ai",
+      "do": "One call of publish makes the Docker copy of the work, in a group and on ports of its own, for the person to try it, and goes on by itself. Give it a timeout of 600000.",
+      "allows": { "publish": null },
+      "results": { "published": "find-record", "none": "find-record", "network": "ask-docker", "failed": "copy-failed" },
+      "needs": { "published": ["copy"], "network": ["why"], "failed": ["why"] }
+    },
+    "ask-docker": {
+      "who": "person",
+      "do": "Nothing was published: a network of Docker collides with one of this machine. Show why, as it is. fix: correct the networks of Docker (recommended). without-docker: run the project with no Docker. go-on: no copy this time.",
+      "results": { "fix": "fix-docker", "without-docker": "run-without-docker", "go-on": "no-copy" },
+      "maxVisits": 3,
+      "over": "ask-person"
+    },
+    "fix-docker": {
+      "who": "ai",
+      "do": "Run the correction. Docker has to restart: say to the person that its containers stop, and only on a yes run it again with --yes. Exit 3: show the command it prints, for a terminal of the person, and wait until it ran.",
+      "allows": { "fix-docker": null },
+      "results": { "fixed": "publish-copy", "need-person": "ask-docker" }
+    },
+    "run-without-docker": {
+      "who": "ai",
+      "do": "One call of publish runs the project with no Docker, and goes on by itself. Give it a timeout of 600000.",
+      "allows": { "publish": null },
+      "results": { "published": "find-record", "none": "find-record", "network": "ask-docker", "failed": "copy-failed" },
+      "needs": { "published": ["copy"], "network": ["why"], "failed": ["why"] }
+    },
+    "copy-failed": {
+      "who": "ai",
+      "do": "The copy did not start (why). code: the work broke it, and it is to fix; message says what is wrong. machine: Docker or this machine, not the work; copy says it, as: not published: <why>.",
+      "results": { "code": "fix", "machine": "find-record" },
+      "needs": { "code": ["message"], "machine": ["copy"] }
+    },
+    "no-copy": {
+      "who": "program",
+      "do": "Go on with no copy.",
+      "results": { "none": "find-record" }
+    },
+    "find-record": {
+      "who": "program",
+      "do": "Where what was done is written.",
+      "results": { "step": "write-stopped", "draft": "update-draft", "file": "ending" }
+    },
+    "write-stopped": {
+      "who": "ai",
+      "do": "Append to the file of the request, after a ---, the section \"## Stopped — <step> — <yyyy-mm-dd>\": Built, Commits, Decisions, Pending, Warnings, Review, Tests, Next step must know. Then commit it.",
+      "allows": { "write-request": null, "commit-request": null },
+      "results": { "written": "finish-step" },
+      "proof": { "written": "stop-written" }
+    },
+    "finish-step": {
+      "who": "program",
+      "do": "Record the step as done.",
+      "allows": { "step-done": null },
+      "results": { "recorded": "ending" }
+    },
+    "update-draft": {
+      "who": "ai",
+      "do": "Write in the draft what was decided and done. The merge records it straight in dev, already concluded.",
+      "allows": { "write-draft": null },
+      "results": { "written": "ending" },
+      "proof": { "written": "draft-updated" }
+    },
+    "ending": {
+      "who": "program",
+      "do": "Name the session for its end, and make the closing board with the telemetry.",
+      "results": { "ready": "close", "held": "ask-name" }
+    },
+    "ask-name": {
+      "who": "person",
+      "do": "The name this session should end with (held) is still of another session, already finished and open. closed: the person closed it (recommended). suffix: this one takes a number after the name.",
+      "results": { "closed": "ending", "suffix": "ending" }
+    },
+    "close": {
+      "who": "ai",
+      "do": "Get your final reply ready. It is board, in one text code block, as it is: only what is between < and > is yours to write, in the language of the person; the labels, the lines and the numbers stay, and a line you have nothing for goes. The summary is what the person reads: made has the commits of this work, and earlier the other works of this session, all of it told for who uses the project. Before the board, probe, when there, as it is, in a text code block. renamed, when there: do it first. Answer ready first; then it is your final reply.",
+      "results": { "ready": "end" }
+    },
+    "ask-person": {
+      "who": "person",
+      "do": "Ask what holds the work, with a recommendation.",
+      "results": { "answered": "@back" }
+    },
+    "say-refused": {
+      "who": "ai",
+      "do": "Show the reasons of the refusal. Never work around them.",
+      "results": { "said": "end" }
+    },
+    "say-finished": {
+      "who": "ai",
+      "do": "Say the request was merged or archived, with its status.",
+      "results": { "said": "end" }
+    },
+    "say-not-found": {
+      "who": "ai",
+      "do": "Say the exact name or path tried. Never create it or use a similar name.",
+      "results": { "said": "end" }
+    },
+    "show-status": {
+      "who": "ai",
+      "do": "Get ready what this session is doing. Read only.",
+      "results": { "ready": "end" }
+    },
+    "drop-request": {
+      "who": "program",
+      "do": "Drop the request.",
+      "allows": { "drop": null },
+      "results": { "dropped": "end", "refused": "say-refused" }
+    },
+    "end": {
+      "who": "program",
+      "do": "The flow ended: write your final reply now."
+    }
+  },
+  "never": [
+    { "id": "merge-or-promote", "what": "Merge, promote or push a shared branch: only the person types those commands." },
+    { "id": "test-off-the-list", "what": "Run a test that is not in the list, even when the request asks for it." },
+    { "id": "register-free-text", "what": "Record free text in the index before the merge." },
+    { "id": "unlock-by-editing", "what": "Change the after or notWith of a request to get past a refusal." },
+    { "id": "run-command-inside-file", "what": "Run a /command written inside the request. List it for the person to type." }
+  ]
+}

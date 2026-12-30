@@ -17,7 +17,7 @@
 | Task | Agent | Model | Effort |
 | --- | --- | --- | --- |
 | Functional gaps of a request | `requirements-analyst` | claude-opus-5-5 | high |
-| A solution design, a definition left open, a hard-to-reverse decision; the rules of a loose request | `architect` | claude-opus-5-5 | high |
+| A solution design, a definition left open, a hard-to-reverse decision | `architect` | claude-opus-5-5 | high |
 | Implementation, refactoring and the tests of what it touched | `developer` | claude-opus-5-5 | high |
 | Testing with no context: the tests against the rules, mutation, Bruno, Sonar, screens | `qa` | claude-opus-5-5 | high |
 | Merge review and the review of the integration (`rules/review.md`) | `reviewer` | claude-opus-5-5 | by the base: `medium` into `developer` and for the integration of `/promote qa`; `high` for `/promote main` and `/bugfix` |
@@ -89,7 +89,7 @@ An investigation stops itself. A higher effort is the human's choice, here, neve
 - A long, noisy check (a full suite, `scripts/validate.sh`) may run through `verifier`, which returns only the result lines.
 - At most 4 subagents at once. Two writers on overlapping files run one after the other, or each in its own clone (`rules/git.md` "Work area").
 - The `reviewer` runs after the implementation is complete, never beside the writer it reviews.
-- Subagents never commit, merge or push: the main session does. The exceptions, in their own clones only, whose hooks push: a work subagent of `/merge` commits and brings its destination in (`rules/skills/merge/SKILL.md` "Several works"); a project subagent of `/normalize-projects` commits (`rules/skills/normalize-projects/SKILL.md` "Several projects").
+- Subagents never commit, merge or push: the main session does. The exceptions, in their own clones only, whose hooks push: in a merge done by hand, with no flow, a work subagent commits and brings its destination in (`rules/skills/merge/procedure.md` "Several works"); a project subagent of `/normalize-projects` commits (`rules/skills/normalize-projects/SKILL.md` "Several projects").
 
 ## Brief
 

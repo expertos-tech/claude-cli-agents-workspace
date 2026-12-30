@@ -32,12 +32,18 @@ maintenance's, the maintenance much more stable; the maintenance must run the pr
    script. A different behavior: the maintenance writes `scripts/caw-<name>.<ext>`, which
    imports the product's common flow and implements only the difference.
 
-Read that file in full and follow it as the procedure, with the sections below over it: they win where they differ.
+Read that file in full. The product runs it as a flow, whose steps a program gives; here the program has no side file of
+this repository yet, so the procedure is the text below, read in full too and followed step by step:
+
+@workspace/rules/skills/request/procedure.md
+
+The sections below are over both: they win where they differ.
 
 ---
 
 ## Ignore from the product skill
 
+- The flow (`bash scripts/flow.sh`, its tokens, its hooks, its release): the maintenance follows the procedure by hand.
 - A bare name unknown to the index refused at once: here the lookup goes on in `.work/requests/` and `.work/notes/`
   ("CAW rules").
 - `custom/` and its commit and push; each move made in a temporary clone of `custom/` and pushed to its `developer` at
@@ -134,8 +140,8 @@ The flow probe, temporary, for every operation of its table this skill performs 
   substitute (the references moved to it), each a commit of the clone of `docs/drop-<name>` (`--work <work>`: an
   open one), pushed (`.claude/rules/git.md` "Remote"); refused: show its reasons, never work around them. It prints
   the clone's path: `➜ Next: /caw-merge from the clone`, since `developer` holds the drop only after it.
-- A loose request (no request file: typed in the conversation): the product's, any change of this repository counting
-  as one of a project. Its draft `.work/requests/<yyyy-mm-dd>-<kebab-slug>.md` (git-ignored; never overwriting, never
+- A loose request (no request file: typed in the conversation): done now, as the product's, any change of this
+  repository counting as one of a project; but here its record is born with its branch. Its draft `.work/requests/<yyyy-mm-dd>-<kebab-slug>.md` (git-ignored; never overwriting, never
   a name the index has) starts with a `# <title>` line; its rules and criteria come from an `architect` subagent
   (`.claude/agents/architect.md`, claude-opus-5-5, effort `high`, its brief the owner's words and that path only);
   show them, then `bash scripts/caw-work.sh open <type>/<slug> --request <name> --new .work/requests/<file>`, `<name>`
