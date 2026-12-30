@@ -38,6 +38,12 @@ facade folder with nothing moved, the six Python hooks through `run-cached.py` w
 validations of the merge, `bash scripts/check.sh --merge --base origin/developer --i18n-pending`, below this block's
 commit.
 
+**Review of the merge:** qa (claude-opus-5-5, high) and reviewer (claude-opus-5-5, medium): no BLOCKER, the reviewer
+APPROVED. Fixed in 6e9890c7, after `developer` was merged in (40a60457, no conflict): the facade's skip of the old
+folder, whose only check went with the old test, proven again in `test_old_paths_refuse` (the real git runs once with
+the old folder behind the new one); two comments that still said the stub runs the facade; the index summary of
+`remove-tests-stubs` naming nine stubs. `test_old_paths_refuse` passed again by name.
+
 **Warnings:** none.
 
 **Left:** a session started before `aiwp-cmds-switch` stops until it restarts; a work clone opened before it is
