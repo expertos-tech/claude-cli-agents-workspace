@@ -1587,8 +1587,8 @@
     {
       "kind": "request",
       "name": "candidate-from-numbered-changelog",
-      "path": "maintainers/requests/to-do/candidate-from-numbered-changelog.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/candidate-from-numbered-changelog.md",
+      "status": "dev",
       "summary": "A promotion counts from the newest version of the changelog",
       "created": "2026-12-30",
       "since": "2026-12-30",
@@ -1598,12 +1598,24 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-30T19:27:40Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
         }
       ],
       "subject": "git-flow",
       "target": "both",
       "ready": true,
-      "type": "fix"
+      "type": "fix",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "17f8f580537bf00300fb19b608a9c6f653ae33aa"
+        }
+      ]
     },
     {
       "kind": "request",
