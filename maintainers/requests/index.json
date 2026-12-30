@@ -4084,6 +4084,76 @@
     },
     {
       "kind": "request",
+      "name": "maintenance-flow-side",
+      "path": "maintainers/requests/to-do/maintenance-flow-side.md",
+      "status": "to-do",
+      "summary": "The maintenance runs the product's flows (request, new-request, merge) through a side file of its own",
+      "keywords": [
+        "execution-flow",
+        "side file",
+        "maintenance",
+        "flow",
+        "caw-request",
+        "caw-merge",
+        "caw-new-request",
+        "hooks",
+        "deterministic"
+      ],
+      "created": "2026-12-30",
+      "since": "2026-12-30",
+      "history": [
+        {
+          "at": "2026-12-30T22:04:56Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "tools",
+      "criticality": "medium",
+      "criticalityInferred": true,
+      "priority": "medium",
+      "target": "both",
+      "ready": true,
+      "type": "feat",
+      "after": [
+        {
+          "name": "2026-12-28-execution-flow",
+          "order": "required"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "maintenance-speed-part-1",
       "path": "maintainers/requests/qa/maintenance-speed-part-1.md",
       "status": "qa",
