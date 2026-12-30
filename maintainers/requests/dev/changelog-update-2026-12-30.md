@@ -30,3 +30,22 @@ This prompt is a development environment; our only concern is the security of th
 **Where:** `workspace/CHANGELOG.md`, `CHANGELOG.md`
 **Done when:** `changelog-update.py check` and the Markdown lint pass on each file.
 **Effort:** low
+
+## Execution
+
+**Done:** one run of `/caw-changelog-update`, in `docs/changelog-update-2026-12-30`: 5ae7c827 numbered
+`workspace/CHANGELOG.md` into 0.44.0 to 0.45.2 and the root `CHANGELOG.md` into 0.46.0 to 0.47.2, with the mark left
+in each `Unreleased`; 939b19c1 brought in `developer`, whose new group of the maintenance ("Validations of the
+translated diagrams") stays in the root's `Unreleased`, above the mark, for the next promotion.
+
+**Decisions:** the owner chose both changelogs; the promotion to qa that had released the same groups as candidates
+was no longer open when this ran, so nothing was discarded.
+
+**Acceptance:** proven: `changelog-update.py check` passed on each file right after the numbering, and the Markdown
+lint passed in the validations of the difference (`bash scripts/check.sh --validations --base origin/developer
+--i18n-pending`) on 5ae7c827. After the merge of `developer`, the check names the new group in the root's
+`Unreleased`, which is expected: a group a merge adds after a numbering waits there.
+
+**Checks:** the validations of the merge on the sha `/caw-merge` judges.
+
+**Left:** none.
