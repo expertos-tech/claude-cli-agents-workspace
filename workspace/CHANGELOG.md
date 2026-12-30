@@ -4,6 +4,13 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Paths with brackets in the proof of a request (patch)
+
+#### Fixed
+
+- A file with brackets in its path, as a route folder like `[...locale]`, counts as tested once the session says which
+  test proves it, and its neighbours no longer pass as tested with it.
+
 ## [0.45.4-rc.1] - 2026-12-30
 
 **Instructions after a request's name**.

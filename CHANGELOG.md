@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Paths with brackets in the proof of a request (patch)
+
+- Product: a file with brackets in its path counts as tested once its test is named. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
 ## [0.47.5-rc.1] - 2026-12-30
 
 **Instructions after a request's name**.
