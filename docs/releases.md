@@ -145,8 +145,8 @@ production yet, `vX.Y.Z`.
    `bash scripts/caw-work.sh prove <work>-to-<lower> <sha>`, then the publication of step 6 again.
 8. The GitHub release of the product version, made by the command of step 6 right after the publication (the
    maintenance's `vmX.Y.Z` gets none), with every section of the product changelog this publication
-   released (the tagged one and those `Published within` it) as its notes; a check that a fresh installation picks up
-   the new tag.
+   released (the tagged one and every older one down to the previous final version, those numbered by
+   `/caw-changelog-update` included) as its notes; a check that a fresh installation picks up the new tag.
 
 ## A fix in the promotion
 

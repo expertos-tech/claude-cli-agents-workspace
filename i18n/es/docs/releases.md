@@ -1,4 +1,4 @@
-<!-- source: docs/releases.md sha256:a25bd9e0b88761ed18520cf5ea42e0d31e0372b0b97d62504c299067fbbe45a5 -->
+<!-- source: docs/releases.md sha256:d78e1acbe1b5824ecde19fe659da297fd62854f2b3c8a96890077c404bb5276d -->
 
 # Releases
 
@@ -152,8 +152,8 @@ no está en producción, `vX.Y.Z`.
    `bash scripts/caw-work.sh prove <work>-to-<lower> <sha>`, y de nuevo la publicación del paso 6.
 8. La release de GitHub de la versión del producto, hecha por el comando del paso 6 justo después de la publicación (el
    `vmX.Y.Z` del mantenimiento no recibe ninguna), con cada sección del changelog del producto que publicó esta
-   publicación (la etiquetada y las `Published within` de ella) como notas; una comprobación de que una instalación
-   nueva toma la etiqueta nueva.
+   publicación (la etiquetada y cada una más antigua hasta la versión final anterior, incluidas las numeradas por
+   `/caw-changelog-update`) como notas; una comprobación de que una instalación nueva toma la etiqueta nueva.
 
 ## Un fix en la promoción
 

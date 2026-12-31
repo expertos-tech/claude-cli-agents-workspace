@@ -4,6 +4,11 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Fixed
+
+- The GitHub release of a production lists every version since the previous one, also those `/changelog-update`
+  numbered, which it left out.
+
 ## [0.49.2-rc.1] - 2026-12-31
 
 **Changelog update**.
@@ -70,25 +75,6 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - `/promote main` creates the GitHub release of each final tag it published, its notes the changelog sections of that
   publication; a repository not on GitHub, or a `gh` that fails, is named with the command to create it later, and the
   promotion stands.
-
-### Fixed
-
-- `/request` publishes or deploys what the request asks for, of any kind (a package, an image, a site, an application),
-  at the end and after its tests, and closes the step only when it was read back from where it went, or when you say so.
-- Asked in a message, a publication or a deploy is done at once, with or without a request, from any branch; with files
-  not committed, Claude warns and asks what goes. A deploy from the tag of a version is no longer only yours to run.
-- The tests a request or you ask for run even when no code changed.
-- A step of `/request` closes with an acceptance criterion open only by your decision.
-- A changed file, as a stylesheet, whose name a test puts together from parts has that test run, and the list of tests
-  names the ones no test mentions.
-- A test that runs in Docker (`docker run`, `docker build`, `docker compose run`) runs in the test step of `/request`
-  and `/merge` and counts as proof, as long as it reaches only the clone and what the work itself created; before, one
-  protection refused it and the other refused the way around it.
-- What the work creates in Docker (a container, a volume, a network, an image) it may also change and remove with no
-  question; what was there before is never touched without asking you.
-- A container that changes the git hooks or the git configuration of the clone fails its test, and they are put back.
-- A test a protection still refuses is brought to you as a question at its step; with your yes, the flow itself runs it
-  and counts the result.
 
 ## [0.46.0] - 2026-12-31
 

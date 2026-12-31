@@ -19,6 +19,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- Product: the GitHub release of a production lists every version since the previous one. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: the versions numbered this cycle no longer repeat the fixes v0.45.6, v0.45.7, vm0.47.7 and vm0.47.8,
+  already published.
+
 ## [0.51.2-rc.1] - 2026-12-31
 
 **Changelog update**.
@@ -67,23 +74,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-promote main` creates the release of the product version `vX.Y.Z` only; the maintenance's `vmX.Y.Z`
   gets none.
-
-### Fixed
-
-- Product v0.45.6 released: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-- Product: `/request` publishes or deploys what the request or the person asks for, with the proof that it arrived.
-- Product: the tests asked for run even with no code changed, and a step closes with a criterion open only by the
-  person's decision.
-- Product: a test that puts the name of a changed file together is found. See
-  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-- Maintenance: `/caw-request` runs the tests the owner asks for besides those of the change, and its closing board says
-  what was published.
-- Product v0.45.7 released: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-- Product: a test that runs in Docker and stays in the clone runs in the test step of `/request` and `/merge`, and
-  counts.
-- Product: a test a protection refuses becomes a question to the person, and with their yes the flow runs it. See
-  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-- Maintenance: `/caw-request` and `/caw-merge` run Docker commands in a work clone by the same rules.
 
 ## [0.48.0] - 2026-12-31
 

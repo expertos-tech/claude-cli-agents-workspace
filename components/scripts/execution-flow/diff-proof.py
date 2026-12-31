@@ -2,9 +2,9 @@
 """diff-proof: proves a change, by itself: it finds the tests of what changed, runs the ones not proven yet and says
 what is left for someone to think about. Nothing else runs, and what passed on the same content never runs again.
 Before the tests come the dependencies that are not there, the lint of what changed and the build of its project: with
-no build, no test starts. By a merge (--by merge), after the tests that passed, small errors are put in the lines
-that changed: one that no test sees survived, and needs a better test, or why it does not matter. Nothing else runs,
-and what passed on the same content never runs again.
+no build, no test starts. By whoever config.json names (mutation.by: a merge, a step of a request), after the tests
+that passed, small errors are put in the lines that changed: one that no test sees survived, and needs a better test,
+or why it does not matter.
 
 Usage: diff-proof.py --repo <dir> --data <dir> --change-control <file> [--base <ref>] [--config <file>]
                      [--tests-config <file>]... [--project <name>] [--by <who>] [--through <command>] [--long] [--json]

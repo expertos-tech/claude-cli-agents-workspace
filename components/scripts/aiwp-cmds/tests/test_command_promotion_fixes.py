@@ -9,6 +9,7 @@ TMPDIR: an existing folder outside the components' folder, required (scratch.py)
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -541,6 +542,42 @@ class ReleaseNotes(unittest.TestCase):
                          '## [1.2.0] - 2026-12-02\n\n- New.\n\n## [1.1.9] - 2026-12-02\n\nPublished within v1.2.0.'
                          '\n\n- Older.')  # fmt: skip
         self.assertEqual(github_release.notes(text, 'v3.0.0'), '')
+
+    def test_the_sections_since_the_previous_final(self):
+        """Every section between the tag's and the previous final, numbered with no tag or published within it."""
+        text = ('## [Unreleased]\n\n- Later.\n\n## [1.2.0] - 2026-12-03\n\n- Mark.\n\n'
+                '## [1.1.9] - 2026-12-02\n\n- Numbered.\n\n'
+                '## [1.1.6] - 2026-12-02\n\nPublished within v1.1.9.\n\n- Fixed.\n\n'
+                '## [1.1.5] - 2026-12-01\n\n- Released.\n\n## [1.1.0] - 2026-11-01\n\n- Old.\n')  # fmt: skip
+        told = '## [1.2.0] - 2026-12-03\n\n- Mark.\n\n## [1.1.9] - 2026-12-02\n\n- Numbered.'
+        fixed = '## [1.1.6] - 2026-12-02\n\nPublished within v1.1.9.\n\n- Fixed.'
+        self.assertEqual(github_release.notes(text, 'v1.2.0', '1.1.5'), f'{told}\n\n{fixed}')
+        self.assertEqual(github_release.notes(text, 'v1.2.0', '1.1.9'), '## [1.2.0] - 2026-12-03\n\n- Mark.')
+        self.assertTrue(github_release.notes(text, 'v1.2.0', '').endswith('- Old.'), 'no final before it')
+        self.assertEqual(github_release.notes(text, 'v1.2.0'), '## [1.2.0] - 2026-12-03\n\n- Mark.', 'with no since')
+
+    def test_the_previous_final_of_a_series(self):
+        """The newest final of the tag's series that it holds: no candidate, no other series, nothing it lacks."""
+        src = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, src, ignore_errors=True)
+        env = {**os.environ, 'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_CONFIG_NOSYSTEM': '1'}
+
+        def run(*words):
+            """A git command in the repository."""
+            subprocess.run(['git', '-C', src, *words], env=env, check=True, capture_output=True)
+
+        run('init', '-q', '-b', 'developer')
+        for tags in (['v1.1.0', 'export/v0.9.0'], ['v1.1.5'], ['v1.1.6-rc.1', 'vm2.0.0'], ['v1.2.0', 'export/v1.0.0']):
+            run('-c', 'user.name=a', '-c', 'user.email=a@example.com', 'commit', '-q', '--allow-empty', '-m', 'c')
+            for tag in tags:
+                run('tag', tag)
+        run('switch', '-q', '-c', 'other', 'v1.1.0')
+        run('-c', 'user.name=a', '-c', 'user.email=a@example.com', 'commit', '-q', '--allow-empty', '-m', 'apart')
+        run('tag', 'v1.1.8')
+        self.assertEqual(github_release.previous_final(src, 'v1.2.0'), '1.1.5')
+        self.assertEqual(github_release.previous_final(src, 'export/v1.0.0'), '0.9.0')
+        self.assertEqual(github_release.previous_final(src, 'v1.1.0'), '')
+        self.assertEqual(github_release.previous_final(src, 'vm2.0.0'), '')
 
     def test_the_wrapped_lines_of_the_notes(self):
         """A wrapped item is one line; headings, items and a fenced block keep theirs."""

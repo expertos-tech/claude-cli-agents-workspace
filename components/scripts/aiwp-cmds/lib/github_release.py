@@ -1,7 +1,8 @@
 """github_release: the release a production leaves on GitHub, one per final tag it published, its notes the changelog's
-sections of that publication: the section of the tag and those that say "Published within <tag>.". The tag is on the
-remote already and is never made here (gh's --verify-tag). A repository that is not on GitHub, or a gh that fails, is an
-attention line with the command that makes the release later: the promotion stands.
+sections of that publication: the section of the tag and every older one down to the version of the previous final tag
+of its series that the tag holds (a changelog numbered by /changelog-update has dated sections no tag ever released).
+The tag is on the remote already and is never made here (gh's --verify-tag). A repository that is not on GitHub, or a
+gh that fails, is an attention line with the command that makes the release later: the promotion stands.
 
 The profile turns it on: caller.publication.github_release, {"run": <argv with gh's interface>, "changelogs": {<series,
 the prefix of a tag before its number, "" for any>: <changelog>}}. A tag of no series there gets no release; the tag of
@@ -11,7 +12,7 @@ Use alone, with the folder lib/ on sys.path; ctx is a release_context.CallContex
 
     import github_release
 
-    text = github_release.notes(changelog_text, 'v1.2.0')  # the sections published with v1.2.0, '' when it has none
+    text = github_release.notes(changelog_text, 'v1.2.0', '1.1.5')  # the sections after 1.1.5, '' without 1.2.0
     github_release.releases(ctx, [('projects/billing-api', '/srv/ws/projects/billing-api', 'v1.2.0')])
 """
 
@@ -43,9 +44,16 @@ def unwrapped(lines):
     return out
 
 
-def notes(text, tag):
-    """The sections of a changelog a publication released: the one of the tag's version, then each older one that says
-    it was published within the tag, their wrapped lines joined; '' when the changelog has no such version."""
+def base(version):
+    """(X, Y, Z) of a version, its pre-release left out."""
+    return tuple(int(part) for part in re.match(r'(\d+)\.(\d+)\.(\d+)', version).groups())
+
+
+def notes(text, tag, since=None):
+    """The sections of a changelog a publication released, their wrapped lines joined; '' when the changelog has no
+    section of the tag's version. since, the version of the previous final tag of its series: the tag's section and
+    every older one above that version ('' for none: every older one). With no since, the tag's section and those that
+    say they were published within it."""
     number = VERSION.search(tag)
     sections, name = [], None
     for line in text.splitlines():
@@ -55,9 +63,35 @@ def notes(text, tag):
             sections.append((name, []))
         if sections:
             sections[-1][1].append(line)
-    own = [lines for name, lines in sections if number and name == number.group()]
-    within = [lines for name, lines in sections if name and f'Published within {tag}.' in lines]
-    return '\n\n'.join('\n'.join(unwrapped(lines)).strip() for lines in [*own, *within]) if own else ''
+    names = [name for name, _lines in sections]
+    if not number or number.group() not in names:
+        return ''
+    start = names.index(number.group())
+    if since is None:
+        older = [lines for name, lines in sections[start + 1 :] if name and f'Published within {tag}.' in lines]
+    else:
+        older = []
+        for name, lines in sections[start + 1 :]:
+            if name and since and base(name) <= base(since):
+                break
+            if name:
+                older.append(lines)
+    return '\n\n'.join('\n'.join(unwrapped(lines)).strip() for lines in [sections[start][1], *older])
+
+
+def previous_final(src, tag):
+    """The version of the newest final tag of the tag's series (an item's own) that the tag holds and that is older
+    than it; '' when there is none."""
+    item, _, name = tag.rpartition('/')
+    number = VERSION.search(name)
+    if not number:
+        return ''
+    prefix = f'{item}/{name[: number.start()]}' if item else name[: number.start()]
+    form = re.compile(re.escape(prefix) + r'(\d+\.\d+\.\d+)$')
+    listed = git(src, 'tag', '--merged', f'refs/tags/{tag}^{{commit}}', '--list', f'{prefix}*').stdout
+    own = base(number.group())
+    found = [m.group(1) for m in map(form.match, listed.split()) if m and base(m.group(1)) < own]
+    return max(found, key=base, default='')
 
 
 def changelog_of(changelogs, tag):
@@ -87,7 +121,7 @@ def release(ctx, path, src, tag, changelog, run):
     if asked(src, [*run, 'release', 'view', tag])[0] == 0:
         print(f'release: {path}: {tag} is on GitHub already')
         return
-    text = notes(git(src, 'show', f'refs/tags/{tag}:{changelog}').stdout, tag)
+    text = notes(git(src, 'show', f'refs/tags/{tag}:{changelog}').stdout, tag, previous_final(src, tag))
     if not text:
         text = f'{tag}: see {changelog}.'
     folder = ctx.lock_dir(src)

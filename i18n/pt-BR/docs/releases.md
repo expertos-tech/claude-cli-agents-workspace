@@ -1,4 +1,4 @@
-<!-- source: docs/releases.md sha256:a25bd9e0b88761ed18520cf5ea42e0d31e0372b0b97d62504c299067fbbe45a5 -->
+<!-- source: docs/releases.md sha256:d78e1acbe1b5824ecde19fe659da297fd62854f2b3c8a96890077c404bb5276d -->
 
 # Releases
 
@@ -147,8 +147,9 @@ em produção, `vX.Y.Z`.
    que conflita abre o clone `<work>-to-<lower>`, com o merge iniciado ali: resolva, faça commit,
    `bash scripts/caw-work.sh prove <work>-to-<lower> <sha>`, depois a publicação do passo 6 de novo.
 8. A release do GitHub da versão do produto, feita pelo comando do passo 6 logo após a publicação (o `vmX.Y.Z` da
-   manutenção não ganha nenhuma), com cada seção do changelog do produto que esta publicação lançou (a marcada e as
-   `Published within` dela) como notas; uma conferência de que uma instalação nova pega a tag nova.
+   manutenção não ganha nenhuma), com cada seção do changelog do produto que esta publicação lançou (a marcada e cada
+   uma mais antiga até a versão final anterior, incluídas as numeradas pelo `/caw-changelog-update`) como notas; uma
+   conferência de que uma instalação nova pega a tag nova.
 
 ## Um fix na promoção
 
