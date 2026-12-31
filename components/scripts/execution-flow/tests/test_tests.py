@@ -49,13 +49,13 @@ def write(root, name, text):
 
 
 def build(root):
-    """Two parts, freight and tax, with a price.py and its test each."""
+    """Two parts, freight and tax, with a price.py and its test each, on a work branch: a session commits there."""
     for folder, value in (('freight', 10), ('tax', 20)):
         write(root, f'{folder}/price.py', f'def price(n):\n    return {value} * n\n')
         write(root, f'{folder}/tests/test_price.py', TEST.format(folder=folder, value=value))
     write(root, '.gitignore', '__pycache__/\n')
     repo = os.path.join(root, 'acme')
-    marks.run_git(root, 'init', '-q', '-b', 'developer', repo)
+    marks.run_git(root, 'init', '-q', '-b', 'feat/price', repo)
     marks.run_git(repo, 'add', '-A')
     marks.run_git(repo, 'commit', '-q', '-m', 'feat: billing-api')
 
@@ -69,12 +69,14 @@ class List(unittest.TestCase):
         for role in cases('git_roles'):
             os.environ.update({f'GIT_{role}_NAME': 'acme', f'GIT_{role}_EMAIL': 'dev@example.com'})
         cls.world = tempfile.mkdtemp()
-        cls.pair = marks.Pair(os.path.join(cls.world, 'root'), build)
+        cls.repo = os.path.join(cls.world, 'root', 'acme')
+        build(os.path.dirname(cls.repo))
+        cls.built = marks.run_git(cls.repo, 'rev-parse', 'HEAD').strip()
 
     def setUp(self):
-        """The repository as built, and an empty data folder."""
-        marks.case(self, self.pair)
-        self.repo = os.path.join(self.world, 'root', 'acme')
+        """The repository as built, brought back by the git commands a session may run, and an empty data folder."""
+        marks.run_git(self.repo, 'reset', '-q', '--hard', self.built)
+        marks.run_git(self.repo, 'clean', '-qfdx')
         self.data = tempfile.mkdtemp()
 
     def call(self, command, *arguments, code=0):
