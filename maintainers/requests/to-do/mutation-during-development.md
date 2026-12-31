@@ -17,17 +17,18 @@ only what has no valid result.
 - BR-1: At the end of each step of `/request`, after its tests pass and before its review, the program puts errors in
   the lines the step changed, never by the session's choice. Each survivor is answered there, as at `/merge`: a better
   test, or why it changes nothing anyone can see.
-- BR-2: A mutation result is kept per source file, with that file's tests, and holds while both keep their content.
-  A change to one file runs only that file again.
-- BR-3: `/merge` mutates only the files with no valid result, on every line changed since its base; the gate still
-  requires a valid result for each one.
+- BR-2: A mutation result is kept per source file, with that file's tests, and holds only for the lines it covered,
+  while the file and its tests keep their content. A change to one file runs only that file again.
+- BR-3: `/merge` mutates only the files with no valid result for every line changed since its base, a file changed in
+  more than one step included, and on all those lines; the gate still requires that result for each file.
 - BR-4: Each error stops at the first test that fails with it, and runs only the tests that reach its line; where the
   tool cannot tell which tests reach a line, all the tests of the file run, still stopping at the first failure.
 - BR-5: The mutation does not count toward the 15 minutes after which `/request` asks the person, and runs in the
   background, without holding the session.
 - BR-6: `/merge` never offers to run only some tests: the gate requires all of them. Over 15 minutes, it says what is
   left and how long it takes, and runs it or stops, as the person answers.
-- BR-7: `/promote main` runs no mutation again where a valid result exists (assumed decision).
+- BR-7: `/promote main` runs no mutation again where a valid result exists. The qa's mutation of the most important
+  business rules of the release stays, as an independent check.
 
 ## 4. Acceptance criteria
 
@@ -42,6 +43,8 @@ only what has no valid result.
 - AC-5: Given `/merge` with a list over 15 minutes, when it asks the person, then there is no option to choose tests.
 - AC-6: Given a step whose tests take under 15 minutes and whose tests with the mutation take more, when the list is
   made, then `/request` does not ask the person.
+- AC-7: Given a file changed in step1 and, on other lines, in step2, each with its mutation passed, when `/merge` runs,
+  then the file is mutated on all its lines changed since the base.
 
 ## 7. Out of scope
 
@@ -60,7 +63,7 @@ Why: the cost of every later step; measured first. Covers: BR-4, AC-4.
 
 ### step3: the result kept per file
 
-Why: without it, running the mutation earlier saves nothing. Covers: BR-2, BR-3, BR-7, AC-2, AC-3.
+Why: without it, running the mutation earlier saves nothing. Covers: BR-2, BR-3, BR-7, AC-2, AC-3, AC-7.
 
 ### step4: the mutation at the end of each step of /request
 
@@ -70,6 +73,4 @@ Why: the change of when the mutation runs. Covers: BR-1, BR-5, AC-1, AC-6.
 
 - Open: rules specific to the maintenance. Decided: none. Reason: its code is Python and shell, which no mutation tool
   covers, and it gets the step's mutation when it runs the product's flows (`maintenance-flow-side`).
-- Open: `/promote main`. Decided: it reuses the results; the qa's mutation of the most important business rules of the
-  release stays. Reason: running again what holds a valid result gives the same answer at full cost.
-- Open: acceptance criteria. Decided: AC-1 to AC-6, derived from the BRs. Reason: the ideas bring only the rules.
+- Open: acceptance criteria. Decided: AC-1 to AC-7, derived from the BRs. Reason: the ideas bring only the rules.
