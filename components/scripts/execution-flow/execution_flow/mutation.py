@@ -10,6 +10,10 @@ time, and one that no test fails with survived. The tool of each kind of project
   changed         how it takes the lines: "lines" (a.ts:5-9, StrykerJS) or "characters" ({30..81}, Stryker.NET)
   mostLines       how many changed lines it takes, the first ones: the others are said
 
+A line of test may say more of its tool (mutation): its own install and options, such as a runner of the test tool
+itself, which knows the tests that reach each line and stops at the first that fails; or "each", its test files one
+after the other, stopping at the first that fails, when nothing tells which tests reach a line.
+
 A survivor needs an answer: a better test, seen when it runs again, or why it does not matter, kept by its id.
 
 Example:
@@ -113,7 +117,8 @@ def items_of(known, tests, lines, read):
     items, missing, installs = [], set(), {}
     for (at, number, manifest, project), files, its_tests in groups.values():
         kind = known.config['kinds'][at]
-        tool, root = kind['mutation'], os.path.dirname(manifest)
+        line, root = kind['test'][number], os.path.dirname(manifest)
+        tool = tool_of(kind, line)
         files, over = _cut(files, tool['mostLines'])
         left += over
         named = _lines(files, root) if tool['changed'] == 'lines' else _spans(files, project, read)
@@ -136,13 +141,11 @@ def items_of(known, tests, lines, read):
             'after': [install],
             'root': root,
         }
-        line, inside = kind['test'][number], {name: os.path.relpath(path, root or '.') for name, path in kept.items()}
+        inside = {name: os.path.relpath(path, root or '.') for name, path in kept.items()}
         if tool['changed'] == 'lines':
-            more = {
-                'commandRunner': {'command': known.fill(line['run'], manifest, sorted(its_tests))},
-                'jsonReporter': {'fileName': inside['report']},
-                'tempDirName': inside['leaves'],
-            }
+            more = {'jsonReporter': {'fileName': inside['report']}, 'tempDirName': inside['leaves']}
+            if tool['options'].get('testRunner', 'command') == 'command':
+                more['commandRunner'] = {'command': _run_of(known, line, manifest, sorted(its_tests), tool)}
         else:
             each = (known.fill(line['names'], manifest, [test]) for test in sorted(its_tests))
             more = {'project': os.path.basename(project), 'test-case-filter': '|'.join(each)}
@@ -150,6 +153,20 @@ def items_of(known, tests, lines, read):
         item.update(kept, options=options if tool['changed'] == 'lines' else {'stryker-config': options})
         items.append(item)
     return [*installs.values(), *items], missing, left
+
+
+def tool_of(kind, line):
+    """The tool of a kind, with what its line of test says more of it; the options of both."""
+    more = line.get('mutation', {})
+    return {**kind['mutation'], **more, 'options': {**kind['mutation']['options'], **more.get('options', {})}}
+
+
+def _run_of(known, line, manifest, tests, tool):
+    """The command that runs the tests of an error: all at once, or one file after the other, stopping at the first
+    that fails."""
+    if not tool.get('each'):
+        return known.fill(line['run'], manifest, tests)
+    return ' && '.join(known.fill(line['run'], manifest, [test]) for test in tests)
 
 
 def _lines(files, root):

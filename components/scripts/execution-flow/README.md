@@ -107,7 +107,10 @@ a command works in the background: Claude Code calls the session back when it en
   (`tools`, `"node": "bash scripts/node.sh --dir {root}"`), asked once, as a runner is.
 - A merge also asks whether the tests are worth something. After they pass, the same call puts small errors in the lines
   of the code that changed, one at a time (Stryker, in a folder git ignores, never a dependency of the project), and
-  runs the tests of those files. `config.json` says who asks for it (`mutation`, `by`), never the session. An error no
+  runs the tests of those files. Each error stops at the first test that fails with it: with vitest and jest, Stryker's
+  own runner of that tool runs only the tests that reach the line; with the runner of Node, the test files one after the
+  other; a line of test says it (`tests-config.json`, its `mutation`). `config.json` says who asks for it (`mutation`,
+  `by`), never the session. An error no
   test fails with survived, and nothing enters while one has no answer: a better test, proven when the errors are put
   again, or why it does not matter, which the reviewer judges and is never asked again. There is no score to reach: some
   errors change nothing anyone can see. The gate asks for it too. A tool that breaks holds no work, and is said.
@@ -170,6 +173,9 @@ a command works in the background: Claude Code calls the session back when it en
   they were the right ones.
 - The errors are put only in Node and .NET projects, whose tools are in `tests-config.json` (`mutation`); a changed file
   of another language is said, with no error put in it. A change of a test alone puts none: no line of the code changed.
+- jest cannot stop at the first test that fails when Stryker runs it: each error runs every test that reaches its line.
+  `ng test` runs every test of the file for each error, with no stop at the first failure: no tool tells which tests
+  reach a line.
 - Nothing proves that the runner given for a project is right, only that it names one file: a wrong one shows in what the
   test prints.
 - A pass is held by the files that made the test run and by the test itself. A change in a deeper dependency, two calls

@@ -33,10 +33,26 @@
           {"when": "\"typescript\"", "run": "npx tsc --noEmit"}
         ],
         "test": [
-          {"uses": "[\"']node:test[\"']", "run": "node --test {path}"},
+          {"uses": "[\"']node:test[\"']", "run": "node --test {path}", "mutation": {"each": true}},
           {"when": "\"@angular/build\"", "run": "npx ng test --no-watch --no-coverage --include {path}"},
-          {"when": "\"vitest\"", "run": "npx vitest run --coverage.enabled=false {path}"},
-          {"when": "\"jest\"", "run": "npx jest --coverage=false --runTestsByPath {path}"}
+          {
+            "when": "\"vitest\"",
+            "run": "npx vitest run --coverage.enabled=false {path}",
+            "mutation": {
+              "install": "npm install --prefix node_modules/.cache/mutation --no-audit --no-fund --ignore-scripts --legacy-peer-deps @stryker-mutator/core@10.3.0 @stryker-mutator/vitest-runner@10.3.0",
+              "makes": "node_modules/.cache/mutation/node_modules/@stryker-mutator/vitest-runner/package.json",
+              "options": {"testRunner": "vitest", "coverageAnalysis": "perTest"}
+            }
+          },
+          {
+            "when": "\"jest\"",
+            "run": "npx jest --coverage=false --runTestsByPath {path}",
+            "mutation": {
+              "install": "npm install --prefix node_modules/.cache/mutation --no-audit --no-fund --ignore-scripts --legacy-peer-deps @stryker-mutator/core@10.3.0 @stryker-mutator/jest-runner@10.3.0",
+              "makes": "node_modules/.cache/mutation/node_modules/@stryker-mutator/jest-runner/package.json",
+              "options": {"testRunner": "jest", "coverageAnalysis": "perTest"}
+            }
+          }
         ],
         "mutation": {
           "files": ["*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.vue"],
@@ -87,7 +103,7 @@
           "config": "obj/mutation/{id}.json",
           "report": "obj/mutation/out/reports/mutation-report.json",
           "leaves": "obj/mutation/out/logs",
-          "options": {"reporters": ["json"], "concurrency": 4}
+          "options": {"reporters": ["json"], "concurrency": 4, "coverage-analysis": "perTest", "disable-bail": false}
         }
       },
       {

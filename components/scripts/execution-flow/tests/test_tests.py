@@ -476,7 +476,9 @@ class KindsOfProject(unittest.TestCase):
                 self.assertEqual([item['test'] for item in known.test(test)[0]], run)
 
     def test_the_errors_put_in_each_kind(self):
-        """The tool apart from the project, the lines that changed and the tests of the file."""
+        """The tool apart from the project, the lines that changed and the tests of the file; each error stops at the
+        first test that fails with it: a runner that knows the tests of each line, else the files one after the other;
+        an option given as null is not there."""
         for name, (texts, tests, lines, commands, options, left) in cases('errors_put_in_a_project').items():
             config = tests_config.join(
                 tests_config.of_project([], ''), {'tools': {'node': 'N {root}', 'dotnet': 'D {root}'}}
@@ -488,7 +490,7 @@ class KindsOfProject(unittest.TestCase):
                     [item['test'][: len(one)] for item, one in zip(items, commands, strict=True)], commands
                 )
                 given = items[-1].get('options', {}) if items else {}
-                self.assertEqual({key: given[key] for key in options}, options)
+                self.assertEqual({key: given.get(key) for key in options}, options)
                 self.assertEqual(said, left)
 
     def test_every_survivor_has_its_answer(self):
