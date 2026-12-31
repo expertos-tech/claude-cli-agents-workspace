@@ -90,6 +90,10 @@ them with the version commit, and `qa`, `main` and the tags still move only unde
   sections of that publication with the wrapped lines joined (65ed5c26, f7501b73). Changelogs (a006d191). At the merge, from the qa: a release path left open by a
   version published already no longer stops the next promotion of its repository, and AC-3, AC-4 and AC-7 got the cases
   they lacked (b35134cb).
+  From the review (cfd52147): the product's cycle close, whose program builds its tree from the branch below, now
+  merges the code of a production's fix into a `qa` or `developer` that went on after the candidate (it kept only the
+  changelog before); a conflict there leaves that branch to a person, with the production, its requests and its release
+  done; a release path on an earlier version commit is refused naming the command that discards it.
 - **Decisions:** the owner's, by `/caw-question`: the fix inside the promotion in `qa` and `main` (D-1); no rule
   specific to the maintenance; during the work, "these fixes must go into the changelog, the same rule for the product
   and the maintenance" (BR-3), and the GitHub release made by `promote main` in the product and the maintenance (BR-10).
@@ -100,7 +104,9 @@ them with the version commit, and `qa`, `main` and the tags still move only unde
   tag `vX.Y.Z` gets a release, so the latest release stays the installer's version. The flow lab was not used for the
   root's qa-then-main case: its push to the lab's `developer` is refused by the root guard; proven instead by
   `RootPromotionFixes`.
-- **Acceptance criteria:** AC-1, AC-2 proven by `test_command_promotion_fixes.py` (`PromotionFixes`,
+- **Acceptance criteria:** AC-2 with the lower branches ahead proven by the `close-commit-*` cases of the
+  publication suite, `PromotionFixes.test_a_fix_of_the_production_reaches_a_developer_ahead` and
+  `TestCloseWithFixes` of `test_flow_production.py`, which runs the product's real close program. AC-1, AC-2 proven by `test_command_promotion_fixes.py` (`PromotionFixes`,
   `RootPromotionFixes`) and the `ref` group of the publication suite; AC-3 proven by the `ref` group and
   `PromotionFixes`/`RootFixes` (each refusal, nothing moved); AC-4 proven by
   `PromotionFixes.test_the_other_repository_and_the_next_promotion` (one repository fixed, the other published as it
@@ -114,8 +120,7 @@ them with the version commit, and `qa`, `main` and the tags still move only unde
   since the recorder refuses a temporary folder outside the clone, which the component suites require: the publication
   suite in five parallel groups (1916 passed, 0 failed), `test_command_promotion_fixes`, `promotions`, `major`,
   `fixes`, `direct`, `profiles`, `test-side-scripts.sh --only test_version_programs` and `test_aiwp_legacy.py`, all
-  passed. At b35134cb, after the qa's fix: `test_command_promotion_fixes` and the `ref` group of the publication
-  suite (158 passed, 0 failed). The validations passed at 55f71b89, before that fix; their last run and the review are in
-  the closing board of the merge.
+  passed. Run again, all of them, at cfd52147, after the fixes of the qa and of the review: the results, the last
+  validations and the return review are in the closing board of the merge.
 - **Warnings:** none in the stage.
 - **Left:** nothing.
