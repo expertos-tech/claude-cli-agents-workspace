@@ -235,11 +235,14 @@ class List(unittest.TestCase):
         """The program of what passed, or of another part of an answer."""
         return [(item['test'].split() + [''] * 3)[3] for item in found[kind]]
 
-    def errors(self, tool=ERRORS):
-        """The options of a merge of that project, with a tool that puts errors in its code."""
+    def errors(self, tool=ERRORS, each=False):
+        """The options of a merge of that project, with a tool that puts errors in its code; each: an error runs every
+        test file of its run, one after the other."""
         self.shop()
         more = cases('errors_put_in_a_kind_of_project')
         more['mutation']['run'] = more['mutation']['run'].replace('{tool}', f'python3 {tool}')
+        if each:
+            more['test'][0]['mutation'] = {'stops': cases('every_test_of_a_run')}
         kind = {**cases('a_kind_of_project'), 'lint': [], **more}
         return '--change-control', CONTROL, *self.config({'kinds': [kind], 'tools': {'shop': 'env -C {root}'}})
 
@@ -273,6 +276,46 @@ class List(unittest.TestCase):
         self.assertEqual(self.prove(*merge, code=1)['waiting'], [found['test']])
         self.write('freight/tests/test_price.py', test.replace('\n\nif', seen.format(n=3, value=6), 1))
         self.assertIn(found['test'], [item['test'] for item in self.prove(*merge)['passed']])
+
+    def errors_in(self, *options):
+        """What each run of errors of the list of now puts them in: (its files, the lines given to the tool)."""
+        plan = json.loads(self.call('list', *options, '--json'))
+        return [(item['paths'], item['options']['mutate']) for item in plan['run'] if item.get('step') == 'mutation']
+
+    def test_only_the_file_that_changed_gets_its_errors_again(self):
+        """Two files of one run pass; with nothing changed no error is put again, and the gate takes it; once one of
+        them changes, only it gets errors again, with its own tests."""
+        merge = (*self.errors(each=True), '--by', 'merge')
+        self.write('freight/price.py', 'def price(n):\n    return 5 * n * 2\n')
+        self.write('freight/fee.py', 'def fee(n):\n    return 2 * n\n')
+        test = TEST.format(folder='freight', value=2).replace('price', 'fee').replace('Price', 'Fee')
+        self.write('freight/tests/test_fee.py', test)
+        files = ['freight/fee.py', 'freight/price.py', 'freight/tests/test_fee.py', 'freight/tests/test_price.py']
+        self.assertEqual(self.errors_in(*merge), [(files, ['fee.py:1-2', 'price.py:2-2'])])
+        self.assertEqual(self.prove(*merge)['survived'], [])
+        self.assertEqual(self.errors_in(*merge), [])
+        self.call('left', *merge)
+        self.write('freight/fee.py', 'def fee(n):\n    return 1 * n * 2\n')
+        self.assertEqual(self.errors_in(*merge), [(files[::2], ['fee.py:1-2'])])
+        self.call('left', *merge, code=1)
+
+    def test_a_file_changed_in_two_steps_gets_errors_on_all_its_lines(self):
+        """Each step passed on the lines it changed; from the base of the work, the lines of both get errors."""
+        merge = (*self.errors(), '--by', 'merge')
+        base = marks.run_git(self.repo, 'rev-parse', 'HEAD').strip()
+        self.write('freight/price.py', 'def price(n):\n    return 5 * n * 2\n')
+        marks.run_git(self.repo, 'commit', '-qam', 'feat: the price in two parts')
+        first = marks.run_git(self.repo, 'rev-parse', 'HEAD').strip()
+        self.assertEqual(self.prove(*merge, '--base', base)['survived'], [])
+        self.write('freight/price.py', 'def price(n):\n    return 5 * n * 2\n\n\ndef double(n):\n    return 2 * n\n')
+        test = TEST.format(folder='freight', value=10)
+        seen = '        self.assertEqual(price.double(3), 6)\n\n\nif'
+        self.write('freight/tests/test_price.py', test.replace('\n\nif', seen, 1))
+        marks.run_git(self.repo, 'commit', '-qam', 'feat: the double of a price')
+        self.assertEqual(self.prove(*merge, '--base', first)['survived'], [])
+        self.assertEqual(self.errors_in(*merge, '--base', first), [])
+        files = ['freight/price.py', 'freight/tests/test_price.py']
+        self.assertEqual(self.errors_in(*merge, '--base', base), [(files, ['price.py:2-2', 'price.py:5-6'])])
 
     def test_a_tool_that_breaks_holds_no_work(self):
         """It says nothing of the tests: the files that got no error are said, as the ones over the limit are."""
@@ -485,7 +528,7 @@ class KindsOfProject(unittest.TestCase):
                 tests_config.of_project([], ''), {'tools': {'node': 'N {root}', 'dotnet': 'D {root}'}}
             )
             known = projects.Projects(config, '/w', sorted(texts), texts.get)
-            items, _missing, said = mutation.items_of(known, tests, lines, texts.get)
+            items, _missing, said, _held = mutation.items_of(known, tests, lines, texts.get)
             with self.subTest(name):
                 self.assertEqual(
                     [item['test'][: len(one)] for item, one in zip(items, commands, strict=True)], commands
@@ -539,6 +582,84 @@ class KindsOfProject(unittest.TestCase):
                 said = tests_of.answers_wrong(lines, ['1a a.ts:3: x became y', '2b a.ts:4: z became w'])
                 self.assertEqual(bool(said), bool(why), said)
                 self.assertIn(why, said)
+
+
+class Results(unittest.TestCase):
+    """The result of the errors put in each file, kept apart: what holds it, and what it keeps out of a merge."""
+
+    def setUp(self):
+        """A data folder of its own."""
+        self.data = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.data, True)
+
+    def test_a_result_holds_for_its_content_its_tests_and_its_lines(self):
+        """While the file and every test that ran on it keep their content, for the lines it got or said over the
+        limit, with each survivor answered."""
+        kept = {'file': 'a.ts', 'test': 'run', 'lines': [4, 5], 'over': [9], 'said': '', 'survived': ['s1']}
+        kept.update(content={'a.ts': '1', 'a.test.ts': '2', 'b.test.ts': '3'}, at='t', commit='c')
+        for what, path, tests, lines, changed, answered, holds in cases('results_of_a_file'):
+            with self.subTest(what), tempfile.TemporaryDirectory() as data:
+                book = ledger.Ledger(data)
+                book.add_all([kept], book.results)
+                if answered:
+                    book.answer({'s1': {'what': 'a.ts:4', 'why': 'the same price'}})
+                now = {**kept['content'], **changed}
+                self.assertEqual(book.seen(path, tests, lines, now.get) == kept, holds)
+
+    def test_the_last_result_of_a_file_decides(self):
+        """A survivor of a later run on the same content is not hidden by an earlier pass."""
+        book, now = ledger.Ledger(self.data), {'a.ts': '1', 'a.test.ts': '2'}.get
+        first = {'file': 'a.ts', 'test': 'run', 'content': {'a.ts': '1', 'a.test.ts': '2'}, 'lines': [4], 'over': []}
+        book.add_all([{**first, 'survived': []}, {**first, 'survived': ['s2']}], book.results)
+        self.assertIsNone(book.seen('a.ts', ['a.test.ts'], [4], now))
+
+    def project(self):
+        """Two files of an api, each with its test, by vitest."""
+        texts = {'api/package.json': '{ "vitest": "5" }'}
+        config = tests_config.join(tests_config.of_project([], ''), {'tools': {'node': 'N {root}'}})
+        known = projects.Projects(config, '/w', sorted(texts), texts.get)
+        tests = {'api/src/price.ts': ['api/src/price.test.ts'], 'api/src/tax.ts': ['api/src/tax.test.ts']}
+        return known, tests, {'api/src/price.ts': [4, 5], 'api/src/tax.ts': [2]}
+
+    def test_a_file_whose_result_holds_gets_no_error_again(self):
+        """Of the two files of a run, only the one with no result runs, with its own tests; what the other said over the
+        limit is said again."""
+        known, tests, lines = self.project()
+        item = mutation.items_of(known, tests, lines, {}.get)[0][-1]
+        both = (item['options']['mutate'], item['options']['testFiles'])
+        self.assertEqual(both, (['src/price.ts:4-5', 'src/tax.ts:2-2'], ['src/price.test.ts', 'src/tax.test.ts']))
+        kept = {'file': 'api/src/price.ts', 'said': 'api/src/price.ts: 3 changed lines, over the 100 of one merge'}
+        asked = []
+
+        def seen(path, its_tests, numbers):
+            """The result of price.ts holds."""
+            asked.append((path, its_tests, numbers))
+            return kept if path == 'api/src/price.ts' else None
+
+        items, _missing, said, held = mutation.items_of(known, tests, lines, {}.get, seen)
+        self.assertEqual(asked[0], ('api/src/price.ts', ['api/src/price.test.ts'], [4, 5]))
+        only = (items[-1]['options']['mutate'], items[-1]['options']['testFiles'], items[-1]['paths'])
+        self.assertEqual(only, (['src/tax.ts:2-2'], ['src/tax.test.ts'], ['api/src/tax.test.ts', 'api/src/tax.ts']))
+        self.assertEqual((held, said), ([kept], [kept['said']]))
+        self.assertEqual(mutation.items_of(known, tests, lines, {}.get, lambda *_: kept)[0], [])
+
+    def test_a_run_keeps_the_result_of_each_file(self):
+        """Its content and that of every test that ran, its lines, those over the limit, and only its own survivors."""
+        known, tests, lines = self.project()
+        item = mutation.items_of(known, tests, {**lines, 'api/src/tax.ts': [*range(1, 103)]}, {}.get)[0][-1]
+        content = {path: f'#{path}' for path in item['paths']}
+        found = [{'id': 's1', 'path': 'api/src/tax.ts', 'say': 'api/src/tax.ts:2: a became b'}]
+        price, tax = mutation.results(item, found, content, 't', 'c')
+        mine = (price['file'], price['lines'], price['over'], price['survived'])
+        self.assertEqual(mine, ('api/src/price.ts', [4, 5], [], []))
+        self.assertEqual((tax['lines'], tax['over'], tax['survived']), ([*range(1, 99)], [99, 100, 101, 102], ['s1']))
+        self.assertEqual(tax['said'], 'api/src/tax.ts: 4 changed lines, over the 100 of one merge')
+        self.assertEqual(sorted(tax['content']), ['api/src/price.test.ts', 'api/src/tax.test.ts', 'api/src/tax.ts'])
+
+    def test_a_promotion_puts_no_error_again(self):
+        """Only who is named puts errors in the code: a promotion and a fix use the results of the merge."""
+        for who in ('promote', 'promote main', 'bugfix'):
+            self.assertNotIn(who, mutation.LISTS['by'])
 
 
 class Config(unittest.TestCase):

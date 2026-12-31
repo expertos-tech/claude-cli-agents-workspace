@@ -4,8 +4,8 @@ the tests that only share a name with what changed and the ones that already pas
 test of a file that calls what changed, one level only, and those the languages and the project give
 (execution_flow/tests_config.py), and what comes before the tests: the dependencies, the lint of what changed and the
 build of its project (execution_flow/projects.py). For a merge (--by, config.json), the last item puts small errors in
-the lines that changed, to see whether those tests fail (execution_flow/mutation.py). A changed file no test reaches is
-said: NOT TESTED.
+the lines that changed, to see whether those tests fail (execution_flow/mutation.py), but in a file whose result of
+before still holds for its content, its tests and those lines. A changed file no test reaches is said: NOT TESTED.
 
 Usage:
   flow-tests.py list   --repo <dir> --data <dir> --change-control <file> [--base <ref>] [--config <file>]
@@ -61,7 +61,7 @@ from execution_flow.config import any_of, section  # noqa: E402
 from execution_flow.ledger import BUILD, Ledger, content_of  # noqa: E402
 
 LISTS = section('tests')
-NONE = ([], set(), [])
+NONE = ([], set(), [], [])
 
 
 class Failed(Exception):
@@ -252,11 +252,16 @@ def choose(options):
     # a command that was asked for names no file: it needs what the projects of the top of the repository make
     top = [name for name in files if '/' not in name] if any(not path for path, _for, _why in asked.values()) else []
     before, missing = steps_before(known, ledger, [*changes], changes, run, now, top)
-    errors, more, not_mutated = steps_after(known, options, tests_of, [*before, *run]) if by_mutation(options) else NONE
+    errors, more, not_mutated, held = NONE
+    if by_mutation(options):
+        errors, more, not_mutated, held = steps_after(known, options, tests_of, [*before, *run], ledger, now)
+    for test, at in sorted({(result['test'], result['at']) for result in held}):
+        files = sorted(result['file'] for result in held if (result['test'], result['at']) == (test, at))
+        skip.append({'test': test, 'proven': True, 'why': f'its errors were seen at {at}, in {", ".join(files)}'})
     for item in errors:
-        held = item['step'] == 'mutation' and ledger.holding(item['test'], item['paths'], now)
-        if held:
-            skip.append({'test': item['test'], 'proven': True, 'why': f'its errors were seen at {held["at"]}'})
+        ran = item['step'] == 'mutation' and ledger.holding(item['test'], item['paths'], now)
+        if ran:
+            skip.append({'test': item['test'], 'proven': True, 'why': f'its errors were seen at {ran["at"]}'})
     proven_ones = {item['test'] for item in skip}
     left = [item for item in errors if item['test'] not in proven_ones]
     needed = {test for item in left for test in item.get('after', [])}
@@ -292,9 +297,9 @@ def by_mutation(options):
     return options.by in section('mutation')['by']
 
 
-def steps_after(known, options, tests_of, before):
+def steps_after(known, options, tests_of, before, ledger, now):
     """(the errors put in the lines that changed, after everything of before; the tools nobody said how to run; the
-    files left out, and why)."""
+    files left out, and why; the results of before that still hold, whose files get no error)."""
 
     def raw(path):
         """A file with its line ends as they are, and no mark of its encoding: the tools count its characters."""
@@ -304,7 +309,9 @@ def steps_after(known, options, tests_of, before):
     start = mutation.start_of(options.repo, options.base)
     tests = {path: sorted(mine) for path, mine in tests_of.items() if mine != {path}}
     lines = {path: mutation.changed_lines(options.repo, start, path, raw(path)) for path in tests}
-    items, missing, left = mutation.items_of(known, tests, lines, raw)
+    items, missing, left, held = mutation.items_of(
+        known, tests, lines, raw, lambda path, its, numbers: ledger.seen(path, its, numbers, now)
+    )
     installs = [item['test'] for item in before if item.get('step') == 'install']
     for item in items:
         mine = item['step'] == 'mutation'
@@ -312,7 +319,7 @@ def steps_after(known, options, tests_of, before):
         item['why'] = f'errors put in {", ".join(item["paths"])}' if mine else 'the tool that puts errors in the code'
     # the install of the dependencies empties the folder this tool is in
     items = [item for item in items if item['step'] == 'mutation' or installs or projects.stale(options.repo, item)]
-    return items, missing, left
+    return items, missing, left, held
 
 
 def steps_before(known, ledger, changed, changes, tests, now, top=()):
@@ -451,10 +458,10 @@ def run(options):
     if code == 0 and any(any_of(LISTS['ranNothing']).search(one) for one in proof.lines_of(output)):
         print('flow-tests: it ran no test: that proves nothing', file=sys.stderr)
         code = 1
-    more = {}
+    more, found = {}, None
     if errors:
         mutation.clean(options.repo, errors)
-        more, code = seen_by(options, errors, output, code)
+        more, code, found = seen_by(options, errors, output, code)
     seconds = round(time.monotonic() - start, 1)
     after = content()
     if code == 0 and after != before:
@@ -472,26 +479,30 @@ def run(options):
         **more,
     }
     Ledger(options.data).add(record)
+    if found is not None and after == before:  # a result of the content it ran on only
+        kept = mutation.results(errors, found, after, record['at'], record['commit'])
+        Ledger(options.data).add_all(kept, Ledger(options.data).results)
     return code
 
 
 def seen_by(options, item, output, code):
-    """(what a run of errors leaves in its record, its exit code): 1 with one that no test saw and nobody answered. A
-    tool that breaks says nothing of the tests: it holds no work, and is said."""
+    """(what a run of errors leaves in its record, its exit code: 1 with one that no test saw and nobody answered, the
+    errors that survived; None when the tool broke). A tool that breaks says nothing of the tests: it holds no work, and
+    is said."""
     try:
         found, put = mutation.survivors(options.repo, item)
     except mutation.BrokenTool as error:
         if any(any_of(LISTS['refusals']).search(line) for line in proof.lines_of(output)):
-            return {}, code or 1
+            return {}, code or 1, None
         why = proof.why_failed(proof.lines_of(output)) or str(error)
         print(f'flow-tests: the tool that puts errors in the code broke: {why}', file=sys.stderr)
-        return {'broken': why}, 0
+        return {'broken': why}, 0, None
     answered = Ledger(options.data).answered()
     left = [one for one in found if one['id'] not in answered]
     print(f'flow-tests: {put} errors put in the code, {put - len(found)} seen by the tests', flush=True)
     for one in left:
         print(f'SURVIVED {one["id"]} {one["say"]}')
-    return {'put': put, 'survived': [one['id'] for one in found], 'survivors': left}, 1 if left else 0
+    return {'put': put, 'survived': [one['id'] for one in found], 'survivors': left}, 1 if left else 0, found
 
 
 def passed(options):

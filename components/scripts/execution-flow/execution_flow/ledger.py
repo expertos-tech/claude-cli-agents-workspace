@@ -1,6 +1,9 @@
-"""What each test last did, on which content: <data>/tests/ledger.jsonl, one line per run, shared by every clone.
+"""What each test last did, on which content: <data>/tests/ledger.jsonl, one line per run, shared by every clone; the
+result of the errors put in each file, <data>/tests/mutation.jsonl, one line per file of a run; why each survivor
+somebody answered does not matter, <data>/tests/survivors.json.
 
-A pass holds while every file it was for has the same content, whatever the branch or the commit.
+A pass holds while every file it was for has the same content, whatever the branch or the commit. The result of a file
+holds the same way, with the tests that ran on it, and only for the lines it covered.
 
 Example:
     ledger = Ledger("/tmp/data")
@@ -45,13 +48,36 @@ class Ledger:
     def __init__(self, data):
         self.path = os.path.join(data, 'tests', 'ledger.jsonl')
         self.answers = os.path.join(data, 'tests', 'survivors.json')
+        self.results = os.path.join(data, 'tests', 'mutation.jsonl')
 
     def add(self, run):
         """Keeps a run; two at the same time keep both."""
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        with open(self.path, 'a', encoding='utf-8') as file:
+        self.add_all([run], self.path)
+
+    def add_all(self, lines, path):
+        """Keeps these lines at the end of a file of the ledger, in one write."""
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'a', encoding='utf-8') as file:
             fcntl.flock(file, fcntl.LOCK_EX)
-            file.write(json.dumps(run, ensure_ascii=False) + '\n')
+            file.write(''.join(json.dumps(line, ensure_ascii=False) + '\n' for line in lines))
+
+    def seen(self, path, tests, lines, now):
+        """The last result of the errors put in a file with these tests that covers these lines, on the content of now
+        (now(path) is its fingerprint), when no error survived it or every one that did has an answer; else None."""
+        try:
+            with open(self.results, encoding='utf-8') as file:
+                found = [json.loads(line) for line in file]
+        except FileNotFoundError:
+            return None
+        for result in reversed(found):
+            content = result['content']
+            if result['file'] != path or not set(tests) <= set(content):
+                continue
+            if not set(lines) <= {*result['lines'], *result['over']}:
+                continue
+            if all(now(name) == seen for name, seen in content.items()):
+                return result if set(result['survived']) <= set(self.answered()) else None
+        return None
 
     def answered(self):
         """Why each survivor of a mutation that somebody answered does not matter, by its id."""

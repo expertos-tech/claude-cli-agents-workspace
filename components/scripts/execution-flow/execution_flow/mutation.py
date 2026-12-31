@@ -20,10 +20,14 @@ Each error runs only the tests that reach its line, up to the first that fails. 
 
 A survivor needs an answer: a better test, seen when it runs again, or why it does not matter, kept by its id.
 
+The result is kept per file (results): its content and that of the tests that ran, the lines that got errors and those
+over the limit, and its survivors. It holds while they keep their content, for those lines only: a file whose result
+holds gets no error again (items_of, seen), and the others of its run do not run again with it.
+
 Example:
-    items, missing, left = items_of(known, {"src/a.ts": ["src/a.spec.ts"]}, {"src/a.ts": [5, 6, 9]}, read)
+    items, missing, left, held = items_of(known, {"src/a.ts": ["src/a.spec.ts"]}, {"src/a.ts": [5, 6, 9]}, read)
     prepare("/w/acme", items[-1])  # then its command runs
-    survivors("/w/acme", items[-1])  # [{"id": "1f0c22aa", "say": "src/a.ts:5: a > 1 became a >= 1"}]
+    survivors("/w/acme", items[-1])  # [{"id": "1f0c22aa", "path": "src/a.ts", "say": "src/a.ts:5: a > 1 became ..."}]
 """
 
 import fnmatch
@@ -98,21 +102,23 @@ def _named(path):
 
 
 def _cut(files, most):
-    """({file: its lines}, up to so many lines in all; what was left out, as said)."""
-    kept, left, room = {}, [], most
+    """({file: its lines}, up to so many lines in all; {file: its lines left out}, {file: that, as said})."""
+    kept, over, said, room = {}, {}, {}, most
     for path, numbers in sorted(files.items()):
         if numbers[:room]:
             kept[path] = numbers[:room]
         if numbers[room:]:
-            left.append(f'{path}: {len(numbers[room:])} changed lines, over the {most} of one merge')
+            over[path] = numbers[room:]
+            said[path] = f'{path}: {len(numbers[room:])} changed lines, over the {most} of one merge'
         room -= len(numbers[:room])
-    return kept, left
+    return kept, over, said
 
 
-def items_of(known, tests, lines, read):
+def items_of(known, tests, lines, read, seen=None):
     """(the mutation of these files, {file: its tests}, on the lines of each that changed, with the install of its tool
-    first; the tools nobody said how to run; the files left out, and why)."""
-    groups, left = {}, []
+    first; the tools nobody said how to run; the files left out, and why; the results of before that hold, whose files
+    get no error). seen(file, its tests, its lines): the result of before that holds for them, or None."""
+    groups, left, held = {}, [], []
     for path in sorted(tests):
         if not lines.get(path):
             continue
@@ -121,16 +127,23 @@ def items_of(known, tests, lines, read):
         if not found:
             left.append(f'{path}: no tool puts errors in it')
         for key, test in found:
-            _mine, files, of_group = groups.setdefault(key, (key, {}, set()))
+            _mine, files, of_file = groups.setdefault(key, (key, {}, {}))
             files[path] = lines[path]
-            of_group.add(test)
+            of_file.setdefault(path, set()).add(test)
     items, missing, installs = [], set(), {}
-    for (at, number, manifest, project), files, its_tests in groups.values():
+    for (at, number, manifest, project), files, of_file in groups.values():
+        valid = {path: seen(path, sorted(of_file[path]), files[path]) for path in files} if seen else {}
+        held += [result for result in valid.values() if result]
+        left += [result['said'] for result in valid.values() if result and result['said']]
+        files = {path: numbers for path, numbers in files.items() if not valid.get(path)}
+        if not files:
+            continue
+        its_tests = set().union(*(of_file[path] for path in files))
         kind = known.config['kinds'][at]
         line, root = kind['test'][number], os.path.dirname(manifest)
         tool = tool_of(kind, line, _texts(known, its_tests, files))
-        files, over = _cut(files, tool['mostLines'])
-        left += over
+        files, over, said = _cut(files, tool['mostLines'])
+        left += [said[path] for path in sorted(said)]
         named = _lines(files, root) if tool['changed'] == 'lines' else _spans(files, project, read)
         seed = json.dumps([number, named, sorted(its_tests), project])
         name_of = hashlib.sha256(seed.encode()).hexdigest()[:10]
@@ -153,6 +166,10 @@ def items_of(known, tests, lines, read):
             'paths': sorted({*files, *its_tests}),
             'after': [install],
             'root': root,
+            'files': files,
+            'over': {path: over[path] for path in files if path in over},
+            'said': {path: said[path] for path in files if path in said},
+            'tests': sorted(its_tests),
         }
         inside = {name: os.path.relpath(path, root or '.') for name, path in kept.items()}
         if tool['changed'] == 'lines':
@@ -168,7 +185,26 @@ def items_of(known, tests, lines, read):
         options = {**tool['options'], 'mutate': named, **more}
         item.update(kept, options=options if tool['changed'] == 'lines' else {'stryker-config': options})
         items.append(item)
-    return [*installs.values(), *items], missing, left
+    return [*installs.values(), *items], missing, left, held
+
+
+def results(item, found, content, at, commit):
+    """The result of each file of a run of errors that got some: its content and that of the tests that ran, the lines
+    that got errors and those over the limit, as said, and the errors that survived in it."""
+    return [
+        {
+            'file': path,
+            'test': item['test'],
+            'content': {name: content[name] for name in (path, *item['tests'])},
+            'lines': numbers,
+            'over': item['over'].get(path, []),
+            'said': item['said'].get(path, ''),
+            'survived': [one['id'] for one in found if one['path'] == path],
+            'at': at,
+            'commit': commit,
+        }
+        for path, numbers in sorted(item['files'].items())
+    ]
 
 
 def _texts(known, tests, sources):
@@ -266,9 +302,8 @@ def survivors(repo, item):
             key = json.dumps([path, line, one['mutatorName'], was, now])
             seen[key] = seen.get(key, 0) + 1
             name = hashlib.sha256(f'{key} {seen[key]}'.encode()).hexdigest()[:8]
-            found.append(
-                {'id': name, 'say': f'{path}:{one["location"]["start"]["line"]}: {was or "nothing"} became {now}'}
-            )
+            say = f'{path}:{one["location"]["start"]["line"]}: {was or "nothing"} became {now}'
+            found.append({'id': name, 'path': path, 'say': say})
     return found, put
 
 

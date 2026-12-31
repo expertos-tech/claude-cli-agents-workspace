@@ -686,5 +686,17 @@
     ["src/styles/other.scss", []],
     ["src/pages/cjk-small.css", ["test/tokens.test.ts"]],
     ["api/identity-blue.css", []]
+  ],
+  "every_test_of_a_run": "cd .. && for one in {files}; do PYTHONDONTWRITEBYTECODE=1 python3 \"freight/$one\" || exit 1; done",
+  "results_of_a_file": [
+    ["the same file, tests and lines", "a.ts", ["a.test.ts"], [4, 5], {}, true, true],
+    ["a line over the limit, said when it ran", "a.ts", ["a.test.ts"], [5, 9], {}, true, true],
+    ["a line it never got", "a.ts", ["a.test.ts"], [4, 6], {}, true, false],
+    ["the file changed", "a.ts", ["a.test.ts"], [4, 5], {"a.ts": "changed"}, true, false],
+    ["a test that ran on it changed", "a.ts", ["a.test.ts"], [4, 5], {"b.test.ts": "changed"}, true, false],
+    ["a test that ran on it is gone", "a.ts", ["a.test.ts"], [4, 5], {"b.test.ts": null}, true, false],
+    ["a test it never ran", "a.ts", ["a.test.ts", "c.test.ts"], [4, 5], {}, true, false],
+    ["a survivor with no answer", "a.ts", ["a.test.ts"], [4, 5], {}, false, false],
+    ["another file", "b.ts", ["a.test.ts"], [4, 5], {}, true, false]
   ]
 }

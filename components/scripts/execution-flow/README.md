@@ -45,7 +45,7 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/execution_flow/proof.py` | What the run of a test says: passed, barred, or failed and why |
 | `./execution-flow/execution_flow/projects.py` | The dependencies, the lint and the build of a project, by its kind |
 | `./execution-flow/execution_flow/test_runners.py` | How one test file of a project runs, when only the project knows it |
-| `./execution-flow/execution_flow/ledger.py` | What each test last did, on which content |
+| `./execution-flow/execution_flow/ledger.py` | What each test last did, on which content, and the result of the errors put in each file |
 | `./execution-flow/execution_flow/side.py` | One workspace, as its side file describes it |
 | `./execution-flow/execution_flow/mutation.py`, `./execution-flow/mutation-run.mjs`, `mutation-node.mjs`, `mutation-stop.mjs`, `mutation-ps.sh` | The errors put in the lines that changed, and which ones no test saw |
 | `./execution-flow/execution_flow/request_actions.py`, `merge_actions.py`, `new_request_actions.py` | What the program does alone, and what a result has to prove, in each flow |
@@ -114,7 +114,10 @@ a command works in the background: Claude Code calls the session back when it en
   never the session. An error no test fails with survived, and nothing enters while one has no answer: a better test,
   proven when the errors are put again, or why it does not matter, which the reviewer judges and is never asked again.
   There is no score to reach: some errors change nothing anyone can see. The gate asks for it too. A tool that breaks
-  holds no work, and is said.
+  holds no work, and is said. The result is kept per file, with the tests that ran on it and the lines that got errors:
+  it holds while they keep their content, for those lines only. So a merge puts errors only in the files with no result
+  for every line changed since its base, a file changed again getting them on all those lines, and the other files of
+  its run do not run again with it.
 - A run that finds no test to run proves nothing: it is a failure, whatever its exit code.
 - The test of a file is found in this order: where its language says it is (`tests-config.json`), the ones
   change-control names, the ones that use it or, with none, those of the files that use it, one level only. The project
