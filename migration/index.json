@@ -369,6 +369,26 @@
       },
       "status": "done",
       "target": "main"
+    },
+    "2026-12-31-docker-tests-in-flow": {
+      "branch": "fix-main/docker-tests-in-flow",
+      "corrections": [],
+      "history": [
+        {
+          "at": "2026-12-31T04:01:55Z",
+          "event": "create"
+        }
+      ],
+      "lower": "qa",
+      "repos": {
+        "claude-cli-agents-workspace": {
+          "base": "435e7beab2f56ee9b0caf82dcd2bb3fc740e40e7",
+          "folder": "claude-cli-agents-workspace",
+          "guide": "2026-12-31-docker-tests-in-flow.md"
+        }
+      },
+      "status": "open",
+      "target": "main"
     }
   },
   "schema": 1
