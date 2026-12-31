@@ -19,23 +19,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### A file left loose no longer holds a flow (patch)
+### Changelog update (patch)
+
+#### Changed
+
+- Changelog last version updated to: 0.51.1.
+
+## [0.51.1] - 2026-12-31
+
+**A file left loose no longer holds a flow**.
 
 - Product: a file left not committed no longer holds a step or a merge, and a request resumed with a file open in
   `custom/` takes the right step. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-### The errors put in the code during development (minor)
+## [0.51.0] - 2026-12-31
+
+**The errors put in the code during development**.
 
 - Product: each step of `/request` puts errors in the code it changed, each error stops at its first failing test, and
   `/merge` puts them only where no result holds. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-request` puts no errors in the code at a step's end; its qa reads whether the tests protect the
   changed rules.
-
-### Changelog update (patch)
-
-#### Changed
-
-- Changelog last version updated to: 0.50.0.
 
 ## [0.50.0] - 2026-12-31
 

@@ -4,9 +4,17 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
-### A file left loose no longer holds a flow (patch)
+### Changelog update (patch)
 
-#### Fixed
+#### Changed
+
+- Changelog last version updated to: 0.49.1.
+
+## [0.49.1] - 2026-12-31
+
+**A file left loose no longer holds a flow**.
+
+### Fixed
 
 - A file left not committed in a work clone no longer holds the start or the end of a step of `/request`, which waited
   for your release, nor the start of `/merge`, which takes none: the flow names it, the session commits it or writes it
@@ -14,9 +22,11 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - A request resumed with a file of another session open in `custom/` no longer runs again the step already done, and
   `/merge` no longer refuses it as having steps left.
 
-### The errors put in the code during development (minor)
+## [0.49.0] - 2026-12-31
 
-#### Changed
+**The errors put in the code during development**.
+
+### Changed
 
 - Each step of `/request` also puts small errors in the code it changed, after its tests and before its review: the
   step is not committed while an error no test saw has no answer (a better test, or why it does not matter), and that
@@ -27,12 +37,6 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   with no result that still holds, and at its 15 minutes asks only whether all the tests run or nothing enters.
 - In a request the errors run last, out of the 15 minutes after which you are asked; a test you went on without is left
   out of them, and a tool that broke in a step is said at the merge.
-
-### Changelog update (patch)
-
-#### Changed
-
-- Changelog last version updated to: 0.48.0.
 
 ## [0.48.0] - 2026-12-31
 

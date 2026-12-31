@@ -2932,6 +2932,40 @@
     },
     {
       "kind": "request",
+      "name": "changelog-update-2026-12-31-2",
+      "path": "maintainers/requests/doing/changelog-update-2026-12-31-2.md",
+      "status": "doing",
+      "summary": "both changelogs numbered: product 0.49.0 to 0.49.1, maintainer 0.51.0 to 0.51.1",
+      "keywords": [
+        "changelog",
+        "versions",
+        "changelog-update"
+      ],
+      "created": "2026-12-31",
+      "since": "2026-12-31",
+      "history": [
+        {
+          "at": "2026-12-31T18:38:35Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-31T18:38:37Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        }
+      ],
+      "criticality": "low",
+      "criticalityInferred": true,
+      "priority": "low",
+      "target": "both",
+      "ready": true,
+      "type": "docs"
+    },
+    {
+      "kind": "request",
       "name": "changelog-version-groups",
       "path": "maintainers/requests/main/changelog-version-groups.md",
       "status": "main",
