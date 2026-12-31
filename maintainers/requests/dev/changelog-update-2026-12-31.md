@@ -37,10 +37,11 @@ promoted, tagged or published.
 **Decisions:** the owner chose both changelogs.
 
 **Acceptance:** `changelog-update.py check` passed on both files (the versions in sequence from the base, the dates,
-no entry lost or duplicated, the older sections unchanged, the mark), in the clone and again at the merge; the
+no entry lost or duplicated, the older sections unchanged, the mark), in the clone before the commit and at the merge against `origin/developer`; the
 Markdown lint by the validations of the merge.
 
-**Checks:** `changelog-update.py check` on each file, recorded at level 3 by `/caw-merge`; the validations of the
+**Checks:** `changelog-update.py check --ref origin/developer` on each file, recorded at level 3 by `/caw-merge` (run
+first without `--ref`, after the commit, it compared the file with its own commit and found nothing numbered); the validations of the
 merge (`scripts/check.sh --merge --base origin/developer --i18n-pending`) on the sha `/caw-merge` judges.
 
 **Left:** nothing.
