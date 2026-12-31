@@ -179,6 +179,7 @@
     ["web: a.ts => x; api: b.cs => y", ["web: a.ts => x", "api: b.cs => y"]],
     [["a => none: x", "b => none: y; c => none: z"], ["a => none: x", "b => none: y", "c => none: z"]],
     ["a.ts => none: a note\nof two lines", ["a.ts => none: a note\nof two lines"]],
+    ["a.ts => none: see x;b => y", ["a.ts => none: see x;b => y"]],
     ["a.ts => none: a note\nof x and y => z", ["a.ts => none: a note\nof x and y => z"]]
   ],
   "several_asks_in_one_value": [

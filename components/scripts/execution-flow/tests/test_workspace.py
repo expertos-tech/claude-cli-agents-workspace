@@ -517,6 +517,21 @@ class WrongLine(Workspace):
             again = 'commit' if name == 'request' else 'find-work'
             self.assertLessEqual({'fix', 'find-wrong-line'}, set(states[again]['resets']))
 
+    def test_the_third_wrong_line_is_for_the_person(self):
+        """The count starts again at the commit of a request, and with each work of a merge."""
+        machine = Machine(Store(self.side.data))
+        for name, again in (('request', 'commit'), ('merge', 'find-work')):
+            path = os.path.join(HERE, '..', 'flows', f'{name}.json')
+            whole, run = flow.load(path), {**self.run_of, 'flow': path, 'visits': {}, 'history': [], 'step': 0}
+            seen = []
+            for state in ('find-wrong-line', 'find-wrong-line', again, *['find-wrong-line'] * 3):
+                machine._enter(whole, run, state)
+                seen.append(run['state'])
+                if state == again:
+                    machine._leave(whole, run, next(iter(whole['states'][again]['results'])), {})
+            with self.subTest(flow=name):
+                self.assertEqual(seen, ['find-wrong-line'] * 2 + [again] + ['find-wrong-line'] * 2 + ['ask-person'])
+
 
 class Barred(Workspace):
     """A test a protection kept from running."""

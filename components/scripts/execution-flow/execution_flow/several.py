@@ -21,7 +21,7 @@ HOW = 'one --set of the same name for each line, or one value with a line each'
 
 def many(value, starts=FILE):
     """The lines of a value, or of each value of a list; starts: how a line begins."""
-    cut = re.compile(rf'\s*\n\s*(?={starts[0]})|; *(?={starts[1]})')
+    cut = re.compile(rf'\s*\n\s*(?={starts[0]})|; +(?={starts[1]})')
     found = []
     for text in map(str, as_list(value)):
         begin = 0
