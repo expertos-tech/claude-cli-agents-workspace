@@ -6,3 +6,7 @@
 - Lower: developer
 
 ## Repository: claude-cli-agents-workspace
+
+## C-1: the notes of a GitHub release hold every version since the previous one
+
+merge: `developer` changed none of these files since the fix base; the merge brings the correction as it is.

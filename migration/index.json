@@ -628,11 +628,77 @@
     },
     "2026-12-31-release-notes": {
       "branch": "fix-qa/release-notes",
-      "corrections": [],
+      "corrections": [
+        {
+          "commits": [
+            "ee179bb67217509990afb7a7ef19c4db6b0aa60a",
+            "9862dd2718a62f6fb947b4e54f8e6d95988645f9",
+            "80b8154245c310229a57aa3c3469fbbbfcb8a34e"
+          ],
+          "files": [
+            ".claude/skills/caw-promote/SKILL.md",
+            "components/scripts/aiwp-cmds/README.md",
+            "components/scripts/aiwp-cmds/lib/github_release.py",
+            "components/scripts/aiwp-cmds/tests/test_command_promotion_fixes.py",
+            "components/scripts/execution-flow/diff-proof.py",
+            "docs/releases.md",
+            "i18n/es/components/scripts/aiwp-cmds/README.md",
+            "i18n/es/docs/releases.md",
+            "i18n/pt-BR/components/scripts/aiwp-cmds/README.md",
+            "i18n/pt-BR/docs/releases.md"
+          ],
+          "id": "C-1",
+          "outcomes": {},
+          "reason": null,
+          "recordedAt": "2026-12-31T19:18:29Z",
+          "repo": "claude-cli-agents-workspace",
+          "situation": "merge",
+          "suggested": {
+            "lowerCommits": [],
+            "reason": "refs/remotes/origin/developer changed none of its files since the fix base (their common commit 1450f04f86aa)",
+            "situation": "merge"
+          },
+          "summary": "the notes of a GitHub release hold every version since the previous one"
+        }
+      ],
       "history": [
         {
           "at": "2026-12-31T19:03:43Z",
           "event": "create"
+        },
+        {
+          "at": "2026-12-31T19:18:29Z",
+          "correction": {
+            "commits": [
+              "ee179bb67217509990afb7a7ef19c4db6b0aa60a",
+              "9862dd2718a62f6fb947b4e54f8e6d95988645f9",
+              "80b8154245c310229a57aa3c3469fbbbfcb8a34e"
+            ],
+            "files": [
+              ".claude/skills/caw-promote/SKILL.md",
+              "components/scripts/aiwp-cmds/README.md",
+              "components/scripts/aiwp-cmds/lib/github_release.py",
+              "components/scripts/aiwp-cmds/tests/test_command_promotion_fixes.py",
+              "components/scripts/execution-flow/diff-proof.py",
+              "docs/releases.md",
+              "i18n/es/components/scripts/aiwp-cmds/README.md",
+              "i18n/es/docs/releases.md",
+              "i18n/pt-BR/components/scripts/aiwp-cmds/README.md",
+              "i18n/pt-BR/docs/releases.md"
+            ],
+            "id": "C-1",
+            "reason": null,
+            "recordedAt": "2026-12-31T19:18:29Z",
+            "repo": "claude-cli-agents-workspace",
+            "situation": "merge",
+            "suggested": {
+              "lowerCommits": [],
+              "reason": "refs/remotes/origin/developer changed none of its files since the fix base (their common commit 1450f04f86aa)",
+              "situation": "merge"
+            },
+            "summary": "the notes of a GitHub release hold every version since the previous one"
+          },
+          "event": "record C-1"
         }
       ],
       "lower": "developer",
