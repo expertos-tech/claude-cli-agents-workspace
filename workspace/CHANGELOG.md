@@ -4,6 +4,20 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### The errors put in the code during development (minor)
+
+#### Changed
+
+- Each step of `/request` also puts small errors in the code it changed, after its tests and before its review: the
+  step is not committed while an error no test saw has no answer (a better test, or why it does not matter), and that
+  answer holds at the merge.
+- Each error stops at the first test that fails, but in jest and Karma, and with vitest, jest and .NET runs only the
+  tests that reach its line.
+- The result of the errors is kept per file while its lines keep their content: `/merge` puts errors only in the files
+  with no result that still holds, and at its 15 minutes asks only whether all the tests run or nothing enters.
+- In a request the errors run last, out of the 15 minutes after which you are asked; a test you went on without is left
+  out of them, and a tool that broke in a step is said at the merge.
+
 ### Ways back in the flow of /request and /merge (minor)
 
 #### Changed

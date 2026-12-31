@@ -19,6 +19,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### The errors put in the code during development (minor)
+
+- Product: each step of `/request` puts errors in the code it changed, each error stops at its first failing test, and
+  `/merge` puts them only where no result holds. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-request` puts no errors in the code at a step's end; its qa reads whether the tests protect the
+  changed rules.
+
 ### Ways back in the flow of /request and /merge (minor)
 
 - Product: a wrong answer to a step of `/request` or `/merge` is corrected in the flow, with no release; a barred test
