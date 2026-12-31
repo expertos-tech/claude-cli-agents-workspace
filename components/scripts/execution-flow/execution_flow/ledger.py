@@ -3,7 +3,7 @@ result of the errors put in each file, <data>/tests/mutation.jsonl, one line per
 somebody answered does not matter, <data>/tests/survivors.json.
 
 A pass holds while every file it was for has the same content, whatever the branch or the commit. The result of a file
-holds the same way, with the tests that ran on it, and only for the lines it covered.
+holds the same way, with its tests, and only for the lines it covered.
 
 Example:
     ledger = Ledger("/tmp/data")

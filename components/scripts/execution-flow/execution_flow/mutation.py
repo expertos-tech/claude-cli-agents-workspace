@@ -20,9 +20,9 @@ Each error runs only the tests that reach its line, up to the first that fails. 
 
 A survivor needs an answer: a better test, seen when it runs again, or why it does not matter, kept by its id.
 
-The result is kept per file (results): its content and that of the tests that ran, the lines that got errors and those
-over the limit, and its survivors. It holds while they keep their content, for those lines only: a file whose result
-holds gets no error again (items_of, seen), and the others of its run do not run again with it.
+The result is kept per file (results): its content and that of its tests, the lines that got errors and those over the
+limit, and its survivors. It holds while they keep their content, for those lines only: a file whose result holds gets
+no error again (items_of, seen), whatever changed in the others of its run.
 
 Example:
     items, missing, left, held = items_of(known, {"src/a.ts": ["src/a.spec.ts"]}, {"src/a.ts": [5, 6, 9]}, read)
@@ -169,7 +169,7 @@ def items_of(known, tests, lines, read, seen=None):
             'files': files,
             'over': {path: over[path] for path in files if path in over},
             'said': {path: said[path] for path in files if path in said},
-            'tests': sorted(its_tests),
+            'tests': {path: sorted(of_file[path]) for path in files},
         }
         inside = {name: os.path.relpath(path, root or '.') for name, path in kept.items()}
         if tool['changed'] == 'lines':
@@ -189,13 +189,13 @@ def items_of(known, tests, lines, read, seen=None):
 
 
 def results(item, found, content, at, commit):
-    """The result of each file of a run of errors that got some: its content and that of the tests that ran, the lines
-    that got errors and those over the limit, as said, and the errors that survived in it."""
+    """The result of each file of a run of errors that got some: its content and that of its tests, the lines that got
+    errors and those over the limit, as said, and the errors that survived in it."""
     return [
         {
             'file': path,
             'test': item['test'],
-            'content': {name: content[name] for name in (path, *item['tests'])},
+            'content': {name: content[name] for name in (path, *item['tests'][path])},
             'lines': numbers,
             'over': item['over'].get(path, []),
             'said': item['said'].get(path, ''),

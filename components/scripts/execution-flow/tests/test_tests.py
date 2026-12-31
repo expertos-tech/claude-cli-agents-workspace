@@ -283,8 +283,8 @@ class List(unittest.TestCase):
         return [(item['paths'], item['options']['mutate']) for item in plan['run'] if item.get('step') == 'mutation']
 
     def test_only_the_file_that_changed_gets_its_errors_again(self):
-        """Two files of one run pass; with nothing changed no error is put again, and the gate takes it; once one of
-        them changes, only it gets errors again, with its own tests."""
+        """Two files of one run pass; once one of them and its test change, only it gets errors again, with its own
+        tests; each then holds the result of another run, no error is put again, and the gate takes it."""
         merge = (*self.errors(each=True), '--by', 'merge')
         self.write('freight/price.py', 'def price(n):\n    return 5 * n * 2\n')
         self.write('freight/fee.py', 'def fee(n):\n    return 2 * n\n')
@@ -296,8 +296,12 @@ class List(unittest.TestCase):
         self.assertEqual(self.errors_in(*merge), [])
         self.call('left', *merge)
         self.write('freight/fee.py', 'def fee(n):\n    return 1 * n * 2\n')
+        self.write('freight/tests/test_fee.py', test + '\n')
         self.assertEqual(self.errors_in(*merge), [(files[::2], ['fee.py:1-2'])])
         self.call('left', *merge, code=1)
+        self.assertEqual(self.prove(*merge)['survived'], [])
+        self.assertEqual(self.errors_in(*merge), [])
+        self.call('left', *merge)
 
     def test_a_file_changed_in_two_steps_gets_errors_on_all_its_lines(self):
         """Each step passed on the lines it changed; from the base of the work, the lines of both get errors."""
@@ -593,8 +597,8 @@ class Results(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.data, True)
 
     def test_a_result_holds_for_its_content_its_tests_and_its_lines(self):
-        """While the file and every test that ran on it keep their content, for the lines it got or said over the
-        limit, with each survivor answered."""
+        """While the file and its tests keep their content, for the lines it got or said over the limit, with each
+        survivor answered."""
         kept = {'file': 'a.ts', 'test': 'run', 'lines': [4, 5], 'over': [9], 'said': '', 'survived': ['s1']}
         kept.update(content={'a.ts': '1', 'a.test.ts': '2', 'b.test.ts': '3'}, at='t', commit='c')
         for what, path, tests, lines, changed, answered, holds in cases('results_of_a_file'):
@@ -644,7 +648,7 @@ class Results(unittest.TestCase):
         self.assertEqual(mutation.items_of(known, tests, lines, {}.get, lambda *_: kept)[0], [])
 
     def test_a_run_keeps_the_result_of_each_file(self):
-        """Its content and that of every test that ran, its lines, those over the limit, and only its own survivors."""
+        """Its content and that of its own tests, its lines, those over the limit, and only its own survivors."""
         known, tests, lines = self.project()
         item = mutation.items_of(known, tests, {**lines, 'api/src/tax.ts': [*range(1, 103)]}, {}.get)[0][-1]
         content = {path: f'#{path}' for path in item['paths']}
@@ -654,7 +658,7 @@ class Results(unittest.TestCase):
         self.assertEqual(mine, ('api/src/price.ts', [4, 5], [], []))
         self.assertEqual((tax['lines'], tax['over'], tax['survived']), ([*range(1, 99)], [99, 100, 101, 102], ['s1']))
         self.assertEqual(tax['said'], 'api/src/tax.ts: 4 changed lines, over the 100 of one merge')
-        self.assertEqual(sorted(tax['content']), ['api/src/price.test.ts', 'api/src/tax.test.ts', 'api/src/tax.ts'])
+        self.assertEqual(sorted(tax['content']), ['api/src/tax.test.ts', 'api/src/tax.ts'])
 
     def test_a_promotion_puts_no_error_again(self):
         """Only who is named puts errors in the code: a promotion and a fix use the results of the merge."""

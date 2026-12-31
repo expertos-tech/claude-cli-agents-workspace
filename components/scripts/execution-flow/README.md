@@ -114,10 +114,9 @@ a command works in the background: Claude Code calls the session back when it en
   never the session. An error no test fails with survived, and nothing enters while one has no answer: a better test,
   proven when the errors are put again, or why it does not matter, which the reviewer judges and is never asked again.
   There is no score to reach: some errors change nothing anyone can see. The gate asks for it too. A tool that breaks
-  holds no work, and is said. The result is kept per file, with the tests that ran on it and the lines that got errors:
-  it holds while they keep their content, for those lines only. So a merge puts errors only in the files with no result
-  for every line changed since its base, a file changed again getting them on all those lines, and the other files of
-  its run do not run again with it.
+  holds no work, and is said. The result is kept per file, with its tests and the lines that got errors: it holds
+  while they keep their content, for those lines only. So a merge puts errors only in the files with no result for every
+  line changed since its base, on all those lines, and never again in a file only because another one changed.
 - A run that finds no test to run proves nothing: it is a failure, whatever its exit code.
 - The test of a file is found in this order: where its language says it is (`tests-config.json`), the ones
   change-control names, the ones that use it or, with none, those of the files that use it, one level only. The project
@@ -177,6 +176,8 @@ a command works in the background: Claude Code calls the session back when it en
   they were the right ones.
 - The errors are put only in Node and .NET projects, whose tools are in `tests-config.json` (`mutation`); a changed file
   of another language is said, with no error put in it. A change of a test alone puts none: no line of the code changed.
+- The result of a file knows only the tests of that file, those the list gives it: an error that only the test of another
+  file saw stays seen when that test changes.
 - jest, run by Stryker, cannot stop at the first test that fails: each error runs every test that reaches its line. Nor
   can `ng test` with Karma: each error runs every test of the file.
 - A test that starts the code in another process is known by its own text and by that of the files it imports by a
