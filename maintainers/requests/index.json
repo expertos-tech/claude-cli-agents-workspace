@@ -725,11 +725,11 @@
     {
       "kind": "request",
       "name": "2026-12-30-fix-inside-promotion",
-      "path": "maintainers/requests/doing/2026-12-30-fix-inside-promotion.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/2026-12-30-fix-inside-promotion.md",
+      "status": "dev",
       "summary": "A defect a promotion finds is fixed inside the promotion",
       "created": "2026-12-30",
-      "since": "2026-12-30",
+      "since": "2026-12-31",
       "history": [
         {
           "at": "2026-12-30T23:27:07Z",
@@ -742,10 +742,22 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-31T01:13:30Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "target": "both",
-      "ready": true
+      "ready": true,
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "8f4c09b4dde9903f2817531ccbfd9742c01b896e"
+        }
+      ]
     },
     {
       "kind": "request",
