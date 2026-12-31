@@ -22,7 +22,8 @@ A survivor needs an answer: a better test, seen when it runs again, or why it do
 
 The result is kept per file (results): its content and that of its tests, the lines that got errors and those over the
 limit, and its survivors. It holds while they keep their content, for those lines only: a file whose result holds gets
-no error again (items_of, seen), whatever changed in the others of its run.
+no error again (items_of, seen), whatever changed in the others of its run. One that was over the limit whole got none:
+its result holds only while the others still fill that limit.
 
 Example:
     items, missing, left, held = items_of(known, {"src/a.ts": ["src/a.spec.ts"]}, {"src/a.ts": [5, 6, 9]}, read)
@@ -114,6 +115,13 @@ def _cut(files, most):
     return kept, over, said
 
 
+def _with_room(valid, most):
+    """These results, {file: its result or None}, less those of the files that were over the limit whole, once a run
+    has room for them: another file runs, or the errors of the others no longer fill it."""
+    room = None in valid.values() or sum(len(result['lines']) for result in valid.values()) < most
+    return {path: None if room and not (result and result['lines']) else result for path, result in valid.items()}
+
+
 def items_of(known, tests, lines, read, seen=None):
     """(the mutation of these files, {file: its tests}, on the lines of each that changed, with the install of its tool
     first; the tools nobody said how to run; the files left out, and why; the results of before that hold, whose files
@@ -132,17 +140,19 @@ def items_of(known, tests, lines, read, seen=None):
             of_file.setdefault(path, set()).add(test)
     items, missing, installs = [], set(), {}
     for (at, number, manifest, project), files, of_file in groups.values():
+        kind = known.config['kinds'][at]
         valid = {path: seen(path, sorted(of_file[path]), files[path]) for path in files} if seen else {}
+        valid = _with_room(valid, kind['mutation']['mostLines'])
         held += [result for result in valid.values() if result]
         left += [result['said'] for result in valid.values() if result and result['said']]
         files = {path: numbers for path, numbers in files.items() if not valid.get(path)}
         if not files:
             continue
         its_tests = set().union(*(of_file[path] for path in files))
-        kind = known.config['kinds'][at]
         line, root = kind['test'][number], os.path.dirname(manifest)
         tool = tool_of(kind, line, _texts(known, its_tests, files))
-        files, over, said = _cut(files, tool['mostLines'])
+        whole = files
+        files, over, said = _cut(whole, tool['mostLines'])
         left += [said[path] for path in sorted(said)]
         named = _lines(files, root) if tool['changed'] == 'lines' else _spans(files, project, read)
         seed = json.dumps([number, named, sorted(its_tests), project])
@@ -163,13 +173,13 @@ def items_of(known, tests, lines, read, seen=None):
         item = {
             'step': 'mutation',
             'test': command,
-            'paths': sorted({*files, *its_tests}),
+            'paths': sorted({*whole, *its_tests}),
             'after': [install],
             'root': root,
-            'files': files,
-            'over': {path: over[path] for path in files if path in over},
-            'said': {path: said[path] for path in files if path in said},
-            'tests': {path: sorted(of_file[path]) for path in files},
+            'files': {path: files.get(path, []) for path in whole},
+            'over': over,
+            'said': said,
+            'tests': {path: sorted(of_file[path]) for path in whole},
         }
         inside = {name: os.path.relpath(path, root or '.') for name, path in kept.items()}
         if tool['changed'] == 'lines':
@@ -189,8 +199,8 @@ def items_of(known, tests, lines, read, seen=None):
 
 
 def results(item, found, content, at, commit):
-    """The result of each file of a run of errors that got some: its content and that of its tests, the lines that got
-    errors and those over the limit, as said, and the errors that survived in it."""
+    """The result of each file of a run of errors: its content and that of its tests, the lines that got errors and
+    those over the limit, as said, and the errors that survived in it."""
     return [
         {
             'file': path,
@@ -291,7 +301,7 @@ def survivors(repo, item):
     except (FileNotFoundError, ValueError, KeyError) as error:
         raise BrokenTool(f'{type(error).__name__}: {item["report"]}') from error
     found, put, seen = [], 0, {}
-    for path in (one for one in item['paths'] if one):
+    for path in (one for one, lines in item['files'].items() if lines):
         mine = _of(path, files, item['root'])
         for one in mine['mutants'] if mine else []:
             put += one['status'] in LISTS['put']

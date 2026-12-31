@@ -255,6 +255,7 @@ def choose(options):
     errors, more, not_mutated, held = NONE
     if by_mutation(options):
         errors, more, not_mutated, held = steps_after(known, options, tests_of, [*before, *run], ledger, now)
+    held = [result for result in held if result['lines']]  # one over the limit got none: not_mutated says it
     for test, at in sorted({(result['test'], result['at']) for result in held}):
         files = sorted(result['file'] for result in held if (result['test'], result['at']) == (test, at))
         skip.append({'test': test, 'proven': True, 'why': f'its errors were seen at {at}, in {", ".join(files)}'})

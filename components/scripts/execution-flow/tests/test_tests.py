@@ -303,6 +303,17 @@ class List(unittest.TestCase):
         self.assertEqual(self.errors_in(*merge), [])
         self.call('left', *merge)
 
+    def test_a_file_over_the_limit_holds_no_work(self):
+        """The errors of one file fill the limit: the other is said, and the gate takes the run that passed."""
+        merge = (*self.errors(each=True), '--by', 'merge')
+        self.write('freight/price.py', 'def price(n):\n    return 5 * n * 2\n')
+        self.write('freight/fee.py', 'def fee(n):\n    n = n\n    return 2 * n\n')
+        test = TEST.format(folder='freight', value=2).replace('price', 'fee').replace('Price', 'Fee')
+        self.write('freight/tests/test_fee.py', test)
+        self.assertIn('freight/price.py: 1 changed lines, over the 3', self.prove(*merge)['not-mutated'][0])
+        self.assertEqual(self.errors_in(*merge), [])
+        self.assertIn('NO ERRORS PUT IN: freight/price.py: 1 changed lines', self.call('left', *merge))
+
     def test_a_file_changed_in_two_steps_gets_errors_on_all_its_lines(self):
         """Each step passed on the lines it changed; from the base of the work, the lines of both get errors."""
         merge = (*self.errors(), '--by', 'merge')
@@ -632,7 +643,7 @@ class Results(unittest.TestCase):
         item = mutation.items_of(known, tests, lines, {}.get)[0][-1]
         both = (item['options']['mutate'], item['options']['testFiles'])
         self.assertEqual(both, (['src/price.ts:4-5', 'src/tax.ts:2-2'], ['src/price.test.ts', 'src/tax.test.ts']))
-        kept = {'file': 'api/src/price.ts', 'said': 'api/src/price.ts: 3 changed lines, over the 100 of one merge'}
+        kept = {'file': 'api/src/price.ts', 'lines': [4, 5], 'said': 'api/src/price.ts: 3 changed lines, over the 100'}
         asked = []
 
         def seen(path, its_tests, numbers):
@@ -659,6 +670,26 @@ class Results(unittest.TestCase):
         self.assertEqual((tax['lines'], tax['over'], tax['survived']), ([*range(1, 99)], [99, 100, 101, 102], ['s1']))
         self.assertEqual(tax['said'], 'api/src/tax.ts: 4 changed lines, over the 100 of one merge')
         self.assertEqual(sorted(tax['content']), ['api/src/tax.test.ts', 'api/src/tax.ts'])
+
+    def test_a_file_over_the_limit_whole_waits_for_room(self):
+        """It holds no work while the others fill the limit, said each time; with room for it, it gets its errors."""
+        known, tests, lines = self.project()
+        lines['api/src/price.ts'] = [*range(1, 101)]
+        item = mutation.items_of(known, tests, lines, {}.get)[0][-1]
+        self.assertEqual(item['options']['mutate'], ['src/price.ts:1-100'])
+        kept = {one['file']: one for one in mutation.results(item, [], dict.fromkeys(item['paths'], '#'), 't', 'c')}
+        self.assertEqual((kept['api/src/tax.ts']['lines'], kept['api/src/tax.ts']['over']), ([], [2]))
+        items, _missing, said, held = mutation.items_of(known, tests, lines, {}.get, lambda path, *_: kept[path])
+        self.assertEqual((items, len(held)), ([], 2))
+        self.assertEqual(said, ['api/src/tax.ts: 1 changed lines, over the 100 of one merge'])
+        for what, results, changed, given in (
+            ('another file runs', {**kept, 'api/src/price.ts': None}, {'api/src/price.ts': [4]}, ['src/price.ts:4-4']),
+            ('the other file is as it was', kept, {'api/src/price.ts': []}, []),
+        ):
+            with self.subTest(what):
+                now = {**lines, **changed}
+                items = mutation.items_of(known, tests, now, {}.get, lambda path, *_, of=results: of[path])[0]
+                self.assertEqual(items[-1]['options']['mutate'], [*given, 'src/tax.ts:2-2'])
 
     def test_a_promotion_puts_no_error_again(self):
         """Only who is named puts errors in the code: a promotion and a fix use the results of the merge."""
