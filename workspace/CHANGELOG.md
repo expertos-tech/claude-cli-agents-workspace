@@ -4,6 +4,16 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### A file left loose no longer holds a flow (patch)
+
+#### Fixed
+
+- A file left not committed in a work clone no longer holds the start or the end of a step of `/request`, nor the start
+  of `/merge`, until you release the flow: the flow names it, the session commits it or writes it back, and the flow
+  goes on; what is committed so is tested and reviewed with the step.
+- A request resumed with a file of another session open in `custom/` no longer runs again the step already done, and
+  `/merge` no longer refuses it as having steps left.
+
 ### The errors put in the code during development (minor)
 
 #### Changed

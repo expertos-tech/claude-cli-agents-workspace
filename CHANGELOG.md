@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### A file left loose no longer holds a flow (patch)
+
+- Product: a file left not committed no longer holds a step or a merge, and a request resumed with a file open in
+  `custom/` takes the right step. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
 ### The errors put in the code during development (minor)
 
 - Product: each step of `/request` puts errors in the code it changed, each error stops at its first failing test, and
