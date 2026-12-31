@@ -87,7 +87,9 @@ them with the version commit, and `qa`, `main` and the tags still move only unde
   `origin/developer` merged in, the conflict of `docs/releases.md` step 5 resolved keeping both texts (0355bb08); the
   publication suite runs one group with `--only` (3f9bd206). BR-10: `/promote main` creates the GitHub release of each
   final tag it published, by the profile key `github_release` (`github_release.py`, new), the notes the changelog
-  sections of that publication with the wrapped lines joined (65ed5c26, f7501b73). Changelogs (a006d191).
+  sections of that publication with the wrapped lines joined (65ed5c26, f7501b73). Changelogs (a006d191). At the merge, from the qa: a release path left open by a
+  version published already no longer stops the next promotion of its repository, and AC-3, AC-4 and AC-7 got the cases
+  they lacked (b35134cb).
 - **Decisions:** the owner's, by `/caw-question`: the fix inside the promotion in `qa` and `main` (D-1); no rule
   specific to the maintenance; during the work, "these fixes must go into the changelog, the same rule for the product
   and the maintenance" (BR-3), and the GitHub release made by `promote main` in the product and the maintenance (BR-10).
@@ -100,8 +102,9 @@ them with the version commit, and `qa`, `main` and the tags still move only unde
   `RootPromotionFixes`.
 - **Acceptance criteria:** AC-1, AC-2 proven by `test_command_promotion_fixes.py` (`PromotionFixes`,
   `RootPromotionFixes`) and the `ref` group of the publication suite; AC-3 proven by the `ref` group and
-  `PromotionFixes`/`RootFixes` (each refusal, nothing moved); AC-4 proven by `PromotionFixes.test_a_fix_of_the_production`
-  and the product scenarios; AC-5 proven by `test-execute-before-commit.sh`; AC-6 proven by reading: the product's
+  `PromotionFixes`/`RootFixes` (each refusal, nothing moved); AC-4 proven by
+  `PromotionFixes.test_the_other_repository_and_the_next_promotion` (one repository fixed, the other published as it
+  was); AC-5 proven by `test-execute-before-commit.sh`; AC-6 proven by reading: the product's
   `promote/SKILL.md` "What a promotion finds", `.claude/skills/caw-promote/SKILL.md` "A fix in the promotion", the
   rules and `docs/releases.md`; AC-7 proven by `PromotionFixes` with a `gh` stand-in (a release made with the version's
   notes; with `gh` failing, `promotion done` and the command named) and `ReleaseNotes`; the first real release will be
@@ -111,6 +114,8 @@ them with the version commit, and `qa`, `main` and the tags still move only unde
   since the recorder refuses a temporary folder outside the clone, which the component suites require: the publication
   suite in five parallel groups (1916 passed, 0 failed), `test_command_promotion_fixes`, `promotions`, `major`,
   `fixes`, `direct`, `profiles`, `test-side-scripts.sh --only test_version_programs` and `test_aiwp_legacy.py`, all
-  passed. The validations and the review: below the merge's phase 1, in the closing board.
+  passed. At b35134cb, after the qa's fix: `test_command_promotion_fixes` and the `ref` group of the publication
+  suite (158 passed, 0 failed). The validations passed at 55f71b89, before that fix; their last run and the review are in
+  the closing board of the merge.
 - **Warnings:** none in the stage.
 - **Left:** nothing.
