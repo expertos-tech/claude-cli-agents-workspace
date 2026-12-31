@@ -904,6 +904,30 @@
     },
     {
       "kind": "request",
+      "name": "2026-12-31-flow-no-dead-ends",
+      "path": "maintainers/requests/doing/2026-12-31-flow-no-dead-ends.md",
+      "status": "doing",
+      "summary": "The flows leave no wrong answer without a way back, so nobody has to release them",
+      "created": "2026-12-31",
+      "since": "2026-12-31",
+      "history": [
+        {
+          "at": "2026-12-31T14:38:28Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-31T14:38:28Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        }
+      ],
+      "ready": true
+    },
+    {
+      "kind": "request",
       "name": "accordion-motion",
       "path": "maintainers/requests/main/accordion-motion.md",
       "status": "main",
