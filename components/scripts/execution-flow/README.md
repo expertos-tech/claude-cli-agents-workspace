@@ -92,9 +92,9 @@ a command works in the background: Claude Code calls the session back when it en
   with the line that says so, the program checks that line in what the test printed, and the person decides. What
   waits for it (a build, for the install) never started, so nobody asks it to pass, and the person sees its name. With
   their yes (`allowed`, only for a test shown as barred), the flow itself runs that test through the execution record
-  alone, and it counts as any other. In `/request` they may go on with no proof of it nor of what waits for it; the merge asks for it again and
-  enters nothing without it. A run of the person in a terminal counts only by `test <token> "<the test>"`, which
-  records it.
+  alone, and it counts as any other. In `/request` they may go on with no proof of it nor of what waits for it (the
+  errors put in the code still run, with the tests left); the merge asks for it again and enters nothing without it. A
+  run of the person in a terminal counts only by `test <token> "<the test>"`, which records it.
 - One call proves a change: `prove <token>`, over `diff-proof.py`, which also runs alone. It finds the tests, runs each
   one not proven on this content yet, keeps the result and answers the step by itself: the session reads only what
   failed, and why.
