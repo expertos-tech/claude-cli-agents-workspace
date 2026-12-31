@@ -530,3 +530,34 @@ has "dry run: would publish 3 branches and 1 tag"
 hasnt "deleted: work branch"
 same "$(remote_sha "refs/heads/$WORK_BRANCH")" "$fix" "the work branch"
 same "$(refs)" "$before" "refs changed"
+
+# A fix of qa went down to developer with its descent tag; then the production: its version commit on qa, not tagged
+# yet when the close is told, holds the fix's tagged commit, whose descent tag developer holds. developer still lacks the
+# version commit, so the close fast-forwards it in the same push, never "developer holds main already".
+CASE='descent-production-after-a-fix-of-qa-closes-developer'
+fresh descent-production
+descent_flow
+to_qa
+g switch -q -c fix/qa origin/qa
+change rates.txt rate=2.1 "fix: the candidate's rate"
+fix="$(g rev-parse HEAD)"
+prove fix/qa origin/qa
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref fix/qa
+rc_is 0
+has "tag down/v1.1.0-rc.2 ${fix:0:7}"
+same "$(remote_sha developer)" "$fix" "developer took the fix"
+g fetch -q origin
+g switch -q -c release origin/qa
+version 1.1.0 "Billing rates, released"
+g add -A
+g commit -qm "chore(release): v1.1.0"
+vc="$(g rev-parse HEAD)"
+prove "$vc" origin/main
+g switch -q developer
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close
+rc_is 0
+has "branch developer ${fix:0:7}..${vc:0:7} (fast-forward to main)"
+hasnt "close: developer holds main already"
+has "closing check: passed"
+same "$(remote_sha developer)" "$vc" "developer"
+same "$(remote_sha main)" "$vc" "main"

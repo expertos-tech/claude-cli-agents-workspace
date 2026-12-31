@@ -4,6 +4,11 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Fixed
+
+- A production made right after a fix of qa brings developer to the new version in the same push; it took
+  developer as up to date and left it behind until the command ran again.
+
 ## [0.49.3] - 2026-12-31
 
 ### Fixed

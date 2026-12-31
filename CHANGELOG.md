@@ -19,6 +19,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- Product: a production right after a fix of qa closes developer in its first run; see
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-promote main` no longer needs a second run to bring developer to the version after a
+  `/caw-bugfix qa`.
+
 ## [0.51.3] - 2026-12-31
 
 ### Product

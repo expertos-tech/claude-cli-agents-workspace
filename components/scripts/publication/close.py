@@ -26,6 +26,7 @@ from .order import order_by, order_spend
 from .proofs import command
 from .publishing import PENDING, publish
 from .pull import route_of
+from .state import KNOWN
 from .version_commit import release_chain
 from .waydown import ANY_EXIT, forced
 
@@ -42,6 +43,11 @@ def closed_publish(args, flow, run, source, heads, updates, tagging, squashed, f
     repo = args.repo
     tags, present, reuse = tagging
     after = dict(heads, **{name: new for name, _old, new, _how in updates})
+    if args.close:
+        # The tags of this publication count before the close is judged: the commit they mark, not tagged on the
+        # remote yet, is the newest version the last branch holds, so a branch below that holds only the descent tag
+        # of an older version (a fix that went down) still lacks it.
+        KNOWN.update(dict(tags + present))
     with Quarantine(repo, args.dry_run) as env:
         closes, conflicts = close_moves(args, flow, heads, after, final, env) if args.close else ([], [])
         every = updates + closes
