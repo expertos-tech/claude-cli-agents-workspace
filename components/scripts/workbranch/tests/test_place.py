@@ -339,7 +339,8 @@ class AskTest(PlaceCase):
         for line in (
             'npm publish', 'git push', 'git push origin HEAD', 'ssh host ls', 'scp f host:/x',
             'curl -s https://example.com', 'twine upload dist/x.whl', 'cargo publish', 'mvn deploy', 'gh pr list',
-            'git remote add o x', 'git config core.hooksPath x', 'uv run aws s3 ls', 'docker ps', 'psql -c "select 1"',
+            'git remote add o x', 'git config core.hooksPath x', 'uv run aws s3 ls', 'docker push x',
+            'psql -c "select 1"',
             'npm install -g x', 'pip install --user x', 'go install x@latest', 'npm config set registry x',
             'cat $HOME/.ssh/id_rsa', 'cd "$X" && make', 'echo a | xargs rm', 'sudo make install', 'rm -rf .',
             'ln -s /etc x', 'cat {a,../../x}', 'ls .*', 'ls ../*', 'git clone file:///etc/r y',

@@ -11,7 +11,9 @@ from . import commit_message, ending, next_request, tests_config
 from .config import any_of, section
 from .machine import as_list
 from .request_actions import (
+    allowed_barred,
     clone_clean,
+    keep_allowed,
     proofs_valid,
     result,
     runner_valid,
@@ -311,6 +313,7 @@ ACTS = {
     'save-runner': save_runner,
     'save-proofs': save_proofs,
     'save-answers': save_answers,
+    'keep-allowed': keep_allowed,
     'check': check,
     'find-range': find_range,
     'enter': enter,
@@ -324,6 +327,7 @@ PROOFS = {
     'changelog-written': changelog_written,
     'tests-recorded': tests_recorded,
     'tests-barred': tests_barred,
+    'allowed-barred': allowed_barred,
     'runner-valid': runner_valid,
     'proofs-valid': proofs_valid,
     'answers-valid': answers_valid,

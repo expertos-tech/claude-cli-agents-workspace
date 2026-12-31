@@ -105,10 +105,20 @@ def test(side, words):
     go('flow-facade.py', *line, '--', *myself(side), '_test', words[0].partition('-')[0], *words[1:])
 
 
+def level_of(run):
+    """The level a test of a flow is recorded with."""
+    return '3' if run['skill'] == 'merge' else '1'
+
+
 def through(side, run, clone):
-    """What runs a test: the execution record of the workspace."""
-    level = '3' if run['skill'] == 'merge' else '1'
-    return quoted(*side.config['command'], 'run', side.name_of(clone), '--level', level, '--')
+    """What runs a test: the command of the workspace, which judges where it goes, and its execution record."""
+    return quoted(*side.config['command'], 'run', side.name_of(clone), '--level', level_of(run), '--')
+
+
+def by_record(side, run, clone):
+    """What runs a test a protection barred and the person said yes to: the execution record alone, with no judge
+    left to ask them again."""
+    return quoted(*side.config['record'], 'run', '--root', '.', '--clone', clone, '--level', level_of(run), '--')
 
 
 def prove(side, words):
@@ -124,7 +134,14 @@ def run_prove(side, words):
     from execution_flow.store import Store
 
     run = Store(side.data).read(words[0].partition('-')[0])
-    found = tests_of.prove(side, run['data']['clones'], tests_of_step(run), lambda clone: through(side, run, clone))
+    found = tests_of.prove(
+        side,
+        run['data']['clones'],
+        tests_of_step(run),
+        lambda clone: through(side, run, clone),
+        run['data'].get('allowed', []),
+        lambda clone: by_record(side, run, clone),
+    )
     for item in found['passed']:
         print(f'{"BROKE" if "broken" in item else "PASSED"} {item["test"]} ({item["seconds"]:.0f} s)')
     if found['waiting']:
@@ -179,7 +196,8 @@ def run_test(side, words):
 
     run = Store(side.data).read(words[0])
     clone, command = unlabel(run['data']['clones'], words[1])
-    line = ['--repo', clone, '--data', side.data, '--through', through(side, run, clone)]
+    runs = by_record if words[1] in run['data'].get('allowed', []) else through
+    line = ['--repo', clone, '--data', side.data, '--through', runs(side, run, clone)]
     os.chdir(side.root)
     go('flow-tests.py', 'run', *line, '--', *shlex.split(command), *words[2:])
 

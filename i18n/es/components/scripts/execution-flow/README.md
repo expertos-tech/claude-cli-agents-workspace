@@ -1,4 +1,4 @@
-<!-- source: components/scripts/execution-flow/README.md sha256:de492f9c72b82f467351e59c2e467c7f52262e4413311b1ec547fb83ba97c9f3 -->
+<!-- source: components/scripts/execution-flow/README.md sha256:ff13342327e2c5ade24068bdc839271438ecb3447b4a056138ae8f49ef251e44 -->
 
 # execution-flow
 
@@ -95,8 +95,10 @@ no opina: nunca detiene el trabajo.
   historial.
 - Una prueba que una protección impidió ejecutar (un hook, un guard, un permiso) es `barred`, nunca fallida: la sesión
   la nombra con la línea que lo dice, el programa comprueba esa línea en lo que imprimió la prueba, y la persona decide.
-  En `/request` puede seguir sin prueba de ella; el merge la pide de nuevo y no entra nada sin ella. Una ejecución de la
-  persona en una terminal solo cuenta con `test <token> "<the test>"`, que la registra.
+  Con su sí (`allowed`, solo para una prueba mostrada como barred), el propio flujo ejecuta esa prueba solo por el
+  registro de ejecución, y cuenta como cualquier otra. En `/request` puede seguir sin prueba de ella; el merge la pide
+  de nuevo y no entra nada sin ella. Una ejecución de la persona en una terminal solo cuenta con
+  `test <token> "<the test>"`, que la registra.
 - Una llamada prueba un cambio: `prove <token>`, sobre `diff-proof.py`, que también se ejecuta solo. Halla las pruebas,
   ejecuta cada una aún no probada sobre este contenido, guarda el resultado y responde el paso por sí mismo: la sesión
   solo lee lo que falló, y por qué.

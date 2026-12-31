@@ -415,6 +415,38 @@ class Barred(Workspace):
                 self.assertRaises(Refused, machine.check, 'abc123-1', 'run-test', 'b')
                 self.assertEqual(flow.load(path)['states']['ask-barred']['results']['run-again'], 'list-tests')
 
+    def test_the_person_says_yes_and_the_flow_runs_it(self):
+        """Only a barred test, added to the ones allowed before; then the list is made again."""
+        for actions in (request_actions, merge_actions):
+            run = {**self.run_of, 'data': {'barred': ['a', 'c'], 'allow': 'a', 'allowed': ['z']}}
+            self.assertEqual(actions.PROOFS['allowed-barred'](self.side, run), '')
+            self.assertEqual(actions.ACTS['keep-allowed'](self.side, run)['data'], {'allowed': ['a', 'z']})
+            run['data']['allow'] = ['a', 'b']
+            self.assertIn('not a barred test of this step: b', actions.PROOFS['allowed-barred'](self.side, run))
+        for skill in ('request', 'merge'):
+            states = flow.load(os.path.join(HERE, '..', 'flows', f'{skill}.json'))['states']
+            self.assertEqual(states['ask-barred']['results']['allowed'], 'keep-allowed')
+            self.assertEqual(states['keep-allowed']['results'], {'kept': 'list-tests'})
+            self.assertIn('/question', states['ask-barred']['do'])
+
+    def test_only_an_allowed_test_runs_with_no_judge(self):
+        """The execution record alone runs it; every other test goes through the command that judges it."""
+        command = program()
+        for name, word in (('a', 'run-record.py'), ('b', 'aiwp-cmds.sh')):
+            self.at('test', data={**self.run_of['data'], 'tests': ['a', 'b'], 'allowed': ['a']})
+            with self.subTest(name=name), mock.patch.object(command, 'go') as go, mock.patch.object(os, 'chdir'):
+                command.run_test(self.side, ['abc123', name])
+                line = go.call_args.args
+                self.assertIn(word, line[line.index('--through') + 1])
+        kinds = ('passed', 'failed', 'barred', 'survived', 'waiting', 'suites', 'not-mutated')
+        with mock.patch.object(tests_of.subprocess, 'run') as done:
+            done.return_value.returncode = 0
+            done.return_value.stdout = json.dumps({name: [] for name in kinds})
+            tests_of.prove(self.side, ['/w/x'], ['a', 'b'], lambda _clone: 'judged', ['a'], lambda _clone: 'recorded')
+            line = done.call_args.args[0]
+        self.assertEqual(line[line.index('--through') :][:6],
+                         ['--through', 'judged', '--allowed', 'a', '--through-allowed', 'recorded'])  # fmt: skip
+
     def test_what_the_person_goes_on_without_leaves_the_list(self):
         """And it is said among what did not run."""
         run = {**self.run_of, 'data': {'clones': ['x'], 'barred': 'a', 'unproven': ['z']}}

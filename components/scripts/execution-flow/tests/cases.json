@@ -435,7 +435,7 @@
     ["bash scripts/flow.sh _prove x", "bash scripts/flow.sh where"]
   ],
   "what_each_flow_never_does": [
-    {"flow": "merge", "release": false, "neverAllows": ["publish"], "neverAt": [], "onlyResults": {"ask-barred": ["defect", "run-again"], "ask-tests": ["run", "stop"], "warnings": ["none", "some"]}},
+    {"flow": "merge", "release": false, "neverAllows": ["publish"], "neverAt": [], "onlyResults": {"ask-barred": ["allowed", "defect", "run-again"], "ask-tests": ["run", "stop"], "warnings": ["none", "some"]}},
     {"flow": "new-request", "release": true, "neverAllows": ["write-clone", "commit", "prove", "run-test", "publish"], "neverAt": ["implement", "test", "enter", "start-request"], "onlyResults": {}},
     {"flow": "request", "release": true, "neverAllows": [], "neverAt": ["enter", "record"], "onlyResults": {}}
   ],
