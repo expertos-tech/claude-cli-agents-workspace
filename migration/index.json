@@ -625,6 +625,26 @@
       },
       "status": "done",
       "target": "main"
+    },
+    "2026-12-31-release-notes": {
+      "branch": "fix-qa/release-notes",
+      "corrections": [],
+      "history": [
+        {
+          "at": "2026-12-31T19:03:43Z",
+          "event": "create"
+        }
+      ],
+      "lower": "developer",
+      "repos": {
+        "claude-cli-agents-workspace": {
+          "base": "1450f04f86aad6de9e98e5d61124f097b18cf7f5",
+          "folder": "claude-cli-agents-workspace",
+          "guide": "2026-12-31-release-notes.md"
+        }
+      },
+      "status": "open",
+      "target": "qa"
     }
   },
   "schema": 1
