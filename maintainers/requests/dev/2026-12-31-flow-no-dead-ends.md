@@ -71,7 +71,8 @@ A saved line that is wrong (`runner-wrong`, both flows):
 - BR-4: A step of the program then finds which saved line made each failed test, the lint, the build and the install
   included, and leads to `find-runner`, which shows the old line, the failure and the names that need a new line. The
   new line replaces the old one in what the work learned, which wins over `custom/tests-config.json`. The old failures
-  are cleared, and the list is made again.
+  are cleared, and the list is made again. Of each failed test it is only the line that made it, by what the last list
+  says of the test, never another line that looks like it.
 - BR-5: The new line is of the same folder or tool as the old one, with another command: the same line, or one that
   the old line still wins over (`. => ...` over a wrong `web => ...`), is refused, naming what to give.
 - BR-6: The step of BR-4 is entered at most 2 times (assumed), then `ask-person`. The count starts again at the step
@@ -112,8 +113,10 @@ A barred test the others wait for:
 - BR-12: `tests-barred` accepts a barred test when each other test of the step passed or only waits for a barred one,
   by the `after` of the last list, followed to its end. A test that ran and failed, or that waits for no barred one,
   still refuses it. The barred one may be a step the tests of the step wait for (a build, an install), even when the
-  step does not name it. So whatever `prove` answers as `barred` by itself is accepted.
-- BR-13: `ask-barred` shows the person which tests wait for each barred one. In `/request`, `go-on` leaves those out of
+  step does not name it. So what `prove` answers as `barred` by itself is accepted, unless a test that waits already ran
+  and failed on this same content: the refusal names it, and it is `failed`, or `barred` with its own line.
+- BR-13: `ask-barred` shows the person which tests wait for a barred one, found by a step of the program
+  (`find-waiting`) whichever step said it is barred. In `/request`, `go-on` leaves those out of
   the list with it, each one said with what it waits for; without this the list would run the barred one again and stop
   at the same place. The merge asks for all of them again, and still has no `go-on`.
 
@@ -189,7 +192,7 @@ Unit tests are of `components/scripts/execution-flow/tests/`, their tables in `c
 - AC-17 (BR-14): Unit test: `find-failed` answers `none` for a failed test out of the last list and for one whose file
   is gone, and `some` for one still there; the list made next has the renamed test.
 - AC-18 (BR-15): Unit test (`Flows`): in both flows, each new result leads only to `find-runner`, `list-tests`, `fix`,
-  a step of the person or the new step of the program; no new step authorizes a command or a file; `/merge` keeps
+  a step of the person or a new step of the program (`find-waiting` leads only to `ask-barred`); no new step authorizes a command or a file; `/merge` keeps
   `release: false`. The tests of the component that exist pass, changed only where a rule here changes them.
 - AC-19 (BR-16): Reading: the texts of the steps that both flows have are the same but where the flows differ today;
   `README.md` and the guide of the component say the lists, `runner-wrong`, what waits for a barred test,
