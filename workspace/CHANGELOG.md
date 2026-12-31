@@ -22,6 +22,14 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - A step of `/request` closes with an acceptance criterion open only by your decision.
 - A changed file, as a stylesheet, whose name a test puts together from parts has that test run, and the list of tests
   names the ones no test mentions.
+- A test that runs in Docker (`docker run`, `docker build`, `docker compose run`) runs in the test step of `/request`
+  and `/merge` and counts as proof, as long as it reaches only the clone and what the work itself created; before, one
+  protection refused it and the other refused the way around it.
+- What the work creates in Docker (a container, a volume, a network, an image) it may also change and remove with no
+  question; what was there before is never touched without asking you.
+- A container that changes the git hooks or the git configuration of the clone fails its test, and they are put back.
+- A test a protection still refuses is brought to you as a question at its step; with your yes, the flow itself runs it
+  and counts the result.
 
 ### Fixes inside a promotion (minor)
 
@@ -30,6 +38,19 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - A defect found by `/promote qa` or `/promote main` before anything is published is fixed inside the promotion, on the
   person's answer to one question (fix there, or cancel), and published in the same version; every fix needs its own
   entry in the version's changelog section, which the command checks.
+
+## [0.45.7] - 2026-12-31
+
+### Fixed
+
+- A test that runs in Docker (`docker run`, `docker build`, `docker compose run`) runs in the test step of `/request`
+  and `/merge` and counts as proof, as long as it reaches only the clone and what the work itself created; before, one
+  protection refused it and the other refused the way around it.
+- What the work creates in Docker (a container, a volume, a network, an image) it may also change and remove with no
+  question; what was there before is never touched without asking you.
+- A container that changes the git hooks or the git configuration of the clone fails its test, and they are put back.
+- A test a protection still refuses is brought to you as a question at its step; with your yes, the flow itself runs it
+  and counts the result.
 
 ## [0.45.6] - 2026-12-30
 

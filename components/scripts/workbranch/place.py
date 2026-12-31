@@ -18,7 +18,8 @@ A line gets one of three verdicts (judge):
   path, the main checkout, /etc, ~). The reason names the path and its branch and says where the session's own
   branch is.
 - ask: the right place, but a command reaches a remote system or acts outside the path by what it is (a push, a
-  publish, ssh, a global install), or the judge cannot tell (an unreadable line, a variable, a wrapper it cannot
+  publish, ssh, a global install, a docker command that leaves the path or what the work made: containers.py), or the
+  judge cannot tell (an unreadable line, a variable, a wrapper it cannot
   follow, a local secret file). The permission mode judges it instead.
 
 The home folder a word starting with ~ names is a parameter (home), given to the parser too (shared 'home' of walk,
@@ -43,7 +44,7 @@ import shlex
 import subprocess
 import sys
 
-from . import common, record
+from . import common, containers, record
 
 RUN, DENY, ASK = 'run', 'deny', 'ask'
 MUST_NOT = 'You MUST NOT run this command there.'
@@ -85,13 +86,15 @@ FIND_SIGNS = frozenset({'(', ')', '!', ','})
 @dataclasses.dataclass(frozen=True)
 class Verdict:
     """What the judge decided: outcome (RUN, DENY or ASK), its reason (empty for RUN), the warnings to show, and the
-    work branch path the line starts in with its branch (None when there is none)."""
+    work branch path the line starts in with its branch (None when there is none). containers: what the docker commands
+    of a line that runs may do (containers.Plan; None with none)."""
 
     outcome: str
     reason: str = ''
     warnings: tuple = ()
     place: str = None
     branch: str = None
+    containers: object = None
 
 
 def load_guard(guard_bash):
@@ -371,7 +374,7 @@ class _Judge:
     def __init__(self, guard, paths, session, git_flow, home=None):
         """Keeps what the judgement works on (home: the folder ~ names, None when unknown)."""
         self.guard, self.paths, self.session, self.git_flow, self.home = guard, paths, session, git_flow, home
-        self.place = self.branch = None
+        self.place = self.branch = self.containers = None
         self.permanents = {}
 
     def permanent(self, branch):
@@ -471,6 +474,14 @@ class _Judge:
             return self.leaves(path)
         return ASK, f'where {word!r} leads cannot be told, or it is a local secret file or the .git of the path'
 
+    def docker(self, entry):
+        """The judge of containers of the line, for a docker command; None for any other."""
+        judge = self.containers or containers.Judge(self.guard, self.place, self.home)
+        if not judge.reads(entry):
+            return None
+        self.containers = judge
+        return judge
+
     def entry(self, entry):
         """The verdict of one command of the line (a walk entry of the guard): None when it stays in the place, else
         (DENY or ASK, reason). A wrong folder or path wins over what asks."""
@@ -479,7 +490,8 @@ class _Judge:
             return ASK, entry['reason']
         if entry.get('bare') and not entry['redirects']:
             return None  # an assignment alone is no command
-        if entry['remote']:
+        docker = self.docker(entry)
+        if entry['remote'] and not docker:
             return ASK, f'{os.path.basename(entry["argv"][0])} runs on another machine, container or user'
         argv, folder = entry['argv'], entry['folder']
         name, args = os.path.basename(argv[0]), argv[1:]
@@ -501,6 +513,10 @@ class _Judge:
                 found = self.leaves(os.path.realpath(moved))
                 if found:
                     return found
+        elif docker:
+            why = docker.entry(entry)
+            if why:
+                return ASK, why
         else:
             if guard.reaches_out(argv) and not reads_config(argv):
                 return ASK, f'{name} reaches a remote system or acts outside the work branch path by what it is'
@@ -559,4 +575,4 @@ def judge(command_line, cwd, own_path, branch_paths, session, git_flow, guard_ba
     found = worst(verdicts)
     if found:
         return Verdict(found[0], found[1], **keep)
-    return Verdict(RUN, **keep)
+    return Verdict(RUN, containers=judgement.containers and judgement.containers.plan, **keep)

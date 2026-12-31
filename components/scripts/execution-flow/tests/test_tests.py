@@ -353,6 +353,17 @@ class List(unittest.TestCase):
         found = self.prove('--change-control', CONTROL, code=1)
         self.assertEqual((found['failed'], found['barred'][0]['line']), ([], 'git: refused: a commit on developer'))
 
+    def test_an_allowed_test_runs_by_its_own_way_and_counts(self):
+        """The one a protection barred, by what runs it with no judge; another one stays barred."""
+        self.price(10)
+        judge = ('--through', "sh -c 'echo refused: it leaves the clone; exit 1'")
+        self.assertEqual(len(self.prove('--change-control', CONTROL, *judge, code=1)['barred']), 1)
+        allowed = ('--through-allowed', f'env -C {self.repo}', '--allowed')
+        self.assertEqual(len(self.prove(*judge, *allowed, 'another', '--only', FREIGHT, code=1)['barred']), 1)
+        found = self.prove(*judge, *allowed, FREIGHT, '--only', FREIGHT)
+        self.assertEqual([item['test'] for item in found['passed']], [FREIGHT])
+        self.assertEqual(self.prove('--only', FREIGHT)['already'], 1)
+
     def test_what_no_test_reaches_is_said_and_stops_the_proof(self):
         """Until the project says how it is proven; never the tests themselves, nor what its language needs none of."""
         control = ('--change-control', CONTROL)

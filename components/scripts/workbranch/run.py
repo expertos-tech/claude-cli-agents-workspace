@@ -18,6 +18,9 @@ init --root <main root> --clone <path> --base <base>, which starts the record of
 [--class <k>] -- <command...>, which runs the command in the path and records it, passing its output and exit code
 through.
 
+A line with docker commands that stays (containers.py) runs the same way, what it makes kept as the work's, and a
+container that may write in the .git of the path leaves its hooks and its configuration as they were (kept_git.py).
+
 A git merge (not --abort) keeps the protection of the index: refused before it, merging nothing, when an index.json
 merged by the index's merge driver changed on either side and the path has no driver configured; after a merge that
 moved HEAD, the index check of the indexes it changed, a failure refused. Both are shell functions of the index
@@ -35,7 +38,7 @@ import shlex
 import subprocess
 import sys
 
-from . import common, driver, place, record
+from . import common, containers, driver, kept_git, place, record
 
 # How the merge driver of the index is configured in a path, {branch} its branch.
 DRIVER_FIX = 'open {branch} again, which configures a path open already'
@@ -233,7 +236,8 @@ def run(
     if verdict.outcome == place.ASK:
         command = record_argv(run_record, main, real, argv, level, klass) if recorded else list(argv)
         raise Asked(
-            f'refused: {verdict.reason}. Nothing was run. Run it yourself '
+            f'refused: {verdict.reason}. Nothing was run. A test of a flow: end its step with barred, and the flow '
+            f'asks the person. Any other command: run it yourself '
             f'{"through the execution record" if recorded else f"in {real}"}, and the permission mode judges it:\n'
             f'{shlex.join(command)}',
             command,
@@ -241,4 +245,25 @@ def run(
     command = record_argv(run_record, main, real, argv, level, klass, script=argv[0]) if recorded else list(argv)
     if argv[:2] == ['git', 'merge']:
         return run_merge(real, argv, command, index_py, index_driver_lib, stdout, stderr, resolve)
+    if verdict.containers:
+        return run_containers(real, argv, command, verdict.containers, stdout, stderr)
     return launch(argv, command, real, stdout, stderr)
+
+
+def run_containers(path, argv, command, plan, stdout=None, stderr=None):
+    """Runs a line with docker commands in the path (plan: containers.Plan): what it is about to make is kept as the
+    work's first, and, when a container may write in the .git of the path, its hooks and its configuration are the ones
+    of before when it ends: what changed is put back and said, and the run fails (exit 1 when it had passed)."""
+    containers.remember(path, plan)
+    kept = kept_git.take(path) if plan.git else None
+    changed = []
+    try:
+        code = launch(argv, command, path, stdout, stderr)
+    finally:
+        if kept:
+            changed = kept_git.put_back(kept)
+            if changed:
+                print(f'error: the container changed the .git of {path}: {", ".join(changed)}; it was put back as it '
+                      'was, and the run failed: run it with nothing that writes the git hooks or the git configuration',
+                      file=stderr or sys.stderr)  # fmt: skip
+    return code or (1 if changed else 0)

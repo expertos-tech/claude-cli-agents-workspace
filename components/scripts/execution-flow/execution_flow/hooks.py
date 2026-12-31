@@ -235,7 +235,10 @@ def bash(side, given):
     # a command that only reads: a test it names does not run
     reads = any_of(LISTS['readers'], before=r'\s*', after=r'\b')
     if any(any_of(LISTS['tests']).search(part) for part in re.split(r'[;&|]+', line) if not reads.match(part)):
-        return deny(f'Tests run only from the list, by {side.entry} test <token> "<test>", at the step of the tests.')
+        return deny(
+            f'Tests run only from the list, by {side.entry} test <token> "<test>", at the step of the tests. '
+            'One a protection barred: end the step with barred, and the flow asks the person.'
+        )
     return None
 
 

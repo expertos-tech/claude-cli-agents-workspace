@@ -144,7 +144,7 @@ class RunTest(RunCase):
         with self.assertRaises(run.Asked) as caught:
             run_bare(self.own, ['npm', 'publish'])
         self.assertEqual(caught.exception.command, ['npm', 'publish'])
-        self.assertIn(f'Run it yourself in {os.path.realpath(self.own)}', str(caught.exception))
+        self.assertIn(f'run it yourself in {os.path.realpath(self.own)}', str(caught.exception))
         code, out = run_bare(self.own, ['python3', '-c', 'import os; print(os.getcwd()); raise SystemExit(4)'])
         self.assertEqual((code, out.strip()), (4, os.path.realpath(self.own)))
         with open(os.path.join(self.own, 'notes.txt'), 'w', encoding='utf-8') as handle:
