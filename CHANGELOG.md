@@ -19,6 +19,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.47.7] - 2026-12-30
+
+### Product
+
+- Product v0.45.6 released: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
 ### Fixed
 
 - Product: `/request` publishes or deploys what the request or the person asks for, with the proof that it arrived.

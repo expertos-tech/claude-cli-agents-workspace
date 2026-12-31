@@ -16,7 +16,16 @@
             "components/scripts/execution-flow/tests/test_tests.py"
           ],
           "id": "C-1",
-          "outcomes": {},
+          "outcomes": {
+            "developer": {
+              "at": "2026-12-31T02:20:43Z",
+              "outcome": "merged"
+            },
+            "qa": {
+              "at": "2026-12-31T02:20:43Z",
+              "outcome": "merged"
+            }
+          },
           "reason": null,
           "recordedAt": "2026-12-31T01:44:17Z",
           "repo": "claude-cli-agents-workspace",
@@ -80,7 +89,16 @@
             "workspace/templates/request.md"
           ],
           "id": "C-2",
-          "outcomes": {},
+          "outcomes": {
+            "developer": {
+              "at": "2026-12-31T02:20:43Z",
+              "outcome": "merged"
+            },
+            "qa": {
+              "at": "2026-12-31T02:20:43Z",
+              "outcome": "merged"
+            }
+          },
           "reason": null,
           "recordedAt": "2026-12-31T02:19:53Z",
           "repo": "claude-cli-agents-workspace",
@@ -315,6 +333,30 @@
             "summary": "/request tests and delivers what the request or the person asks for"
           },
           "event": "record C-2"
+        },
+        {
+          "at": "2026-12-31T02:20:43Z",
+          "event": "status published"
+        },
+        {
+          "at": "2026-12-31T02:20:43Z",
+          "event": "outcome C-1 qa merged"
+        },
+        {
+          "at": "2026-12-31T02:20:43Z",
+          "event": "outcome C-2 qa merged"
+        },
+        {
+          "at": "2026-12-31T02:20:43Z",
+          "event": "outcome C-1 developer merged"
+        },
+        {
+          "at": "2026-12-31T02:20:43Z",
+          "event": "outcome C-2 developer merged"
+        },
+        {
+          "at": "2026-12-31T02:20:43Z",
+          "event": "status done"
         }
       ],
       "lower": "qa",
@@ -325,7 +367,7 @@
           "guide": "2026-12-30-publicacao-pedida.md"
         }
       },
-      "status": "open",
+      "status": "done",
       "target": "main"
     }
   },

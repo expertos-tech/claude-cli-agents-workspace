@@ -4,6 +4,8 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+## [0.45.6] - 2026-12-30
+
 ### Fixed
 
 - `/request` publishes or deploys what the request asks for, of any kind (a package, an image, a site, an application),
