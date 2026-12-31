@@ -272,7 +272,11 @@ when it cannot. Several lines in one value for `proofs`, `runner`, `answers`, `a
 the checkout behind its remote at the record; the second run of the errors put in the code, whose copies of read-only
 files refused the copy, now removed first; a preparation that fails is a tool that broke, and an error of the flow's
 own program is said as the flow's, never sent to be corrected in the project. 8ec321f7 and 38cdfcac: the request in
-the format of the index, its new rules, its step done. 71fb7ae4: both changelogs.
+the format of the index, its new rules, its step done. 71fb7ae4: both changelogs. 7f26a3ee: the tests of the list run in
+a session. 4991d6a0, what the qa of the merge found: each item of the list says the tool that made it, so only the line
+that made a failed test needs another; a test that waits for a barred one and already failed on this content is not
+excused; the program step `find-waiting` names who waits, whichever step said barred; a fetch that fails and a crash
+of the flow's own programs are said; a break inside the text of a line starts no line.
 
 **Decisions:** the owner approved the analysis and its items, target product, and asked for real situations to be
 simulated, copying the code of the installed workspace without its remote; then reported the second run of the errors
