@@ -500,6 +500,7 @@ class Survivors(Workspace):
         self.assertEqual(states['save-answers']['results'], {'saved': 'list-tests'})
         self.assertEqual(states['test']['results']['passed'], 'commit')
         self.assertEqual(states['commit']['results']['committed'], 'find-review')
+        self.assertEqual(states['test-failed']['results']['survived'], 'survivors')
         self.assertIn('survivors', states['commit']['resets'])
         self.assertIn('explained', states['review']['do'])
         self.assertIn('save-answers', request_actions.ACTS)
@@ -534,7 +535,7 @@ class Survivors(Workspace):
                 mock.patch.object(self.side, 'must', return_value='a1..b2'),
                 mock.patch.object(self.side, 'steps', return_value=steps),
                 mock.patch.object(merge_actions, 'target', return_value='origin/developer'),
-                mock.patch.object(merge_actions, 'answers_of_now', return_value=before),
+                mock.patch.object(tests_of, 'plan_of', return_value={'explained': before}),
             ):
                 found = merge_actions.find_range(self.side, run)
                 self.assertEqual(found['data']['explained'], want)

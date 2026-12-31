@@ -10,6 +10,7 @@ from .config import any_of, section
 from .machine import as_list
 from .side import SideError, git, not_clean, quoted, said, slug_of
 from .tests_of import (
+    answers_of_now,
     answers_wrong,
     keep_answers,
     keep_proofs,
@@ -313,7 +314,10 @@ def find_review(side, run):
     if reviews[-1:] == ['approved'] and heads == run['data'].get('reviewed'):
         return result('reviewed')
     ranges = [side.must('step', 'range', side.name_of(clone)) for clone in run['data']['clones']]
-    return result('step', range='\n'.join(ranges).strip(), reviewed=heads)
+    # a step answered in one session and reviewed in another keeps its answers for the review
+    explained = as_list(run['data'].get('explained', []))
+    explained = answers_of_now(side, run['data']['clones'], bases(side, run), run['skill'], explained)
+    return result('step', range='\n'.join(ranges).strip(), reviewed=heads, explained=explained)
 
 
 def next_of(side, run):

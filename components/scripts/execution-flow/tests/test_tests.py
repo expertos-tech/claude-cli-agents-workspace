@@ -327,17 +327,26 @@ class List(unittest.TestCase):
         self.assertEqual(self.prove(*merge)['survived'], [])
         self.assertEqual(json.loads(self.call('list', *merge, '--json'))['explained'], plan['explained'])
 
-    def test_no_error_waits_for_a_test_the_person_went_on_without(self):
-        """A test a protection barred stays out of the list and of the proof, and the errors are put all the same."""
-        request = (*self.errors(), '--by', 'request')
+    def test_the_errors_leave_out_a_test_the_person_went_on_without(self):
+        """They neither wait for a test a protection barred nor run it; a file with no other test gets none, said."""
+        request = (*self.errors(each=True), '--by', 'request')
         self.price(10)
         plan = json.loads(self.call('list', *request, '--json'))
         barred = next(item['test'] for item in plan['run'] if 'step' not in item)
+        plan = json.loads(self.call('list', *request, '--without', barred, '--json'))
+        self.assertEqual([item for item in plan['run'] if item.get('step') == 'mutation'], [])
+        self.assertIn('freight/price.py: a protection barred its only test', plan['not_mutated'][0])
+        test = TEST.format(folder='freight', value=10)
+        self.write('freight/tests/price_test.py', test)
+        plan = json.loads(self.call('list', *request, '--json'))
         errors = next(item for item in plan['run'] if item.get('step') == 'mutation')
         self.assertIn(barred, errors['after'])
+        both = ['freight/tests/price_test.py', 'freight/tests/test_price.py']
+        self.assertEqual(errors['tests'], {'freight/price.py': both})
         plan = json.loads(self.call('list', *request, '--without', barred, '--json'))
-        self.assertNotIn(barred, [item['test'] for item in plan['run']])
         self.assertIn(barred, [item['test'] for item in plan['skip']])
+        errors = next(item for item in plan['run'] if item.get('step') == 'mutation')
+        self.assertEqual(errors['tests'], {'freight/price.py': both[:1]})
         found = self.prove('--only', *(item['test'] for item in plan['run']), code=1)
         self.assertEqual([item['test'] for item in found['survived']], [errors['test']])
         self.assertNotIn(barred, [item['test'] for item in found['passed']])
@@ -412,6 +421,15 @@ class List(unittest.TestCase):
         over, broke = self.prove(*merge)['not-mutated']
         self.assertIn('freight/price.py: 1 changed lines, over the 3', over)
         self.assertIn('the tool broke', broke)
+
+    def test_a_tool_that_broke_in_a_step_is_said_at_the_merge(self):
+        """The merge puts no error again on the same content, and still says which files got none."""
+        options = self.errors(tool='/nowhere/tool.py')
+        self.price(10)
+        said = self.prove(*options, '--by', 'request')['not-mutated']
+        self.assertIn('the tool broke', said[0])
+        plan = json.loads(self.call('list', *options, '--by', 'merge', '--json'))
+        self.assertEqual((plan['run'], plan['not_mutated']), ([], said))
 
     def test_the_build_comes_before_the_tests(self):
         """The dependencies, the lint, the build, then the tests; what passed stays out, but the build a test needs."""
@@ -843,7 +861,7 @@ class Results(unittest.TestCase):
         mine = (price['file'], price['lines'], price['over'], price['survived'])
         self.assertEqual(mine, ('api/src/price.ts', [4, 5], [], []))
         self.assertEqual((tax['lines'], tax['over'], tax['survived']), ([*range(1, 99)], [99, 100, 101, 102], ['s1']))
-        self.assertEqual(tax['said'], 'api/src/tax.ts: 4 changed lines, over the 100 of one merge')
+        self.assertEqual(tax['said'], 'api/src/tax.ts: 4 changed lines, over the 100 of one run')
         self.assertEqual(sorted(tax['content']), ['api/src/tax.test.ts', 'api/src/tax.ts'])
 
     def test_a_file_over_the_limit_whole_waits_for_room(self):
@@ -856,7 +874,7 @@ class Results(unittest.TestCase):
         self.assertEqual((kept['api/src/tax.ts']['lines'], kept['api/src/tax.ts']['over']), ([], [2]))
         items, _missing, said, held = mutation.items_of(known, tests, lines, {}.get, lambda path, *_: kept[path])
         self.assertEqual((items, len(held)), ([], 2))
-        self.assertEqual(said, ['api/src/tax.ts: 1 changed lines, over the 100 of one merge'])
+        self.assertEqual(said, ['api/src/tax.ts: 1 changed lines, over the 100 of one run'])
         for what, results, changed, given in (
             ('another file runs', {**kept, 'api/src/price.ts': None}, {'api/src/price.ts': [4]}, ['src/price.ts:4-4']),
             ('the other file is as it was', kept, {'api/src/price.ts': []}, []),

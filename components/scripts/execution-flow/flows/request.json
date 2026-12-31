@@ -314,8 +314,8 @@
       "who": "ai",
       "do": "One call of prove runs only the tests that failed, and goes on by itself.",
       "allows": { "prove": null, "run-test": "failures" },
-      "results": { "passed": "list-tests", "failed": "fix", "barred": "ask-barred" },
-      "needs": { "failed": ["failures", "message"], "barred": ["barred", "refusal"] },
+      "results": { "passed": "list-tests", "failed": "fix", "barred": "ask-barred", "survived": "survivors" },
+      "needs": { "failed": ["failures", "message"], "barred": ["barred", "refusal"], "survived": ["survivors"] },
       "proof": { "passed": "tests-recorded", "barred": "tests-barred" },
       "clears": ["failures", "message", "barred", "refusal"]
     },

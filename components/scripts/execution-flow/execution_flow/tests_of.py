@@ -69,10 +69,11 @@ def plan_of(side, clones, clone, base, by, asked=(), without=()):
     return json.loads(done.stdout)
 
 
-def answers_of_now(side, clones, bases, by):
-    """Why each error that survived in a file of these clones does not matter, whoever answered it and wherever, while
-    the result of its file holds."""
-    return [line for clone in clones for line in plan_of(side, clones, clone, bases[clone], by)['explained']]
+def answers_of_now(side, clones, bases, by, said_here):
+    """Why each error that survived in a file of these clones does not matter: what was said here, then what was before,
+    whoever said it, while the result of its file holds."""
+    kept = [line for clone in clones for line in plan_of(side, clones, clone, bases[clone], by)['explained']]
+    return list(dict.fromkeys([*said_here, *kept]))
 
 
 def about(seconds, unknown):

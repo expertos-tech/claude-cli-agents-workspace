@@ -240,6 +240,10 @@
       { "survived": [{ "test": "b", "survivors": [{ "id": "1a", "say": "a.ts:3: > became >=" }] }] },
       ["survived", "--set", "survivors=1a a.ts:3: > became >="]
     ],
+    [
+      { "passed": [{ "test": "a", "seconds": 1, "broken": "no tool" }], "not-mutated": ["a.ts: the tool broke: no tool"] },
+      ["passed", "--set", "broken=a.ts: the tool broke: no tool"]
+    ],
     [{ "suites": ["b"], "barred": [{ "test": "a", "line": "no" }] }, 1]
   ],
   "texts_of_the_files": {

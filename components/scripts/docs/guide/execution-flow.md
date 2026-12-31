@@ -44,10 +44,12 @@ changed. `run` takes only a test of the last list. What change-control names is 
 | It is the test, by name, of a file that calls what changed | It is added, one level only; a caller with no test is named |
 
 `--asked <test>` (repeated) adds a test the person asked for, a file or a command: it runs whole, with nothing of the
-code changed too, and again after any change of the repository.
+code changed too, and again after any change of the repository. `--without <test>` (repeated) takes out one a protection
+barred and the person went on without: nothing waits for it, and no error put in the code runs it.
 
 Over 15 minutes, by the time each one took last, the verdict is `too-long`: the person decides with both lists. At
-`/merge` the choice is only to run them all or stop: the gate requires every test, so none is left out.
+`/merge` the choice is only to run them all or stop: the gate requires every test, so none is left out. The errors put
+in the code count in the time of a merge, never in that of a request: they run last, in the background (`APART`).
 
 ## The release
 

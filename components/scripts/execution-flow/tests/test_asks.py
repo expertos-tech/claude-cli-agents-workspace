@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, '..'), HERE]
 
 from cases import cases  # noqa: E402
-from execution_flow import asks, flow, hooks, request_actions  # noqa: E402
+from execution_flow import asks, flow, hooks, request_actions, tests_of  # noqa: E402
 from execution_flow.side import SideError  # noqa: E402
 from execution_flow.store import Store  # noqa: E402
 from test_workspace import FLOW, Workspace  # noqa: E402
@@ -208,8 +208,13 @@ class Delivery(Workspace):
                 mock.patch.object(request_actions, 'has_life', return_value=True),
                 mock.patch.object(request_actions, 'git', return_value='b'),
                 mock.patch.object(self.side, 'must', return_value='x'),
+                mock.patch.object(request_actions, 'bases', return_value={self.clone: 'a1'}),
+                mock.patch.object(tests_of, 'plan_of', return_value={'explained': ['a.ts:4: w: the same']}),
             ):
-                self.assertEqual(request_actions.find_review(self.side, run)['result'], verdict)
+                found = request_actions.find_review(self.side, run)
+                self.assertEqual(found['result'], verdict)
+                # an answer given in another session of the same step is judged too
+                self.assertEqual(found['data'].get('explained'), ['a.ts:4: w: the same'] if verdict == 'step' else None)
 
 
 class Criteria(Workspace):

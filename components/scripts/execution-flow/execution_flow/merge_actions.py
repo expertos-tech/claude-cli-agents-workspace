@@ -163,8 +163,9 @@ def find_range(side, run):
     unseen = [*as_list(data.get('not_mutated', [])), *as_list(data.get('broken', []))]
     # with no step, no review saw the answers a request gave to the errors that survived in it: this one does
     explained = as_list(data.get('explained', []))
-    before = [] if life else answers_of_now(side, data['clones'], bases(side, run), run['skill'])
-    more = {'explained': [*explained, *(one for one in before if one not in explained)], 'unseen': sorted(set(unseen))}
+    if not life:
+        explained = answers_of_now(side, data['clones'], bases(side, run), run['skill'], explained)
+    more = {'explained': explained, 'unseen': sorted(set(unseen))}
     if unseen:
         whole = [f'{clone}: {target(side, clone)}..{sha}' for clone, sha in data['shas'].items()]
         return result('unseen', range=ranges or whole, **more)

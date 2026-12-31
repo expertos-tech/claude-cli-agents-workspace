@@ -112,7 +112,7 @@ def _cut(files, most):
             kept[path] = numbers[:room]
         if numbers[room:]:
             over[path] = numbers[room:]
-            said[path] = f'{path}: {len(numbers[room:])} changed lines, over the {most} of one merge'
+            said[path] = f'{path}: {len(numbers[room:])} changed lines, over the {most} of one run'
         room -= len(numbers[:room])
     return kept, over, said
 

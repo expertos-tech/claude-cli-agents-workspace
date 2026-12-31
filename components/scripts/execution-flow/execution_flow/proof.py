@@ -40,6 +40,11 @@ def why_failed(lines):
     return ' | '.join([*hints, *(telling or lines[-lists['mostLines'] :])[: lists['mostLines']]])
 
 
+def broken(paths, why):
+    """What is said of the files a tool that broke put no error in."""
+    return f'{", ".join(paths)}: the tool broke: {why}'
+
+
 def judge(repo, data, test, done):
     """(passed, barred, survived or failed, what to know of it) of a run of flow-tests.py."""
     last = next(iter(Ledger(data).of(test)), {})

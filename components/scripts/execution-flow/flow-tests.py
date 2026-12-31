@@ -205,7 +205,7 @@ def choose(options):
     changed = [path for path, status in changes.items() if status != 'D' and path not in material]
     now = functools.cache(lambda name: content_of(options.repo, name))
     files = git(options.repo, 'ls-files', '--cached', '--others', '--exclude-standard').splitlines()
-    run, skip, no_runner, tools, tests_of = [], [], [], set(), {}
+    run, skip, no_runner, tools, tests_of, gone_past = [], [], [], set(), {}, {}
     known = projects.Projects(config, options.repo, files, of_change_control(options)[2].read)
     runners = [test_runners.parse(f'{folder} => {command}') for folder, command in config['runners'].items()]
     called, bare = tests_of_callers(options, report, changes, files)
@@ -239,7 +239,7 @@ def choose(options):
             test = of_kind[0]['test']
         paths = sorted({*kept, path} - {''})
         for source in {*paths} & {*changed} if path else ():
-            tests_of.setdefault(source, set()).add(path)
+            (gone_past if test in options.without else tests_of).setdefault(source, set()).add(path)
         held = ledger.holding(test, paths, now)
         if held:
             with_what = f' ({held["arguments"]})' if held['arguments'] else ''
@@ -262,6 +262,11 @@ def choose(options):
     errors, more, not_mutated, held = NONE
     if by_mutation(options):
         errors, more, not_mutated, held = steps_after(known, options, tests_of, [*before, *run], ledger, now)
+        not_mutated += [
+            f'{path}: a protection barred its only test, and the person went on with no proof of it'
+            for path, barred_ones in sorted(gone_past.items())
+            if path not in tests_of and barred_ones != {path}
+        ]
     held = [result for result in held if result['lines']]  # one over the limit got none: not_mutated says it
     answered = ledger.answered()
     explained = sorted(
@@ -272,7 +277,10 @@ def choose(options):
         skip.append({'test': test, 'proven': True, 'why': f'its errors were seen at {at}, in {", ".join(files)}'})
     for item in errors:
         ran = item['step'] == 'mutation' and ledger.holding(item['test'], item['paths'], now)
-        if ran:
+        if ran and 'broken' in ran:  # it holds no work, and is said each time, whoever asks
+            not_mutated.append(proof.broken(item['paths'], ran['broken']))
+            skip.append({'test': item['test'], 'proven': True, 'why': f'its tool broke at {ran["at"]}'})
+        elif ran:
             skip.append({'test': item['test'], 'proven': True, 'why': f'its errors were seen at {ran["at"]}'})
     proven_ones = {item['test'] for item in skip}
     left = [item for item in errors if item['test'] not in proven_ones]
