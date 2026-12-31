@@ -323,6 +323,14 @@
       { "testRunner": "command", "commandRunner": { "command": "npx vitest run --coverage.enabled=false --bail=1 src/a.test.ts" } },
       []
     ],
+    "a command and the file that starts it, both changed": [
+      { "package.json": "{ \"vitest\": \"5\" }", "src/cli.test.ts": "import { run } from './run';", "src/cli.ts": "", "src/run.ts": "import { spawn } from 'node:child_process';" },
+      { "src/cli.ts": ["src/cli.test.ts"], "src/run.ts": ["src/cli.test.ts"] },
+      { "src/cli.ts": [2], "src/run.ts": [1] },
+      ["N . npm install", "N . node node_modules/.cache/mutation/run.mjs"],
+      { "mutate": ["src/cli.ts:2-2", "src/run.ts:1-1"], "testRunner": "command", "commandRunner": { "command": "npx vitest run --coverage.enabled=false --bail=1 src/cli.test.ts" } },
+      []
+    ],
     "a source that starts processes itself, tested in the same one": [
       { "package.json": "{ \"vitest\": \"5\" }", "src/a.test.ts": "import { a } from './a';\nimport { b } from './b';", "src/a.ts": "import { spawn } from 'node:child_process';", "src/b.ts": "", "src/c.ts": "import { spawn } from 'node:child_process';" },
       { "src/a.ts": ["src/a.test.ts"] },

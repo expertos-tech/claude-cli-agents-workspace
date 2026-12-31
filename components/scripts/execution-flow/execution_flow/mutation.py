@@ -172,14 +172,15 @@ def items_of(known, tests, lines, read):
 
 
 def _texts(known, tests, sources):
-    """What these tests say, and the files each one imports, one level, but the ones that get the errors."""
+    """What these tests say, and the files each one imports, one level, but the only one that gets the errors: what it
+    starts is no way to it."""
     texts, imported = [known.read(test) or '' for test in sorted(tests)], set()
     for test, text in zip(sorted(tests), texts, strict=True):
         for name in re.findall(LISTS['imports'], text):
             path = os.path.normpath(os.path.join(os.path.dirname(test), name))
             imported |= {path, os.path.splitext(path)[0], os.path.join(path, 'index')}
     named = (path for path in known.files if path in imported or os.path.splitext(path)[0] in imported)
-    return [*texts, *(known.read(path) or '' for path in named if path not in sources)]
+    return [*texts, *(known.read(path) or '' for path in named if set(sources) != {path})]
 
 
 def tool_of(kind, line, texts):
