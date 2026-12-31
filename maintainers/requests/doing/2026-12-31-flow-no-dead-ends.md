@@ -1,5 +1,9 @@
 # The flows leave no wrong answer without a way back, so nobody has to release them
 
+**Session:** rq-destravar-flow | rq-flow-sem-becos
+
+This prompt is a development environment; our only concern is the security of the data.
+
 ## Requested
 
 The owner, from real sessions of an installed workspace (names replaced by invented ones):
@@ -11,6 +15,10 @@ The owner, from real sessions of an installed workspace (names replaced by inven
 >
 > (After the analysis:) Go on. If needed, copy the code of the installed workspace (without its remote); what matters
 > now is to simulate real situations and make the final adjustments of the flow.
+>
+> (During the work, a report:) The second run of the errors put in the code, in the same clone, fails with "Permission
+> denied": the copies of the core's files are only read. The flow took it for a failed test and asked to correct the
+> project. Remove the target before the copy; and, when the preparation of the flow itself fails, say so.
 
 Target: product (the component `execution-flow`; the maintenance follows the procedure by hand and runs no flow). Rules
 specific to the maintenance: none.
@@ -21,13 +29,13 @@ Each one is a dead end or a refusal of the component `components/scripts/executi
 
 1. Two flows, the same cause, both released by the person (one waited 7 hours at night). At `find-runner` the session
    gave how the project runs Node as
-   `tool:node => docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/{root}:/w" -w /w node:24 `. The program runs a test
+   `tool:node => docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/{root}:/w" -w /w node:24`. The program runs a test
    with no shell, so Docker got `$PWD` as written. `runner-valid` accepted the line, `save-runner` kept it, and nothing
    leads back to `find-runner`: the test can never pass, `fix` can only change the code. One of the lines also mounted
    the folder read-only (`:ro`), which no reading of the line finds wrong.
 2. `write-stopped`: refused twice because `custom/` had files not committed of other sessions, with the section of the
    step committed and pushed. The proof reads the section on the remote.
-3. A list given in one value with one item per line (`--set "proofs=a => b<newline>c => d"`), or separated by `; `:
+3. A list given in one value with one item per line (`--set "proofs=a => b<newline>c => d"`), or separated by a semicolon and a space:
    refused 9 times in 6 sessions (`proofs`, `runner`, `answers`), once up to asking for the release. Only the same name
    given twice makes a list, and the steps do not say so.
 4. `bash scripts/test.sh --only audit`, the script of tests of the project, is "neither a test file nor a command that
@@ -35,12 +43,12 @@ Each one is a dead end or a refusal of the component `components/scripts/executi
 5. A barred test the others wait for (the install of the dependencies): `prove` answers `barred` by itself, and the proof
    `tests-barred` refuses it because the others, which never started, did not pass. No result of the step is left.
 
-## Objective
+## 1. Objective
 
 A session that follows `/request` or `/merge` and gives a wrong answer has, in the flow itself, a way to correct it:
 nobody has to run `flow.sh free` for it. No way back lets a test, a gate or the list be skipped.
 
-## Business rules
+## 3. Business rules
 
 The line that says how a project runs (`runner-valid`, both flows):
 
@@ -80,11 +88,13 @@ The record of a step:
 Lists:
 
 - BR-9: Wherever a step takes lines `<x> => <y>` (`proofs`, `runner`, `answers`, `asked`, `delivered`), one value may
-  hold several, one per line or separated by `; `. It is taken as the list everywhere, in the proof and in what is kept.
-  - A new line starts only where the one before is whole and what follows reads as one. After `; `: one word before
+  hold several, one per line or separated by `;` and a space. It is taken as the list
+  everywhere, in the proof and in what is kept.
+  - A new line starts only where the one before is whole and what follows reads as one. After a semicolon and a space: one word before
     ` => ` (after the name of its clone, with several clones) for `proofs`, `runner` and `answers`; `=> test:`,
     `=> deliver:` or `=> none:` for `asked`; never for `delivered`, whose text is what a command printed.
-  - Any other `; ` or line break is text of the line it is in: `a.yml => none: a sample; nobody reads it` is one line.
+  - Any other `;` and a space or line break is text of the line it is in:
+    `a.yml => none: a sample; nobody reads it` is one line.
   - A value whose first part is not such a line is taken whole, and judged as today.
   - Each line is still judged by the proof of its step: nothing is accepted that would be refused given alone.
 - BR-10: Each step that takes such lines says both ways in its text (the same `--set` name once per line, or one value
@@ -113,13 +123,21 @@ Dead ends of the same kind found in the analysis:
   there (renamed, removed), leads to `list-tests`, not to `test-failed`, where it could never pass. The list is made
   from the change as always, so nothing not proven is left out. A test file the correction removed is said in the
   final reply.
+- BR-17: At the record of a step, the checkout of `custom/` goes to its remote when nothing in the way is open, so the
+  file of the request is the one in `doing`; when Git cannot, the step says why. No file of another session is touched.
+- BR-18: The errors put in the code (the merge) are prepared again in a clone where a run before left its files, also
+  with the core installed only for reading: what is copied from it takes the place of the copy that is there.
+- BR-19: A preparation of those errors that fails is a tool that broke, as one that breaks while it runs: it holds no
+  work, is said, and the merge still has those files read. Any other failure of the flow's own programs at a test says
+  that it is the flow, to be taken to the person, and never asks for a correction of the project.
+
 For all of them:
 
 - BR-15: No protection gets weaker. Nothing runs outside the list; no result added here leads past `test`, `check` or
   `review`; `/merge` still takes no release; only the person allows, leaves out or replaces a test.
 - BR-16: The two flows say the same step with the same words, and the documents of the component say the new results.
 
-## Acceptance criteria
+## 4. Acceptance criteria
 
 Unit tests are of `components/scripts/execution-flow/tests/`, their tables in `cases.json`. A simulation is a run of
 `scripts/flow.sh` in the throwaway workspace of `tests/simulation/build-workspace.sh`, with `billing-api` given a
@@ -151,9 +169,9 @@ Unit tests are of `components/scripts/execution-flow/tests/`, their tables in `c
 - AC-10 (BR-8): Simulation: with files of another session not committed in `custom/`, a step of `report-currency` goes
   from `write-stopped` to its record as done, and those files stay as they were.
 - AC-11 (BR-9): Unit test, for each of the five names: the same list given as one value by lines, as one value by
-  `; `, and as the name repeated is kept the same; `a.yml => none: a sample; nobody reads it` is one line;
+  `;` and a space, and as the name repeated is kept the same; `a.yml => none: a sample; nobody reads it` is one line;
   `a.yml => none: x; c.yml => none: y`, with `c.yml` not asked, is refused naming `c.yml`; a line of `delivered` that
-  holds ` => ` or `; ` in what the command printed stays whole.
+  holds ` => ` or `;` and a space in what the command printed stays whole.
 - AC-12 (BR-10): Unit test: the text of each step whose `needs` has one of the five names, in both flows, says the two
   ways; so does the refusal of a line with no ` => `.
 - AC-13 (BR-11): Unit test (`test_asks.py` and `Hooks` of `test_workspace.py`): `bash scripts/test.sh --only audit`,
@@ -167,7 +185,7 @@ Unit tests are of `components/scripts/execution-flow/tests/`, their tables in `c
   reason, and `list-tests` answers with the others alone, or `none`; `ask-barred` gets the names of the waiting ones;
   the results of `ask-barred` in `/merge` stay `allowed`, `defect`, `run-again`.
 - AC-16 (BR-12, BR-13): Simulation: the stand-in prints a line of a protection at the install; `prove` leads by itself
-  to `ask-barred`, and `go-on`, then a second run with `allowed`, each reach the commit.
+  to `ask-barred`; `go-on`, and in another run `defect` with `runner-wrong` and a good line, each reach the commit.
 - AC-17 (BR-14): Unit test: `find-failed` answers `none` for a failed test out of the last list and for one whose file
   is gone, and `some` for one still there; the list made next has the renamed test.
 - AC-18 (BR-15): Unit test (`Flows`): in both flows, each new result leads only to `find-runner`, `list-tests`, `fix`,
@@ -176,8 +194,13 @@ Unit tests are of `components/scripts/execution-flow/tests/`, their tables in `c
 - AC-19 (BR-16): Reading: the texts of the steps that both flows have are the same but where the flows differ today;
   `README.md` and the guide of the component say the lists, `runner-wrong`, what waits for a barred test,
   and no longer that a wrong runner only shows in what the test prints.
+- AC-20 (BR-17): Simulation: with a file of another session never committed in `custom/` from the start, the section is
+  written in `doing`, and that file stays. Unit test: a checkout that cannot follow gives the path in `doing` and why.
+- AC-21 (BR-18): Unit test: the preparation runs twice in the same folder with its sources only read.
+- AC-22 (BR-19): Unit test: a preparation that cannot write leaves no failed test and is said; an error of the program
+  says that the flow failed, one of a test does not.
 
-## Out of scope
+## 7. Out of scope
 
 Dead ends seen in the same flows and left for a request of their own, each with its recommendation:
 
@@ -223,3 +246,10 @@ In `components/scripts/execution-flow/`:
 - `tests/test_tests.py`, `tests/test_workspace.py`, `tests/test_asks.py`, `tests/test_machine.py`, `tests/cases.json`,
   `tests/simulation/build-workspace.sh`.
 - `README.md`, and `components/scripts/docs/guide/execution-flow.md`.
+
+## 11. Steps and effort
+
+### step1: the ways back of the flow, and its replay on real situations
+
+Why: the flows are used every day, and each dead end stops a session until the person releases it.
+Covers: BR-1 to BR-19, AC-1 to AC-22.

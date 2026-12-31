@@ -908,6 +908,12 @@
       "path": "maintainers/requests/doing/2026-12-31-flow-no-dead-ends.md",
       "status": "doing",
       "summary": "The flows leave no wrong answer without a way back, so nobody has to release them",
+      "keywords": [
+        "flow",
+        "runner",
+        "release",
+        "mutation"
+      ],
       "created": "2026-12-31",
       "since": "2026-12-31",
       "history": [
@@ -922,9 +928,28 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-31T15:05:48Z",
+          "event": "steps",
+          "from": null,
+          "to": "step1"
         }
       ],
-      "ready": true
+      "target": "product",
+      "ready": true,
+      "type": "fix",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "doing"
+        }
+      ]
     },
     {
       "kind": "request",
