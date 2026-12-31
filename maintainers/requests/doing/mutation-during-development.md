@@ -146,3 +146,55 @@ Why: the change of when the mutation runs. Covers: BR-1, BR-5, AC-1, AC-6.
   hide a survivor of a command; not changed here. A test that starts the code further than one import away leaves
   errors with no coverage, which count as survivors. The message of 58d1f993 describes the first form, replaced by the
   commits after it.
+
+## Stopped — step3 — 2026-12-31
+
+- Built: the result of the errors put in the code is kept per file, in `<data>/tests/mutation.jsonl` of the component
+  `components/scripts/execution-flow/` (`results` of `execution_flow/mutation.py`, `seen` of
+  `execution_flow/ledger.py`): the content of the file and of its tests, the lines that got errors, those over the limit
+  and the survivors. It holds while they keep their content, for those lines only, once each survivor has its answer.
+  The list of a merge asks it for each file before it groups the files of a project in one run: a file whose result
+  holds gets no error, and the others run with their own tests only. The gate reads the same list.
+- Built too, found by the first real run of Stryker of this step, a defect of step2: with the own runner of vitest and
+  jest, an error could look unseen when a test sees it, or hide. Now an error in code that runs as its file loads
+  (`const price = () => ...`) is on before that (`mutation-run.mjs`); jest runs only the test files given, by their
+  paths (`mutation-jest.mjs`, a plugin of Stryker); a path with brackets (`app/[id]/page.js`) gets its errors; and when
+  that runner gives no report, or a jest has `projects`, the same call puts the errors again by the command of the tests
+  (`by_command` of `execution_flow/mutation.py`).
+- Criteria: AC-2 and AC-3: proven, `test_tests.List.test_only_the_file_that_changed_gets_its_errors_again` and
+  `test_tests.Results.test_a_file_whose_result_holds_gets_no_error_again`, and by real Stryker with vitest 3 and jest
+  30. AC-7: proven, `test_tests.List.test_a_file_changed_in_two_steps_gets_errors_on_all_its_lines`. BR-2: also the
+  other tests of `test_tests.Results` on what a result keeps and when it holds. BR-7: nothing to change, no promotion
+  asks the program for errors (`mutation.by` of `config.json` is only `merge`), and the mutation of the qa at the
+  production stays: `test_tests.Results.test_a_promotion_puts_no_error_again`.
+- Commits: on `feat/mutation-during-development`: 6309de4f perf(scripts): keep the result of the errors put in each
+  file; 46b134de fix(scripts): the result of a file knows only its own tests; 4711073a fix(scripts): a file over the
+  limit of errors holds no work; 648cfd7c test(scripts): a session runs the tests of the list; e9198d12 fix(scripts): an
+  error in code that runs as its file loads is seen again; 45e0eeab fix(scripts): each error runs the test files given,
+  whatever their names; 9ed00372 fix(scripts): a runner of errors that breaks gives way to the command of the tests;
+  367a87d3 fix(scripts): the errors of a jest with projects run in the environment of each.
+- Decisions: the tests of a result are those the list gives the file, as BR-2 says, and not all those of its run; so an
+  error that only the test of another file saw stays seen when that test changes, which the README says. The lines over
+  the limit of a run count as covered and are said again each time, else such a file would get errors at every merge;
+  one over the limit whole gets its errors once a run has room for it. A run whose files changed while it ran keeps no
+  result. The tests of `test_tests.List` use a work branch and come back by `reset` and `clean`: the git facade of a
+  session refused their `developer` and the `update-ref --stdin` of `repo-marks`, and the owner wants them run by the
+  session.
+  The owner decided, after the third return review: a jest with `projects` goes by the command of before step2, and the
+  other projects of jest keep the faster runner.
+- Pending: nothing of this step.
+- Warnings: none.
+- Review: on 4e2680cb..367a87d3. The qa found the result of a file tied to the tests of the others of its run, and AC-3
+  not proven across runs: both in 46b134de. The reviewer found a file over the limit whole, which left the gate asking
+  for its errors after the run that passed: 4711073a, approved by its return review. The review of the two commits after
+  it, and its return reviews, found the cases of vitest and jest above, each reproduced with real Stryker before its
+  fix: 45e0eeab, 9ed00372, 367a87d3. The last review approved with no finding.
+- Tests: from the root, `bash scripts/caw-work.sh run <work> --level 1 -- bash
+  components/scripts/execution-flow/test-execution-flow.sh --tmp tmp/eflow <names>`, all in a session: the 32 of
+  `test_tests.List` and the 6 of `test_tests.Results` passed on 9ed00372, the 9 of `test_tests.KindsOfProject` on
+  367a87d3. Real Stryker 10.3.0 on invented projects, with vitest 3.2.4 and 5.1.2 and jest 30.2.0: each case above, and
+  the errors no test checks still survive.
+- Next step must know: the results are of the data folder, shared by every clone, whatever the base: with `request` in
+  `mutation.by` and the base of the step, a merge finds the result of each file that only one step changed. An error
+  ended by time still counts as seen by a test (step2). The tests of `test_workspace` still use `repo-marks`, so the git
+  facade of a session refuses them.
