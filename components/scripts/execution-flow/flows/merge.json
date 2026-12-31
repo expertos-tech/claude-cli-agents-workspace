@@ -228,7 +228,7 @@
     },
     "say-stopped": {
       "who": "ai",
-      "do": "Say the merge stopped by the person's answer, with nothing entered: the tests left (tests) and how long they take (time). The work stays as it is, and /merge again runs them.",
+      "do": "Say the merge stopped by the person's answer: this work did not enter, with its tests left (tests) and how long they take (time). It stays as it is, and /merge again runs them. Name the works that entered before it, when there are: they stay in.",
       "results": { "said": "end" }
     },
     "say-refused": {
