@@ -1,4 +1,4 @@
-<!-- source: components/scripts/execution-flow/README.md sha256:72b5deeebaa6874b63f835f38e11adb5ad4297c22a97b5c44fcd02db7b16eca8 -->
+<!-- source: components/scripts/execution-flow/README.md sha256:de492f9c72b82f467351e59c2e467c7f52262e4413311b1ec547fb83ba97c9f3 -->
 
 # execution-flow
 
@@ -168,6 +168,7 @@ no opina: nunca detiene el trabajo.
 - Lo que pide un texto se halla por sus palabras: una prueba o una publicación dichas con otras palabras que las de
   `config.json` son cosa de quien lee el pedido, que las añade en la implementación. Que la línea leída de vuelta sea la
   correcta no lo juzga nadie, solo que un comando la imprimió.
+- Un pedido dado por su ruta no se compara con las reglas.
 - El mantenimiento no tiene archivo de lado: su comando cambia con `aiwp-cmds-switch`.
 - `/promote`, `/bugfix` y las demás skills no tienen flujo.
 - `/merge` toma los trabajos uno después del otro, sin subagente por trabajo; un fix de `qa` o `main` no le

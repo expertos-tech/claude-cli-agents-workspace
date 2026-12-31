@@ -156,6 +156,7 @@ a command works in the background: Claude Code calls the session back when it en
 - What a text asks for is found by its words: a test or a publication said with other words than the ones of
   `config.json` is for who reads the request, who adds it at the implementation. That the line read back is the right one
   is judged by nobody, only that a command printed it.
+- A request given by its path is not compared with the rules.
 - The maintenance has no side file: its command changes with `aiwp-cmds-switch`.
 - `/promote`, `/bugfix` and the other skills have no flow.
 - `/merge` takes the works one after the other, with no subagent per work; a fix of `qa` or `main` is not its.

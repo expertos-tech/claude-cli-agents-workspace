@@ -1,4 +1,4 @@
-<!-- source: components/scripts/execution-flow/README.md sha256:72b5deeebaa6874b63f835f38e11adb5ad4297c22a97b5c44fcd02db7b16eca8 -->
+<!-- source: components/scripts/execution-flow/README.md sha256:de492f9c72b82f467351e59c2e467c7f52262e4413311b1ec547fb83ba97c9f3 -->
 
 # execution-flow
 
@@ -162,6 +162,7 @@ sessão de volta quando termina. Um hook que falha não tem opinião: nunca trav
 - O que um texto pede é achado pelas suas palavras: um teste ou uma publicação ditos com outras palavras que não as de
   `config.json` são de quem lê o pedido, que os acrescenta na implementação. Se a linha lida de volta é a certa ninguém
   julga, só que um comando a imprimiu.
+- Um pedido dado pelo caminho não é comparado com as regras.
 - A manutenção não tem arquivo de lado: o comando dela muda com `aiwp-cmds-switch`.
 - `/promote`, `/bugfix` e as outras skills não têm fluxo.
 - `/merge` pega os trabalhos um depois do outro, sem subagente por trabalho; um fix de `qa` ou `main` não é dele.
