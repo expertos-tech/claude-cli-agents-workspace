@@ -6,6 +6,7 @@ Run by ../test-execution-flow.sh, or by name: python3 -m unittest test_tests.Lis
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -477,8 +478,8 @@ class KindsOfProject(unittest.TestCase):
 
     def test_the_errors_put_in_each_kind(self):
         """The tool apart from the project, the lines that changed and the tests of the file; each error stops at the
-        first test that fails with it: a runner that knows the tests of each line, else the files one after the other;
-        an option given as null is not there."""
+        first test that fails with it: by a runner that knows the tests of each line or, with none or with the code in
+        another process, by a command that stops; an option given as null is not there."""
         for name, (texts, tests, lines, commands, options, left) in cases('errors_put_in_a_project').items():
             config = tests_config.join(
                 tests_config.of_project([], ''), {'tools': {'node': 'N {root}', 'dotnet': 'D {root}'}}
@@ -492,6 +493,43 @@ class KindsOfProject(unittest.TestCase):
                 given = items[-1].get('options', {}) if items else {}
                 self.assertEqual({key: given.get(key) for key in options}, options)
                 self.assertEqual(said, left)
+
+    def test_two_tools_in_one_folder_are_installed_in_turn(self):
+        """The tests of a project by the runner of Node and by vitest: each install adds to the same folder."""
+        texts = {'package.json': '{ "vitest": "5" }', 'a.test.js': "import test from 'node:test';", 'b.test.js': ''}
+        config = tests_config.join(tests_config.of_project([], ''), {'tools': {'node': 'N {root}'}})
+        known = projects.Projects(config, '/w', sorted(texts), texts.get)
+        tests, lines = {'a.js': ['a.test.js'], 'b.js': ['b.test.js']}, {'a.js': [1], 'b.js': [1]}
+        first, second = (item for item in mutation.items_of(known, tests, lines, texts.get)[0] if 'makes' in item)
+        self.assertEqual((first['after'], second['after']), ([], [first['test']]))
+
+    @unittest.skipUnless(shutil.which('node'), 'no node on this machine')
+    def test_the_runner_of_node_stops_at_the_first_failure(self):
+        """The tests that did not end are cut; with none that fails, or only one still to do, they all run."""
+        slow = "await new Promise((end) => setTimeout(end, 1500)); writeFileSync('ran', '');"
+        slow = f"test('slow', async () => {{ {slow} }});"
+        head = "import test from 'node:test';\nimport { writeFileSync } from 'node:fs';\n"
+        for first, code, ran in cases('a_test_of_node_and_what_runs_after_it'):
+            with self.subTest(first), tempfile.TemporaryDirectory() as folder:
+                for name, text in (('a.test.mjs', first), ('b.test.mjs', slow)):
+                    with open(os.path.join(folder, name), 'w', encoding='utf-8') as file:
+                        file.write(f'{head}{text}\n')
+                line = ['node', os.path.join(HERE, '..', 'mutation-node.mjs'), 'a.test.mjs', 'b.test.mjs']
+                done = subprocess.run(line, cwd=folder, capture_output=True, text=True, check=False, timeout=60)
+                found = (done.returncode, os.path.exists(os.path.join(folder, 'ran')))
+                self.assertEqual(found, (code, ran), done.stderr)
+
+    @unittest.skipUnless(shutil.which('node'), 'no node on this machine')
+    def test_the_reporter_stops_vitest_at_the_first_failure(self):
+        """It ends the process when a test fails, never when one passes."""
+        text = (
+            f'import Stop from {json.dumps(os.path.abspath(os.path.join(HERE, "..", "mutation-stop.mjs")))};'
+            "for (const state of ['passed', 'skipped', 'failed', 'passed']) { console.log(state);"
+            ' new Stop().onTestCaseResult({ result: () => ({ state }) }); }'
+        )
+        line = ['node', '--input-type=module', '-e', text]
+        done = subprocess.run(line, capture_output=True, text=True, check=False, timeout=60)
+        self.assertEqual((done.returncode, done.stdout.split()), (1, ['passed', 'skipped', 'failed']), done.stderr)
 
     def test_every_survivor_has_its_answer(self):
         """A better test, or why it does not matter."""

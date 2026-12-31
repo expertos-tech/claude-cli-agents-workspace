@@ -33,15 +33,24 @@
           {"when": "\"typescript\"", "run": "npx tsc --noEmit"}
         ],
         "test": [
-          {"uses": "[\"']node:test[\"']", "run": "node --test {path}", "mutation": {"each": true}},
-          {"when": "\"@angular/build\"", "run": "npx ng test --no-watch --no-coverage --include {path}"},
+          {"uses": "[\"']node:test[\"']", "run": "node --test {path}", "mutation": {"stops": "node node_modules/.cache/mutation/node.mjs {path}"}},
+          {
+            "when": "\"@angular/build\"",
+            "run": "npx ng test --no-watch --no-coverage --include {path}",
+            "mutation": {
+              "options": {"concurrency": 2},
+              "stops": "npx ng test --no-watch --no-coverage --reporters ./node_modules/.cache/mutation/stop.mjs --include {path}"
+            }
+          },
           {
             "when": "\"vitest\"",
             "run": "npx vitest run --coverage.enabled=false {path}",
             "mutation": {
               "install": "npm install --prefix node_modules/.cache/mutation --no-audit --no-fund --ignore-scripts --legacy-peer-deps @stryker-mutator/core@10.3.0 @stryker-mutator/vitest-runner@10.3.0",
               "makes": "node_modules/.cache/mutation/node_modules/@stryker-mutator/vitest-runner/package.json",
-              "options": {"testRunner": "vitest", "coverageAnalysis": "perTest"}
+              "options": {"testRunner": "vitest", "coverageAnalysis": "perTest", "vitest": {"related": false}},
+              "stops": "npx vitest run --coverage.enabled=false --bail=1 {path}",
+              "apart": "child_process|worker_threads|[\"'](execa|zx|cross-spawn|tinyexec)[\"'/]"
             }
           },
           {
@@ -50,7 +59,9 @@
             "mutation": {
               "install": "npm install --prefix node_modules/.cache/mutation --no-audit --no-fund --ignore-scripts --legacy-peer-deps @stryker-mutator/core@10.3.0 @stryker-mutator/jest-runner@10.3.0",
               "makes": "node_modules/.cache/mutation/node_modules/@stryker-mutator/jest-runner/package.json",
-              "options": {"testRunner": "jest", "coverageAnalysis": "perTest"}
+              "options": {"testRunner": "jest", "coverageAnalysis": "perTest"},
+              "stops": "npx jest --coverage=false --bail --runTestsByPath {path}",
+              "apart": "child_process|worker_threads|[\"'](execa|zx|cross-spawn|tinyexec)[\"'/]"
             }
           }
         ],

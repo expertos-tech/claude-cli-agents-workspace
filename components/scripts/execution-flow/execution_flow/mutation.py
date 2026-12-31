@@ -10,9 +10,12 @@ time, and one that no test fails with survived. The tool of each kind of project
   changed         how it takes the lines: "lines" (a.ts:5-9, StrykerJS) or "characters" ({30..81}, Stryker.NET)
   mostLines       how many changed lines it takes, the first ones: the others are said
 
-A line of test may say more of its tool (mutation): its own install and options, such as a runner of the test tool
-itself, which knows the tests that reach each line and stops at the first that fails; or "each", its test files one
-after the other, stopping at the first that fails, when nothing tells which tests reach a line.
+Each error runs only the tests that reach its line, up to the first that fails. A line of test says how (mutation):
+
+  install, makes  the tool with the runner of that test tool, which knows the tests that reach each line
+  options         what is in the file it reads because of that runner
+  stops           with no such runner, the command that runs all the tests of the file, up to the first that fails
+  apart           what a test has when it starts the code in another process, where no runner sees the lines: then stops
 
 A survivor needs an answer: a better test, seen when it runs again, or why it does not matter, kept by its id.
 
@@ -35,6 +38,12 @@ from .config import any_of, section
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHUNK = re.compile(r'^@@ -\S+ \+(\d+)(?:,(\d+))? @@', re.MULTILINE)
 LISTS = section('mutation')
+HELPERS = {  # what the commands of tests-config.json find in the folder of the tool
+    'mutation-ps.sh': 'bin/ps',
+    'mutation-run.mjs': 'run.mjs',
+    'mutation-node.mjs': 'node.mjs',
+    'mutation-stop.mjs': 'stop.mjs',
+}
 ESCAPED = re.compile(r'[\[\](){}*!]')
 
 
@@ -118,7 +127,7 @@ def items_of(known, tests, lines, read):
     for (at, number, manifest, project), files, its_tests in groups.values():
         kind = known.config['kinds'][at]
         line, root = kind['test'][number], os.path.dirname(manifest)
-        tool = tool_of(kind, line)
+        tool = tool_of(kind, line, [known.read(test) or '' for test in sorted(its_tests)])
         files, over = _cut(files, tool['mostLines'])
         left += over
         named = _lines(files, root) if tool['changed'] == 'lines' else _spans(files, project, read)
@@ -129,7 +138,10 @@ def items_of(known, tests, lines, read):
             missing.add('tool:' + kind['tool'])
             continue
         makes = os.path.join(root, tool['makes'])
-        installs[install] = {'step': 'install', 'test': install, 'paths': [manifest], 'makes': makes, 'after': []}
+        others = [test for test, one in installs.items() if one['paths'] == [manifest] and test != install]
+        installs.setdefault(  # one at a time in a folder: each adds to what the others put there
+            install, {'step': 'install', 'test': install, 'paths': [manifest], 'makes': makes, 'after': others}
+        )
         kept = {
             name: os.path.join(root, tool[name].replace('{id}', name_of)) for name in ('config', 'report', 'leaves')
         }
@@ -145,7 +157,10 @@ def items_of(known, tests, lines, read):
         if tool['changed'] == 'lines':
             more = {'jsonReporter': {'fileName': inside['report']}, 'tempDirName': inside['leaves']}
             if tool['options'].get('testRunner', 'command') == 'command':
-                more['commandRunner'] = {'command': _run_of(known, line, manifest, sorted(its_tests), tool)}
+                text = tool.get('stops', line['run'])
+                more['commandRunner'] = {'command': known.fill(text, manifest, sorted(its_tests))}
+            else:
+                more['testFiles'] = [_named(os.path.relpath(test, root or '.')) for test in sorted(its_tests)]
         else:
             each = (known.fill(line['names'], manifest, [test]) for test in sorted(its_tests))
             more = {'project': os.path.basename(project), 'test-case-filter': '|'.join(each)}
@@ -155,18 +170,12 @@ def items_of(known, tests, lines, read):
     return [*installs.values(), *items], missing, left
 
 
-def tool_of(kind, line):
-    """The tool of a kind, with what its line of test says more of it; the options of both."""
+def tool_of(kind, line, texts):
+    """The tool of a kind, with what its line of test says more of it, for tests with these texts."""
     more = line.get('mutation', {})
+    if 'apart' in more and any(re.search(more['apart'], text) for text in texts):
+        more = {'stops': more['stops']}
     return {**kind['mutation'], **more, 'options': {**kind['mutation']['options'], **more.get('options', {})}}
-
-
-def _run_of(known, line, manifest, tests, tool):
-    """The command that runs the tests of an error: all at once, or one file after the other, stopping at the first
-    that fails."""
-    if not tool.get('each'):
-        return known.fill(line['run'], manifest, tests)
-    return ' && '.join(known.fill(line['run'], manifest, [test]) for test in tests)
 
 
 def _lines(files, root):
@@ -200,7 +209,7 @@ def prepare(repo, item):
     with open(path, 'w', encoding='utf-8') as file:
         json.dump(item['options'], file, indent=2)
     # Stryker ends its tests by ps, which a small image does not have
-    for name, there in (('mutation-ps.sh', 'bin/ps'), ('mutation-run.mjs', 'run.mjs')):
+    for name, there in HELPERS.items():
         shutil.copy(os.path.join(HERE, name), os.path.join(os.path.dirname(path), there))
 
 
