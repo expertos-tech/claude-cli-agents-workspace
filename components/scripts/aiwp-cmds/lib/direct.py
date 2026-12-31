@@ -22,6 +22,7 @@ import json
 import os
 import sys
 
+import github_release
 import order_bridge
 import release
 
@@ -295,6 +296,7 @@ def promote(ctx, argv, words):
     elif code not in (None, 0):
         release.refuse('the promotion stands, but its requests could not move to main (above): nothing committed '
                        f'there; {promote_command(ctx)} main again moves them')  # fmt: skip
+    github_release.releases(ctx, [(path, src, tags) for path, src, tags, _commit in published])
     # The closing check of each target, as today's: its commit on main and developer, on the local branches too, its
     # tag on the remote on it, the checkout clean; something pending keeps the order.
     missing = release.promotion_closing(ctx, published, ('main', 'developer'), True)

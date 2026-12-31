@@ -42,6 +42,10 @@ them with the version commit, and `qa`, `main` and the tags still move only unde
 - BR-8: "Cancel the promotion" discards the release path; nothing moved.
 - BR-9: Unchanged: a defect found after the publication of `qa` goes by `/bugfix qa`; a failed acceptance criterion or
   a dispute not decided stops `main`; no forced push, no rewrite of pushed history.
+- BR-10: (Asked by the owner during the work: "one more fix, specific to promote main: no release was generated on git".)
+  `/promote main` makes the GitHub release of each final tag it published, in the product and in the maintenance (there
+  only the product's `vX.Y.Z`), its notes the changelog's sections of that publication. A repository not on GitHub, or a
+  failure, is a line with the command to make it: the promotion stands.
 
 ## Acceptance criteria
 
@@ -58,6 +62,8 @@ them with the version commit, and `qa`, `main` and the tags still move only unde
 - AC-5: `execute-before-commit.sh` prints the rules and the diff of a release path, and still refuses a wrong branch.
 - AC-6: `/promote` and `/caw-promote` carry the question of BR-1, and no rule, skill, document or message still sends a
   defect found before the publication out of the promotion as the only route.
+- AC-7: `/promote main` leaves the release of its tag on GitHub with the notes of the version; with `gh` failing, the
+  promotion ends as done and names the command.
 
 ## Out of scope
 

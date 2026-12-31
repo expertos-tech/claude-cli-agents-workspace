@@ -20,7 +20,7 @@ The sections below win where they differ; its `paths:` do not limit it here.
 | the human | the owner |
 | the validators (the hooks, the gate, the reviews, the checks of the scripts) | the hooks of a work clone, `scripts/caw-work.sh`, `scripts/check.sh`, the reviews |
 | `/merge` typed by the human | the push of `developer` by `/caw-merge`, which the owner types |
-| `/promote`, `/bugfix` typed by the human | `/caw-promote qa\|main`, `/caw-bugfix qa\|main` and `/caw-bugfix --merge [<work>]` typed by the owner (recorded by `scripts/caw-order.py`); a `/caw-bugfix qa\|main` only opens and works a fix, and under `/caw-promote` or `/caw-bugfix --merge` their pushes and tags ask nothing; the GitHub release only when the owner asks |
+| `/promote`, `/bugfix` typed by the human | `/caw-promote qa\|main`, `/caw-bugfix qa\|main` and `/caw-bugfix --merge [<work>]` typed by the owner (recorded by `scripts/caw-order.py`); a `/caw-bugfix qa\|main` only opens and works a fix, and under `/caw-promote` or `/caw-bugfix --merge` their pushes and tags ask nothing; `/caw-promote main` also makes the GitHub release of the product version it published, by its own command; any other GitHub release only when the owner asks |
 | the warnings board of a wave or of `/merge`, `/new-request` | the warnings board of a stage (`process.md` step 6) or of `/caw-merge`, `/caw-new-request` |
 | the `deny` rules of `rules/agents/settings.json` | the `deny` rules of `.claude/settings.json`, which also cover the other secret files (`~/.ssh`, cloud credentials) |
 

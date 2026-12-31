@@ -16,6 +16,7 @@ import os
 import sys
 
 import order_bridge
+from github_release import releases
 from promote_program import program_plan, program_repos, reopened
 from release_basics import Exit, captured, fetch, refuse, remote_tip, shows, today
 from release_closing import production_closing
@@ -137,6 +138,7 @@ def program_publish_main(ctx, argv, projects, given):
         return code
     production_closes(ctx, closes)
     production_requests(ctx, repos, publish, closes)
+    releases(ctx, [(path, src, tag) for path, src, tag, *_rest in [*publish, *closes]])
     production_closing(ctx, publish, closes)
     # The order, held by the publications, is spent once the closes and the requests are done too (O-1(a)).
     if held or not publish:

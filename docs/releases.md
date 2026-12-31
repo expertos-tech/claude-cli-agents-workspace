@@ -143,7 +143,8 @@ production yet, `vX.Y.Z`.
 7. The cycle close goes in that same push: `qa` and `developer` take the new tip of the branch above. A close that
    conflicts opens its clone `<work>-to-<lower>`, with the merge started there: resolve it, commit,
    `bash scripts/caw-work.sh prove <work>-to-<lower> <sha>`, then the publication of step 6 again.
-8. The GitHub release only when the owner asks, with every section of the product changelog this publication
+8. The GitHub release of the product version, made by the command of step 6 right after the publication (the
+   maintenance's `vmX.Y.Z` gets none), with every section of the product changelog this publication
    released (the tagged one and those `Published within` it) as its notes; a check that a fresh installation picks up
    the new tag.
 

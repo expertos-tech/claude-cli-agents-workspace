@@ -102,12 +102,24 @@ def is_argv(value):
 CLOCKS = ('utc', 'local')
 # The keys of the caller's publication.
 PUBLICATION_KEYS = frozenset(('flow', 'locks', 'date', 'orders', 'version', 'plans', 'documents', 'pull_request',
-                              'pull_request_to', 'who', 'fix', 'adopt', 'direct'))  # fmt: skip
+                              'pull_request_to', 'who', 'fix', 'adopt', 'direct', 'github_release'))  # fmt: skip
 
 
 def one_line(value):
     """Whether value is a non-empty string of one line."""
     return isinstance(value, str) and bool(value.strip()) and '\n' not in value
+
+
+def release_shape(page):
+    """Whether github_release is {"run": <argv>, "changelogs": {<series>: <path of the repository>}}."""
+    return (
+        isinstance(page, dict)
+        and set(page) == {'run', 'changelogs'}
+        and is_argv(page['run'])
+        and isinstance(page['changelogs'], dict)
+        and bool(page['changelogs'])
+        and all(isinstance(path, str) and path and not path.startswith('/') for path in page['changelogs'].values())
+    )
 
 
 def direct_shape(direct):
@@ -217,8 +229,9 @@ class Profile:
         remote refuses the push (default qa and main; a fix takes it to either); who, optional, who merges them, one
         line; fix, optional, {"down": <argv>, "drivers": {<name>: {"name": <text>, "run": <argv>, "paths":
         [<path>...]}}}: the down program of a fix's way down and the merge drivers of its steps; direct, optional, the
-        promotion of the repositories of a kind straight from developer to main (direct_shape, lib/direct.py). Raises
-        Usage for a wrong one."""
+        promotion of the repositories of a kind straight from developer to main (direct_shape, lib/direct.py);
+        github_release, optional, {"run": <argv>, "changelogs": {<series>: <path>}}: the release a production leaves
+        on GitHub (lib/github_release.py). Raises Usage for a wrong one."""
         given = self.section('publication')
         if not given:
             return
@@ -230,9 +243,9 @@ class Profile:
             '<argv>], ["pull_request_to": ["qa"|"main"...]], ["who": <text>], ["fix": {"down": <argv>, "drivers": '
             '{<name>: {"name": <text>, "run": <argv>, "paths": [<path>...]}}}], ["direct": {"kind": <kind>, "one": '
             '<text>, "many": <text>, "plan": <argv>, ["copy": {"repository": <path>, "run": <argv>, "refresh": '
-            '<text>}]}]}'
+            '<text>}]}], ["github_release": {"run": <argv>, "changelogs": {<series>: <path>}}]}'
         )
-        who, fix = given.get('who'), given.get('fix')
+        who, fix, page = given.get('who'), given.get('fix'), given.get('github_release')
         orders, version, plans = given.get('orders'), given.get('version'), given.get('plans') or {}
         if (
             set(given) - PUBLICATION_KEYS
@@ -258,6 +271,7 @@ class Profile:
             )
             or (who is not None and (not isinstance(who, str) or not who.strip() or '\n' in who))
             or (fix is not None and not fix_shape(fix))
+            or (page is not None and not release_shape(page))
             or (given.get('direct') is not None and not direct_shape(given['direct']))
         ):
             raise Usage(said)

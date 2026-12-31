@@ -120,5 +120,5 @@ The flow probe, temporary, for every operation of its table this skill performs 
   what is above`: nothing is closed and the order stays open; name each line, its work and clone, in `Pending:` of the
   closing board; settled, `bugfix down <work>` again ends it. Nothing of the fix is for the owner to run in a
   terminal.
-- `main` published with a product version: the GitHub release only as `.claude/rules/security.md` "Mapping" says,
+- `main` published with a product version: the GitHub release only when the owner asks (`.claude/rules/security.md` "Mapping"),
   and a fresh `install.sh` picks up the `vX.Y.Z`.

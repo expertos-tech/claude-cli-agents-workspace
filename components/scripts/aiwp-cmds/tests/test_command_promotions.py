@@ -503,7 +503,7 @@ class Publications(PublicationLab):
         self.save()
         ctx = self.context()
         self.assertEqual(ctx.pull_request(repo)[2:], ['--who', 'the owner'])
-        for wrong in ({'who': 'a\nb'}, {'who': ''}, {'pull_request': 'gh'}):
+        for wrong in ({'who': 'a\nb'}, {'who': ''}, {'pull_request': 'gh'}, {'github_release': {'run': ['gh']}}):
             self.data['caller']['publication'].update(wrong)
             self.save()
             self.fails(2, "the caller's publication is", 'status')

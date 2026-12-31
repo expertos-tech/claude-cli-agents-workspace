@@ -20,6 +20,7 @@ COMMAND = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(COMMAND, 'lib'))
 sys.path.insert(0, HERE)
 
+import github_release  # noqa: E402
 import promote_session  # noqa: E402
 import release_basics  # noqa: E402
 import release_fix  # noqa: E402
@@ -61,6 +62,19 @@ DOCUMENTS = """import subprocess, sys
 src, _start, commit = sys.argv[1:]
 sys.exit(subprocess.run(['git', '-C', src, 'grep', '-q', 'rate=3', commit, '--', 'rates.txt']).returncode)
 """
+# gh of the tests: each call kept in gh.log beside the root; no release there yet, and one made unless gh.fail exists.
+GH = """import json, os, sys
+words = sys.argv[1:]
+if '--notes-file' in words:
+    words.append(open(words[words.index('--notes-file') + 1], encoding='utf-8').read())
+with open(os.environ['GH_LOG'], 'a', encoding='utf-8') as handle:
+    handle.write(json.dumps(words) + '\\n')
+if words[1] == 'view':
+    sys.exit(1)
+if os.path.exists(os.environ['GH_LOG'] + '.fail'):
+    sys.exit('no git remote points to a known GitHub host')
+print('https://example.com/releases/' + words[2])
+"""
 FLOW = """import sys
 words = sys.argv[1:]
 if words[0] == 'type':
@@ -90,7 +104,8 @@ class PromotionFixes(unittest.TestCase):
             os.makedirs(folder)
         names = {f'GIT_{who}_{what}': value for who in ('AUTHOR', 'COMMITTER')
                  for what, value in (('NAME', 'Test'), ('EMAIL', 'test@example.com'))}  # fmt: skip
-        keep = {'HOME': home, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', **names}
+        self.gh = os.path.join(self.top, 'gh.log')
+        keep = {'HOME': home, 'GH_LOG': self.gh, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', **names}
         patched = mock.patch.dict(os.environ, keep)
         patched.start()
         self.addCleanup(patched.stop)
@@ -108,6 +123,7 @@ class PromotionFixes(unittest.TestCase):
         self.write(self.root, 'bin/version.py', VERSION)
         self.write(self.root, 'bin/flow.py', FLOW)
         self.write(self.root, 'bin/documents.py', DOCUMENTS)
+        self.write(self.root, 'bin/gh.py', GH)
         self.write(self.root, 'bin/none.py', '')
         self.profile = os.path.join(self.top, 'profile.json')
         with open(self.profile, 'w', encoding='utf-8') as handle:
@@ -134,6 +150,7 @@ class PromotionFixes(unittest.TestCase):
                     'flow': {'remote': 'origin', 'branches': ['developer', 'qa', 'main'],
                              'tags': {'qa': 'v{version}-rc.{n}', 'main': 'v{version}'}, 'changelog': 'CHANGELOG.md',
                              'proofs': 'refs/notes/proofs'},
+                    'github_release': {'run': ['python3', '{root}/bin/gh.py'], 'changelogs': {'': 'CHANGELOG.md'}},
                     'locks': '.work/merges',
                     'orders': {'folder': '.history/merge-orders', 'commands': {'promote': '/promote',
                                                                                'bugfix': '/bugfix'}},
@@ -222,8 +239,11 @@ class PromotionFixes(unittest.TestCase):
         last = self.commit(path, 'fix: the rate')
         self.assertIn('is not proven', self.cmds(1, 'promote', 'main', 'acme'))
         self.cmds(0, 'prove', work, last, '--test', 'grep -q rate=3 rates.txt')
+        self.write(self.top, 'gh.log.fail', '')
         said = self.cmds(0, 'promote', 'main', 'acme')
         self.assertIn(f'on the version commit {made[:7]}: fix: the rate', said)
+        self.assertIn('attention: no GitHub release of v1.1.0 in projects/acme: no git remote points to', said)
+        self.assertIn('promotion done', said)
         self.assertEqual([self.at(name) for name in ('main', 'qa', 'developer', 'v1.1.0')], [last] * 4)
         self.cmds(0, 'close', work)
 
@@ -296,7 +316,7 @@ class RootPromotionFixes(PromotionFixes):
         super().setUp()
         self.root = self.src
         os.makedirs(os.path.join(self.src, 'bin'))
-        for name, text in (('flow.py', FLOW), ('none.py', ''), ('root-version.py', ROOT_VERSION)):
+        for name, text in (('flow.py', FLOW), ('none.py', ''), ('root-version.py', ROOT_VERSION), ('gh.py', GH)):
             self.write(self.src, f'bin/{name}', text)
         for target, rate in (('qa', 3), ('main', 4)):
             self.write(self.src, f'bin/plan-{target}.sh', f'#!/usr/bin/env bash\ngrep -q rate={rate} "$1/rates.txt"\n')
@@ -328,11 +348,18 @@ class RootPromotionFixes(PromotionFixes):
         self.assertIn(f'on the version commit {made[:7]}: fix: the rate', said)
         self.assertEqual([self.at(name) for name in (*branches, tag)], [last] * (len(branches) + 1))
         self.cmds(0, 'close', work)
+        return said
 
     def test_a_fix_in_qa_then_in_main(self):
         """qa and developer take the version commit and its fix; then main, qa and developer take those of main."""
         self.promoted('qa', 'v1.1.0-rc.1', 3, ('developer', 'qa'))
-        self.promoted('main', 'v1.1.0', 4, ('main', 'qa', 'developer'))
+        self.assertFalse(os.path.exists(self.gh))
+        said = self.promoted('main', 'v1.1.0', 4, ('main', 'qa', 'developer'))
+        self.assertIn('v1.1.0 on GitHub https://example.com/releases/v1.1.0', said)
+        with open(self.gh, encoding='utf-8') as handle:
+            made = [json.loads(line) for line in handle][-1]
+        self.assertEqual(made[:6], ['release', 'create', 'v1.1.0', '--verify-tag', '--title', 'v1.1.0'])
+        self.assertIn('- The rate is 4.', made[-1])
 
 
 class RootFixes(unittest.TestCase):
@@ -362,6 +389,28 @@ class RootFixes(unittest.TestCase):
         for wrong in ({'changed': 'records/requests/index.json\n'}, {'code': 1, 'said': ''}):
             with self.assertRaises(release_basics.Exit):
                 self.judged(**wrong)
+
+
+class ReleaseNotes(unittest.TestCase):
+    """The notes of a GitHub release and the changelog of its tag (github_release)."""
+
+    def test_the_sections_of_a_publication(self):
+        """The section of the tag, then those published within it; no other; none for a version the text lacks."""
+        text = ('# Changelog\n\n## [Unreleased]\n\n- Later.\n\n## [1.2.0] - 2026-12-02\n\n- New.\n\n'
+                '## [1.1.9] - 2026-12-02\n\nPublished within v1.2.0.\n\n- Older.\n\n'
+                '## [1.1.0] - 2026-12-01\n\n- Old.\n')  # fmt: skip
+        self.assertEqual(github_release.notes(text, 'v1.2.0'),
+                         '## [1.2.0] - 2026-12-02\n\n- New.\n\n## [1.1.9] - 2026-12-02\n\nPublished within v1.2.0.'
+                         '\n\n- Older.')  # fmt: skip
+        self.assertEqual(github_release.notes(text, 'v3.0.0'), '')
+
+    def test_the_changelog_of_a_tag(self):
+        """By the series of the tag; an item's own; none for a series the profile does not name."""
+        own = {'v': 'product/CHANGELOG.md'}
+        self.assertEqual(github_release.changelog_of(own, 'v1.2.0'), 'product/CHANGELOG.md')
+        self.assertIsNone(github_release.changelog_of(own, 'vm1.2.0'))
+        self.assertEqual(github_release.changelog_of({'': 'CHANGELOG.md'}, '1.2.0'), 'CHANGELOG.md')
+        self.assertEqual(github_release.changelog_of({'': 'CHANGELOG.md'}, 'export/v1.2.0'), 'export/CHANGELOG.md')
 
 
 if __name__ == '__main__':

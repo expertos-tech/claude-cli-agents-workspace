@@ -86,6 +86,7 @@
       },
       "pull_request": ["gh"],
       "pull_request_to": ["main"],
+      "github_release": {"run": ["gh"], "changelogs": {"": "CHANGELOG.md"}},
       "fix": {
         "down": [
           "python3", "-I", "-B", "{command}/lib/down_version.py", "down", "--bugfix", "{root}/scripts/flow-bugfix.py",

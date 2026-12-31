@@ -147,9 +147,10 @@ The flow probe, temporary, for every operation of its table this skill performs 
    (the cycle close is no way down of a fix); `bash scripts/caw-work.sh prove <work>-to-<lower> <sha>`, then
    `promote main <work> <sha>` of step 7 again, which publishes it and closes what is left, until
    `closing check: passed`. Then `bash scripts/caw-work.sh close` each work.
-9. The GitHub release of a product version only as `.claude/rules/security.md` "Mapping" says, with every section of
-   `workspace/CHANGELOG.md` this publication released (the tagged one and those `Published within` it) as its notes.
-   A fresh installation (`install.sh`) picks up the new `vX.Y.Z`.
+9. The GitHub release: the command of step 7 already made it, for a product version (`vX.Y.Z`; the maintenance's
+   `vmX.Y.Z` gets none), with every section of `workspace/CHANGELOG.md` this publication released (the tagged one and
+   those `Published within` it) as its notes; its `release:` line goes in the closing board. An `attention:` line in its
+   place goes in `Pending:` with its command, which the owner decides to run (`gh release` asks). A fresh installation (`install.sh`) picks up the new `vX.Y.Z`.
 10. The closing board as the product's step 7, `PROMOTED: <tags> → main (<sha>)`, adding in `Verified:` the fixtures
     and in `Commits:` the cycle close.
 

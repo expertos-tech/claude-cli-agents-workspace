@@ -18,6 +18,7 @@ import sys
 
 from down_paths import close_slug, conflict_in, stopped_down, waiting_steps, way_down_paths
 from down_steps import run_down
+from github_release import releases
 from release_basics import TIMEOUT, Exit, captured, fetch, git, refuse, remote_tip, rev, shows, today
 from release_closing import session_closing
 from release_fix import changelog_entries, data_root_untouched, route
@@ -264,6 +265,8 @@ def session_publish(ctx, argv, target, work, sha):
                                  seen=lines)  # fmt: skip
     if code == 0 and not pending:
         print(f'promotion done: {" ".join(tags)} at {commit[:12]} ({work})')
+        if target == 'main':
+            releases(ctx, [(work, root, ' '.join(tags))])
         session_closing(ctx, work, target, ' '.join(tags), commit)
     elif code == 0:
         return left_pending(f'promotion to {target}')

@@ -115,7 +115,9 @@ Commands:
   promote main <project>... [--lock <repo>=<command>]...
         Every logged version commit of main with its proof, its documents proven, each checked first, then published
         with the close of the cycle in the same atomic push (qa and developer onto the new tip of the branch above);
-        the requests reached move to qa and main; the order spent after the closing check.
+        the requests reached move to qa and main; the release of each tag made on GitHub, its notes the changelog's
+        sections published (a repository not there, or a gh that fails: an attention line with the command to make
+        it, the promotion stands); the order spent after the closing check.
   bugfix plan <work>
         Read only, after a fetch: what each repository of the fix of <work> publishes (its version on qa or main).
   bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]...
@@ -166,7 +168,8 @@ Commands:
   promote qa|main <work> <sha>
         The commit proven, its requests checked, published with its tags. To qa: developer and qa in one atomic push.
         To main: its candidate still the newest of qa and its documents proven, then qa and main with the close of
-        developer in one atomic push. The order spent after the closing check. A close that conflicts opens its
+        developer in one atomic push; then the release of the tag on GitHub, its notes the changelog's sections
+        published (one that fails: an attention line, the promotion stands). The order spent after the closing check. A close that conflicts opens its
         path <work>-to-<lower>, the merge started there: once committed and proven, the same command publishes it.
   bugfix plan <work>
         The version of the fix of <work> written in its path (its changelogs released, its tags recorded): the session

@@ -87,6 +87,7 @@
       ],
       "adopt": ["python3", "-I", "{root}/workspace/scripts/flow-adopt.py"],
       "pull_request": ["gh"],
+      "github_release": {"run": ["gh"], "changelogs": {"v": "workspace/CHANGELOG.md"}},
       "who": "the owner",
       "fix": {
         "down": [
