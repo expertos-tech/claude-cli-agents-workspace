@@ -131,9 +131,6 @@ Why: the change of when the mutation runs. Covers: BR-1, BR-5, AC-1, AC-6.
 - Decisions: the errors of `ng test` run two at a time. Under it a cancelled run sometimes never ended (2 of 6), so the
   reporter ends the process. The test files one after the other were tried for the runner of Node and dropped: 28 s
   instead of 1.8 s for an error that survives.
-- Pending: the owner's run, in a terminal, of three tests of `test_tests.List` that the git facade of a session refuses
-  (they commit on a `developer` of their own): `test_an_error_no_test_sees_needs_an_answer`,
-  `test_a_better_test_sees_the_error`, `test_a_tool_that_breaks_holds_no_work`. The step is not done before it.
 - Warnings: W-1, jest and Karma do not stop at the first test that fails: accept, by the owner. AC-4 stays not met by
   these two, a limit of the tools.
 - Review: on fc0d4210, the resolution of 0022f7ea and 58d1f993..4e2680cb. The qa, in four rounds, found no stop in
@@ -141,6 +138,10 @@ Why: the change of when the mutation runs. Covers: BR-1, BR-5, AC-1, AC-6.
   reviewer approved with no finding.
 - Tests: from the root, `bash scripts/caw-work.sh run <work> --level 1 -- bash
   components/scripts/execution-flow/test-execution-flow.sh --tmp tmp/eflow test_tests.KindsOfProject`: passed.
+  In the owner's terminal, since the git facade of a session refuses their commits on a `developer` of their own, with
+  `AIWP_COMPONENTS` set: `test_tests.List`, its
+  `test_an_error_no_test_sees_needs_an_answer`, `test_a_better_test_sees_the_error` and
+  `test_a_tool_that_breaks_holds_no_work`: passed on 62118e16.
 - Next step must know: an error ended by time counts as seen by a test (`put` of `config.json`), so a busy machine can
   hide a survivor of a command; not changed here. A test that starts the code further than one import away leaves
   errors with no coverage, which count as survivors. The message of 58d1f993 describes the first form, replaced by the
