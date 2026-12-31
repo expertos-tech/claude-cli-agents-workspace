@@ -404,6 +404,12 @@ class ReleaseNotes(unittest.TestCase):
                          '\n\n- Older.')  # fmt: skip
         self.assertEqual(github_release.notes(text, 'v3.0.0'), '')
 
+    def test_the_wrapped_lines_of_the_notes(self):
+        """A wrapped item is one line; headings, items and a fenced block keep theirs."""
+        lines = ['## [1.2.0]', '', 'One', 'two.', '- An item', '  that wraps.', '  - Inner.', '```', 'a', 'b', '```']
+        joined = ['## [1.2.0]', '', 'One two.', '- An item that wraps.', '  - Inner.', '```', 'a', 'b', '```']
+        self.assertEqual(github_release.unwrapped(lines), joined)
+
     def test_the_changelog_of_a_tag(self):
         """By the series of the tag; an item's own; none for a series the profile does not name."""
         own = {'v': 'product/CHANGELOG.md'}

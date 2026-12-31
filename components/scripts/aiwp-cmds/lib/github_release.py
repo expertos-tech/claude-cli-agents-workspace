@@ -23,12 +23,29 @@ import subprocess
 from release_basics import TIMEOUT, git
 
 VERSION = re.compile(r'\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$')
+# A line that starts a block of its own, never the rest of the paragraph or item above it.
+BLOCK = re.compile(r'\s*(?:[-*+]\s|\d+[.)]\s|#|>|\||```|~~~|$)')
 SECTION = re.compile(r'^##\s+\[?(\d+\.\d+\.\d+[^\]\s]*)\]?')
+
+
+def unwrapped(lines):
+    """The lines with each wrapped paragraph or item joined into one: GitHub shows a line break of a release's notes as
+    a break, which the changelog's wrapping is not. A fenced block stays as it is."""
+    out, fenced, joins = [], False, False
+    for line in lines:
+        fence = line.lstrip().startswith(('```', '~~~'))
+        if joins and not fenced and not BLOCK.match(line):
+            out[-1] = f'{out[-1].rstrip()} {line.strip()}'
+            continue
+        out.append(line)
+        fenced = fenced != fence
+        joins = not fence and bool(line.strip()) and not line.lstrip().startswith(('#', '|'))
+    return out
 
 
 def notes(text, tag):
     """The sections of a changelog a publication released: the one of the tag's version, then each older one that says
-    it was published within the tag; '' when the changelog has no section of that version."""
+    it was published within the tag, their wrapped lines joined; '' when the changelog has no such version."""
     number = VERSION.search(tag)
     sections, name = [], None
     for line in text.splitlines():
@@ -40,7 +57,7 @@ def notes(text, tag):
             sections[-1][1].append(line)
     own = [lines for name, lines in sections if number and name == number.group()]
     within = [lines for name, lines in sections if name and f'Published within {tag}.' in lines]
-    return '\n\n'.join('\n'.join(lines).strip() for lines in [*own, *within]) if own else ''
+    return '\n\n'.join('\n'.join(unwrapped(lines)).strip() for lines in [*own, *within]) if own else ''
 
 
 def changelog_of(changelogs, tag):
