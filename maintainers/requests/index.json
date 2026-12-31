@@ -5952,7 +5952,7 @@
       "repos": [
         {
           "name": "claude-cli-agents-workspace",
-          "sha": "c879692bedd9503e57b75954745c839afe3a3a28"
+          "sha": "10d23928cb6412dac96828477dcd7cd84c17aaaf"
         }
       ],
       "steps": [
