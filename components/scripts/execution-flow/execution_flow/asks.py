@@ -24,7 +24,7 @@ import re
 from . import contradictions
 from .config import any_of, section
 from .machine import as_list
-from .several import ASK, HOW, NEVER, many
+from .several import ASK, HOW, PRINTED, many
 from .side import git, not_clean, said
 
 LISTS = section('asks')
@@ -191,7 +191,7 @@ def not_read_back(side, run):
     dirty = '\n'.join(filter(None, map(not_clean, data['clones'])))
     if dirty:
         return dirty
-    given = dict(plain(one).partition(ARROW)[::2] for one in many(data.get('delivered', []), NEVER))
+    given = dict(plain(one).partition(ARROW)[::2] for one in many(data.get('delivered', []), PRINTED))
     # entering the step is the end of the one before; the record keeps whole seconds
     began = run['history'][-1]['at'] if run.get('history') else run['started']
     since = datetime.datetime.fromisoformat(began.replace('Z', '+00:00')).replace(microsecond=0)
@@ -207,7 +207,8 @@ def not_read_back(side, run):
     for what in waiting(data):
         line = given.get(what, '')
         if not line:
-            return f'nothing shows "{what}": "{what}{ARROW}<the line the command that read it back printed>"'
+            shown = f'"{what}{ARROW}<the line the command that read it back printed>"'
+            return f'nothing shows "{what}": {shown}: {HOW}'
         if len(line) < LISTS['shortestLine'] or not any(printed(side, one, line) for one in reads):
             return f'no command that read "{what}" back, from this commit and since this step began, printed "{line}"'
     return ''

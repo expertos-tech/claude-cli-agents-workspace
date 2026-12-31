@@ -119,6 +119,12 @@
     [["request", "add-export"], "add-export"],
     [["merge", "--", ""], ""]
   ],
+  "what_ran_and_failed_does_not_only_wait": [
+    [[], [], false, true],
+    [["e1"], [], false, true],
+    [["e1"], ["e1"], false, false],
+    [[], [], true, false]
+  ],
   "the_others_pass_and_its_line_was_printed": [
     ["a", "", ""],
     ["a", "b did not pass", "b did not pass"],
@@ -151,6 +157,8 @@
     ["x {path} && y", "\"&&\""],
     ["x {path}; y", ";"],
     ["x {path} > a", "\">\""],
+    ["x < {path}", "\"<\""],
+    ["x {path} & y", "\"&\""],
     ["~/bin/x {path}", "~/bin/x"],
     ["x -v ~/.npmrc:/n {path}", "~/.npmrc"],
     ["CI=1 x {path}", "env NAME=value"],
@@ -170,35 +178,35 @@
     ["a.ts => a.spec.ts; b.ts => none: a sample; nobody reads it", ["a.ts => a.spec.ts", "b.ts => none: a sample; nobody reads it"]],
     ["web: a.ts => x; api: b.cs => y", ["web: a.ts => x", "api: b.cs => y"]],
     [["a => none: x", "b => none: y; c => none: z"], ["a => none: x", "b => none: y", "c => none: z"]],
-    ["a.ts => none: a note\nof two lines", ["a.ts => none: a note\nof two lines"]]
+    ["a.ts => none: a note\nof two lines", ["a.ts => none: a note\nof two lines"]],
+    ["a.ts => none: a note\nof x and y => z", ["a.ts => none: a note\nof x and y => z"]]
   ],
   "several_asks_in_one_value": [
     ["1 => test: npm test; 2 => none: x; y", ["1 => test: npm test", "2 => none: x; y"]],
     ["deploy the site => deliver: the site\n2 => none: x", ["deploy the site => deliver: the site", "2 => none: x"]],
+    ["1 => none: x\nstop; then deploy => deliver: y", ["1 => none: x", "stop; then deploy => deliver: y"]],
     ["1 => test: a => b; c", ["1 => test: a => b; c"]]
   ],
   "what_was_printed_stays_whole": [
     ["acme-ui => 1.0; web => test: done", ["acme-ui => 1.0; web => test: done"]],
     ["a => 1\nb => 2", ["a => 1", "b => 2"]]
   ],
-  "a_line_that_made_a_test": [
-    ["N {root} ", "N web npm ci", false, {"root": "web"}],
-    ["N -v ./{root}:/w -w /{root} ", "N -v ./web:/w -w /web npm ci", false, {"root": "web"}],
-    ["N -v ./{root}:/w -w /{root} ", "N -v ./web:/w -w /api npm ci", false, null],
-    ["x {path}", "x 'web/a b.ts'", true, {"path": "web/a b.ts"}],
-    ["x {path}", "x a.ts --only y", true, null],
-    ["x {path}", "y a.ts", true, null]
-  ],
   "the_line_that_failed_needs_another": [
     [["tool:node => A {root}"], ["tool:node => A {root}"], "is the line that failed"],
     [["tool:node => A {root}"], ["tool:node => B {root}"], ""],
     [["web => x {path}"], ["web/ => x {path}"], "is the line that failed"],
-    [["web => x {path}"], ["web => y {path}"], ""]
+    [["web => x {path}"], ["web => y {path}"], ""],
+    [["web => x {path}"], [". => y {path}"], "is the line that failed"]
   ],
   "it_is_found_from_the_tests_that_failed": [
     [["N web npm ci"], ["tool:node"], ["tool:node => N {root}"]],
-    [["x src/a.ts"], ["web/src/a.ts"], ["web => x {inside}"]],
+    [["N web npm run lint"], ["tool:node"], ["tool:node => N {root}"]],
+    [["N web npm run build"], ["tool:node"], ["tool:node => N {root}"]],
+    [["x src/a.ts"], ["web/src/a.ts"], ["web/ => x {inside}"]],
+    [["N web npx jest src/a.ts"], ["api/src/a.ts"], ["api => N web npx jest {inside}"]],
+    [["z lib/a.ts"], ["lib/a.ts"], [". => z {path}"]],
     [["python3 test_a.py"], [], []],
+    [["not in the list"], [], []],
     [["N web npm ci", "python3 test_a.py"], ["tool:node"], ["tool:node => N {root}"]]
   ],
   "a_runner_of_the_whole_suite": [
@@ -632,6 +640,7 @@
   "nothing_is_delivered_before": ["list-tests", "commit"],
   "it_is_read_back": [
     [{}, "acme-ui 1.4.0-rc.1 in the feed => acme-ui 1.4.0-rc.1", ""],
+    [{}, [], "one --set of the same name for each line, or one value with a line each"],
     [{}, [], "nothing shows"],
     [{}, "acme-ui 1.4.0-rc.1 in the feed => acme-ui 1.4.0-rc.2", "no command that read"],
     [{}, "acme-ui 1.4.0-rc.1 in the feed => 1.", "no command that read"],

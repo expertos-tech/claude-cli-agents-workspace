@@ -124,7 +124,14 @@ def items_of(known, tests, lines, read):
             missing.add('tool:' + kind['tool'])
             continue
         makes = os.path.join(root, tool['makes'])
-        installs[install] = {'step': 'install', 'test': install, 'paths': [manifest], 'makes': makes, 'after': []}
+        installs[install] = {
+            'step': 'install',
+            'test': install,
+            'paths': [manifest],
+            'tool': kind['tool'],
+            'makes': makes,
+            'after': [],
+        }
         kept = {
             name: os.path.join(root, tool[name].replace('{id}', name_of)) for name in ('config', 'report', 'leaves')
         }

@@ -17,11 +17,11 @@ import shlex
 
 from .config import any_of, section
 from .projects import TOOL
+from .several import HOW
 
 UNKNOWN = '<the project test runner> '
 LINE = re.compile(r'(?P<folder>\S+) => (?P<command>\S.*)', re.DOTALL)
 FILE = re.compile(r'\{(path|inside|name)\}')
-PLACE = re.compile(r'\\\{(path|inside|name|root)\\\}')  # of a command, escaped
 SHELL = section('shell')
 
 
@@ -29,7 +29,7 @@ def parse(line):
     """(folder, command) of a line; ValueError when it is no runner of one file."""
     found = LINE.fullmatch(line.strip())
     if not found:
-        raise ValueError(f'"{line}" is not "<folder> => <command>"')
+        raise ValueError(f'"{line}" is not "<folder> => <command>": {HOW}')
     if found['folder'].startswith(TOOL):
         return found['folder'], found['command']
     if not FILE.search(found['command']):
@@ -37,38 +37,27 @@ def parse(line):
     return os.path.normpath(found['folder']), found['command']
 
 
+def nearest(path, runners):
+    """The runner of a file, (folder, command): the one of the nearest folder; None when none has it."""
+    held = [one for one in runners if one[0] == '.' or path.startswith(one[0] + '/')]
+    return max(held, key=lambda one: 0 if one[0] == '.' else len(one[0]), default=None)
+
+
 def command_of(test, runners):
     """The command of a test: as it is, or by its runner; None when no runner has its folder."""
     if not test.startswith(UNKNOWN):
         return test
     path = test[len(UNKNOWN) :]
-    held = [one for one in runners if one[0] == '.' or path.startswith(one[0] + '/')]
-    if not held:
+    found = nearest(path, runners)
+    if not found:
         return None
-    folder, command = max(held, key=lambda one: 0 if one[0] == '.' else len(one[0]))
+    folder, command = found
     values = {
         'path': path,
         'inside': os.path.relpath(path, folder),
         'name': re.sub(r'\.[^/]*$', '', os.path.basename(path)),
     }
     return FILE.sub(lambda found: shlex.quote(values[found[1]]), command)
-
-
-def made_by(command, test, whole=False):
-    """What the places of a command hold in a test it made, {} when it has none; None when it did not make it. whole:
-    all of the test, not only its beginning."""
-    seen = []
-
-    def place(found):
-        """A place: a word, inside quotes or not; its name once, since one place is the same everywhere."""
-        if found[1] in seen:
-            return f'(?P={found[1]})'
-        seen.append(found[1])
-        return rf"(?P<{found[1]}>'(?:[^']|'\"'\"')*'|[^\s']+?)"
-
-    pattern = re.compile(PLACE.sub(place, re.escape(command)), re.DOTALL)
-    found = pattern.fullmatch(test) if whole else pattern.match(test)
-    return found and {name: ''.join(shlex.split(value)) for name, value in found.groupdict().items()}
 
 
 def words_for_a_shell(command):

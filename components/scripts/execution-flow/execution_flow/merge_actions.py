@@ -13,6 +13,7 @@ from .machine import as_list
 from .request_actions import (
     allowed_barred,
     clone_clean,
+    find_waiting,
     find_wrong_line,
     keep_allowed,
     proofs_valid,
@@ -314,6 +315,7 @@ ACTS = {
     'bring-base': bring_base,
     'list-tests': list_tests,
     'find-wrong-line': find_wrong_line,
+    'find-waiting': find_waiting,
     'save-runner': save_runner,
     'save-proofs': save_proofs,
     'save-answers': save_answers,

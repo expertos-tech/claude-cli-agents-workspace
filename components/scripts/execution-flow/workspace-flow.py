@@ -165,7 +165,6 @@ def run_prove(side, words):
         return 1
     else:
         say = [f'barred={item["test"]}' for item in barred] + [f'refusal={item["line"]}' for item in barred]
-        say += [f'waiting={test}' for test in found['waiting']]
         answer = 'barred' if barred else 'passed'
     if run['skill'] == 'merge':
         say += [f'broken={line}' for line in found['not-mutated']]

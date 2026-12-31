@@ -222,14 +222,14 @@ def choose(options):
         if not kept:
             skip.append({'test': test, 'why': '; '.join(left)})
             continue
-        named, test = test, test_runners.command_of(test, runners)
+        named, test, tool = test, test_runners.command_of(test, runners), ''
         if test is None:
             of_kind, missing = known.test(named[len(test_runners.UNKNOWN) :])
             tools |= missing
             if not of_kind:
                 no_runner += [] if missing else [path]
                 continue
-            test = of_kind[0]['test']
+            test, tool = of_kind[0]['test'], of_kind[0]['tool']
         paths = sorted({*kept, path} - {''})
         for source in {*paths} & {*changed} if path else ():
             tests_of.setdefault(source, set()).add(path)
@@ -244,7 +244,7 @@ def choose(options):
                 }
             )
             continue
-        item = {'test': test, 'path': path, 'paths': paths, 'why': why, 'seconds': ledger.seconds(test)}
+        item = {'test': test, 'path': path, 'paths': paths, 'why': why, 'seconds': ledger.seconds(test), 'tool': tool}
         # a suite that is all new changed whole, and one asked for is asked for whole: it runs whole
         if path and not by_ask and changes.get(path) != 'A' and selection.is_suite(options.repo, path):
             item['suite'] = [name for name in kept if any_of(LISTS['files']).search(os.path.basename(name))]

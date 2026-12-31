@@ -260,10 +260,16 @@
       "who": "ai",
       "do": "One call of prove installs what is missing, runs the lint, the build and all these tests, keeps each result and goes on by itself to the next step: give it a timeout of 600000, or run it in the background when time says more than 500 s. Call it again if it was cut: what passed does not run again. It leaves only the tests of suites, which never run whole: run each by run-test with the names of the cases of what changed, then prove again.",
       "allows": { "prove": null, "run-test": "tests" },
-      "results": { "passed": "commit", "failed": "fix", "barred": "ask-barred" },
+      "results": { "passed": "commit", "failed": "fix", "barred": "find-waiting" },
       "needs": { "failed": ["failures", "message"], "barred": ["barred", "refusal"] },
       "proof": { "passed": "tests-recorded", "barred": "tests-barred" },
       "clears": ["barred", "refusal", "waiting"]
+    },
+    "find-waiting": {
+      "who": "program",
+      "do": "Find the tests that wait for a barred one.",
+      "results": { "found": "ask-barred" },
+      "saves": ["waiting"]
     },
     "ask-barred": {
       "who": "person",
@@ -294,7 +300,7 @@
       "results": {
         "fixed": "find-failed",
         "runner-wrong": "find-wrong-line",
-        "barred": "ask-barred",
+        "barred": "find-waiting",
         "need-person": "ask-person"
       },
       "needs": { "barred": ["barred", "refusal"] },
@@ -311,7 +317,7 @@
       "who": "ai",
       "do": "One call of prove runs only the tests that failed, and goes on by itself.",
       "allows": { "prove": null, "run-test": "failures" },
-      "results": { "passed": "list-tests", "failed": "fix", "barred": "ask-barred" },
+      "results": { "passed": "list-tests", "failed": "fix", "barred": "find-waiting" },
       "needs": { "failed": ["failures", "message"], "barred": ["barred", "refusal"] },
       "proof": { "passed": "tests-recorded", "barred": "tests-barred" },
       "clears": ["failures", "message", "barred", "refusal", "waiting"]

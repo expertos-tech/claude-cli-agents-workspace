@@ -91,7 +91,7 @@
       "who": "ai",
       "do": "One call of prove installs what is missing, runs the lint, the build and all these tests, keeps each result and goes on by itself to the next step: give it a timeout of 600000, or run it in the background when time says more than 500 s. Call it again if it was cut: what passed does not run again. With the tests passed, it puts small errors in the lines that changed, and each one no test fails with survived. It leaves only the tests of suites, which never run whole: run each by run-test with the names of the cases of what changed, then prove again.",
       "allows": { "prove": null, "run-test": "tests" },
-      "results": { "passed": "check", "failed": "fix", "barred": "ask-barred", "survived": "survivors" },
+      "results": { "passed": "check", "failed": "fix", "barred": "find-waiting", "survived": "survivors" },
       "needs": {
         "failed": ["failures", "message"],
         "barred": ["barred", "refusal"],
@@ -116,6 +116,12 @@
       "results": { "saved": "list-tests" },
       "saves": ["explained"],
       "clears": ["answers", "survivors"]
+    },
+    "find-waiting": {
+      "who": "program",
+      "do": "Find the tests that wait for a barred one.",
+      "results": { "found": "ask-barred" },
+      "saves": ["waiting"]
     },
     "ask-barred": {
       "who": "person",
@@ -146,7 +152,7 @@
       "results": {
         "fixed": "list-tests",
         "runner-wrong": "find-wrong-line",
-        "barred": "ask-barred",
+        "barred": "find-waiting",
         "need-person": "ask-person"
       },
       "needs": { "barred": ["barred", "refusal"] },

@@ -8,7 +8,7 @@ from . import asks, commit_message, contradictions, ending, next_request
 from .commit_message import sample
 from .config import any_of, section
 from .machine import as_list
-from .several import NEVER, many
+from .several import PRINTED, many
 from .side import SideError, git, not_clean, quoted, said, slug_of
 from .tests_of import (
     keep_proofs,
@@ -18,6 +18,7 @@ from .tests_of import (
     not_barred,
     not_passed,
     proofs_wrong,
+    ran_and_failed,
     runner_wrong,
     still_listed,
     waiting_for,
@@ -290,6 +291,11 @@ def save_proofs(side, run):
     return result('saved', learned=sorted({*run['data'].get('learned', []), *lines}))
 
 
+def find_waiting(side, run):
+    """The tests that wait for a barred one, whoever said it is barred."""
+    return result('found', waiting=waiting_for(side, run['data']['clones'], as_list(run['data']['barred'])))
+
+
 def leave_barred(side, run):
     """What the person goes on without, with what waits for it; the merge lists it again."""
     barred = as_list(run['data']['barred'])
@@ -366,7 +372,10 @@ def find_delivery(side, run):
     commit, and what the person saw there by themselves; what they asked for meanwhile is named first."""
     data = run['data']
     heads = ', '.join(git(clone, 'rev-parse', '--short=12', 'HEAD') for clone in data['clones'])
-    proven = [*as_list(data.get('proven', [])), *(f'{one} ({heads})' for one in many(data.get('delivered', []), NEVER))]
+    proven = [
+        *as_list(data.get('proven', [])),
+        *(f'{one} ({heads})' for one in many(data.get('delivered', []), PRINTED)),
+    ]
     if data.get('confirmed'):
         seen = f'{asks.ARROW}confirmed by the person: {data["confirmed"]}'
         proven += [one + seen for one in asks.waiting({**data, 'proven': proven})]
@@ -436,9 +445,11 @@ def catch_up(side):
     Git moves nothing over a file someone has open there."""
     custom = side.path(side.config['custom'])
     branch = git(custom, 'symbolic-ref', '-q', '--short', 'HEAD', check=False)
-    git(custom, 'fetch', '-q', 'origin', check=False)
-    done = side.run('git', '-C', custom, 'merge', '-q', '--ff-only', f'refs/remotes/origin/{branch}')
-    return said(done) if done.returncode else ''
+    for line in (['fetch', '-q', 'origin'], ['merge', '-q', '--ff-only', f'refs/remotes/origin/{branch}']):
+        done = side.run('git', '-C', custom, *line)
+        if done.returncode:
+            return said(done)
+    return ''
 
 
 def find_record(side, run):
@@ -561,12 +572,19 @@ def proofs_valid(_side, run):
 
 
 def tests_barred(side, run):
-    """Each barred test printed the line of the protection, and the others of the step passed or only wait for one."""
+    """Each barred test printed the line of the protection, and the others of the step passed, or only wait for one
+    and did not run."""
     names, given, clones = tests_of_step(run), as_list(run['data']['barred']), run['data']['clones']
     waiting = waiting_for(side, clones, given)
     unknown = [name for name in given if name not in names and not set(names) & set(waiting_for(side, clones, [name]))]
     if unknown:
         return f'not a test of this step: {", ".join(unknown)}'
+    failed = ran_and_failed(side, clones, waiting)
+    if failed:
+        return (
+            f'it ran on this content and did not pass, so it does not only wait: {", ".join(failed)}: failed, or '
+            'barred too, with the line it printed'
+        )
     others = [name for name in names if name not in given and name not in waiting]
     return not_barred(side, clones, given, as_list(run['data']['refusal'])) or not_passed(side, clones, others)
 
@@ -651,6 +669,7 @@ ACTS = {
     'save-asks': save_asks,
     'list-tests': list_tests,
     'find-wrong-line': find_wrong_line,
+    'find-waiting': find_waiting,
     'save-runner': save_runner,
     'save-proofs': save_proofs,
     'leave-barred': leave_barred,

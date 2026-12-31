@@ -1,5 +1,6 @@
 """The tests of the clones of a work, by flow-tests.py: what the flows of /request and /merge share."""
 
+import functools
 import json
 import os
 import subprocess
@@ -7,7 +8,7 @@ import sys
 
 from . import proof, test_runners, tests_config
 from .config import section
-from .ledger import Ledger
+from .ledger import Ledger, content_of
 from .projects import TOOL
 from .several import HOW
 from .side import SideError, said
@@ -205,24 +206,36 @@ def still_listed(side, clones, names):
     return True
 
 
+def ran_and_failed(side, clones, names):
+    """The tests of these that ran on the content of now and did not pass."""
+    ledger, found = Ledger(side.data), []
+    for name in names:
+        clone, test = unlabel(clones, name)
+        now = functools.partial(content_of, clone)
+        paths = last_items(side, clone).get(test, {}).get('paths', [])
+        if ledger.outputs(test, now) and not ledger.holding(test, paths, now):
+            found.append(name)
+    return found
+
+
 def lines_that_failed(side, clones, failures):
     """(what needs another line, as no_runner names it; the lines as they are) of the lines that say how the project
-    runs its tests and tools and made these failed tests."""
+    runs its tests and tools and made these failed tests: of each one, only the line that made it, by the last list."""
     names, lines = [], []
     for name in failures:
         clone, test = unlabel(clones, name)
+        item = last_items(side, clone).get(test, {})
         files = (side.path(side.config['testsConfig']), learned(side, clone))
         config = tests_config.of_project(files, project_of(clone))
-        for tool, command in config['tools'].items():
-            if test_runners.made_by(f'{command} ', test) is not None:
-                names.append(label(clones, clone, TOOL + tool))
-                lines.append(label(clones, clone, f'{TOOL}{tool} => {command}'))
-        for folder, command in config['runners'].items():
-            made = test_runners.made_by(command, test, whole=True)
-            if made is not None:
-                path = made.get('path') or os.path.join(folder, made.get('inside') or made.get('name', ''))
-                names.append(label(clones, clone, os.path.normpath(path)))
-                lines.append(label(clones, clone, f'{folder} => {command}'))
+        tool, path = item.get('tool', ''), item.get('path', '')
+        runners = {os.path.normpath(folder): folder for folder in config['runners']}
+        made = path and test_runners.nearest(path, [(one, config['runners'][runners[one]]) for one in runners])
+        if tool in config['tools']:
+            names.append(label(clones, clone, TOOL + tool))
+            lines.append(label(clones, clone, f'{TOOL}{tool} => {config["tools"][tool]}'))
+        elif made and test_runners.command_of(test_runners.UNKNOWN + path, [made]) == test:
+            names.append(label(clones, clone, path))
+            lines.append(label(clones, clone, f'{runners[made[0]]} => {made[1]}'))
     return list(dict.fromkeys(names)), list(dict.fromkeys(lines))
 
 

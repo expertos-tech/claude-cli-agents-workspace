@@ -310,6 +310,10 @@ class List(unittest.TestCase):
         self.price(10)
         found = self.prove(*options)
         self.assertEqual(self.steps(found), ['sh', 'awk', 'grep', ''])
+        of_tool = {
+            item.get('step', 'test'): bool(item['tool']) for item in proof.last_list(self.repo, self.data)['run']
+        }
+        self.assertEqual(of_tool, {'install': True, 'lint': True, 'build': True, 'test': False})
         found = self.prove(*options)
         self.assertEqual((found['passed'], found['already']), ([], 1))
         self.call('left', *options)
@@ -473,6 +477,8 @@ class Runners(unittest.TestCase):
         """A line that names no file is refused."""
         for line in cases('a_runner_of_the_whole_suite'):
             self.assertRaises(ValueError, test_runners.parse, line)
+        with self.assertRaisesRegex(ValueError, several.HOW):
+            test_runners.parse('npm test')
 
     def test_a_line_that_needs_a_shell(self):
         """It says the part and how to write it; what is quoted, or of a shell of its own, is accepted."""
@@ -481,6 +487,8 @@ class Runners(unittest.TestCase):
                 said = test_runners.needs_shell(command)
                 self.assertEqual(bool(said), bool(why))
                 self.assertIn(why, said)
+                if why and why != 'do not close':
+                    self.assertIn(test_runners.SHELL['instead'], said)
         said = tests_of.runner_wrong(['/w/a'], ['tool:node => N -v "$PWD/{root}:/w"'], ['tool:node'])
         self.assertIn('runs with no shell', said)
 
@@ -491,17 +499,11 @@ class Runners(unittest.TestCase):
                 self.assertEqual(several.many(value), found)
         for starts, table in (
             (several.ASK, 'several_asks_in_one_value'),
-            (several.NEVER, 'what_was_printed_stays_whole'),
+            (several.PRINTED, 'what_was_printed_stays_whole'),
         ):
             for value, found in cases(table):
                 with self.subTest(value=value):
                     self.assertEqual(several.many(value, starts), found)
-
-    def test_a_line_that_made_a_test(self):
-        """A place holds the same everywhere in it."""
-        for command, test, whole, places in cases('a_line_that_made_a_test'):
-            with self.subTest(command=command, test=test):
-                self.assertEqual(test_runners.made_by(command, test, whole), places)
 
     def test_the_line_that_failed_needs_another(self):
         """Another command, of the same folder or tool."""
@@ -660,8 +662,13 @@ class Own(unittest.TestCase):
     def test_a_failure_of_the_flow_itself(self):
         """It is said so, and never as one of the project, whatever the test printed before."""
         folder = tempfile.mkdtemp()
-        for said, own in (('flow-tests: x\nerror: [Errno 13] x', True), ('flow-tests: it ran no test', False)):
-            done = mock.Mock(returncode=2, stderr=said, stdout='')
+        crash = 'Traceback (most recent call last):\n  File "x"\nsubprocess.CalledProcessError: git'
+        for said, code, own in (
+            ('flow-tests: x\nerror: [Errno 13] x', 2, True),
+            (crash, 1, True),
+            ('flow-tests: it ran no test', 1, False),
+        ):
+            done = mock.Mock(returncode=code, stderr=said, stdout='')
             message = proof.judge(folder, folder, FREIGHT, done)[1]['message']
             self.assertEqual('the flow itself failed' in message, own)
 
