@@ -137,6 +137,17 @@ def not_clean(clone):
     return ''
 
 
+def unsettled(clones):
+    """What the clones hold that is not committed or not pushed, a line each, for who settles it; [] with nothing."""
+    lines = []
+    for clone in clones:
+        why = not_clean(clone)
+        if why:
+            lines += [why, *git(clone, 'status', '--porcelain').splitlines()]
+            lines += git(clone, 'log', '--format=not pushed: %h %s', 'HEAD', '--not', '--remotes=origin').splitlines()
+    return lines
+
+
 def slug_of(words):
     """Words as a part of a branch or of a file name."""
     return re.sub(r'[^a-z0-9]+', '-', words.lower()).strip('-')

@@ -156,7 +156,13 @@ a command works in the background: Claude Code calls the session back when it en
 - Where a step takes several lines `<x> => <y>` (`proofs`, `runner`, `answers`, `asked`, `delivered`), the same `--set`
   comes once for each line, or one value holds a line each.
 - A failure of the flow itself (a file it cannot write) says so, and is never one to correct in the project.
+- A step starts, a step ends and a merge brings the base in only over what is committed. A file left loose goes to the
+  session, by name: it commits it, or writes it back, at `settle-clone`, and the flow goes on; at the end of a step it
+  goes back to the tests, the commit and the review. What is committed so belongs to the step that starts: its tests
+  are listed, from the branch the work goes into. A step already started is resumed with its work open.
 - The record of a step looks only at the file of the request: what other sessions have open in `custom/` is theirs.
+  The commands that move a request leave that folder as it is while something is open in it, so the flow brings it to
+  its remote before it reads which step comes next, what is left, and whether a merge may start.
 - What change-control finds wrong in a changed file (a dead link, a JSON that cannot be read) goes to the correction
   before any test.
 - Who reviews reads the change with `diff <token>`, which only reads: no `git` has to be allowed for that.

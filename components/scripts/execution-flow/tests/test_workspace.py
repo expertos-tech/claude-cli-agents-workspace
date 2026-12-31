@@ -450,6 +450,49 @@ class Behind(Workspace):
         self.assertTrue(request_actions.catch_up(self.side))
         git(custom, 'config', 'remote.origin.url', os.path.join(self.root, 'gone'))
         self.assertIn('gone', request_actions.catch_up(self.side))
+        git(custom, 'remote', 'remove', 'origin')
+        self.assertEqual(request_actions.catch_up(self.side), '', 'with no remote it is behind nothing')
+
+    def test_no_step_is_read_before_it_follows(self):
+        """Which step comes next, what is left of the request, and whether it may enter."""
+        done, asked = subprocess.CompletedProcess([], 1, 'step2', ''), []
+        items = {False: ('to-do', 'step1'), True: ('doing', 'step2')}
+
+        def item(_kind, _name):
+            """The request as the folder holds it: before it follows its remote, as it was."""
+            status, following = items['remote' in asked]
+            steps = [{'id': 'step1', 'status': 'done'}, {'id': 'step2', 'status': 'pending'}]
+            return {'item': {'status': status, 'path': 'x.md', 'steps': steps}, 'next': following}
+
+        def ask(*words):
+            """A command of the workspace, on the folder as it is."""
+            asked.append(' '.join(words[:2]))
+            return done if words[0] == 'index' else subprocess.CompletedProcess([], 0, '', '')
+
+        data = {'name': 'x', 'work': 'w', 'clones': []}
+        for actions, state, text, given in (
+            (request_actions, 'identify', 'x', ('result', 'name-doing')),
+            (request_actions, 'find-step', '', ('step', 'step2')),
+            (request_actions, 'start-step', '', ('result', 'started')),
+            (request_actions, 'finish-step', '', ('left', 'step2')),
+            (merge_actions, 'check-steps', '', ('why', 'step2\nbehind')),
+        ):
+            asked.clear()
+            with (
+                self.subTest(state=state),
+                mock.patch.object(self.side, 'item', side_effect=item),
+                mock.patch.object(self.side, 'ask', side_effect=ask),
+                mock.patch.object(request_actions, 'delivered_all'),
+                mock.patch.object(request_actions, 'next_of', return_value=''),
+                mock.patch.object(request_actions, 'catch_up', side_effect=lambda _side: asked.append('remote')),
+                mock.patch.object(
+                    merge_actions, 'catch_up', side_effect=lambda _side: asked.append('remote') or 'behind'
+                ),
+            ):
+                answer = actions.ACTS[state](self.side, {'text': text, 'data': data})
+                self.assertEqual({**answer['data'], 'result': answer['result']}[given[0]], given[1])
+                self.assertIn('remote', asked)
+                self.assertNotIn('index steps-left', asked[: asked.index('remote')])
 
 
 class Correction(Workspace):
@@ -1020,6 +1063,128 @@ class Instructions(Workspace):
             with mock.patch.object(self.side, 'works', return_value=[]):
                 found = request_actions.find_progress(self.side, {'data': given})
             self.assertEqual(found['data']['branch'], want)
+
+
+class Settle(Workspace):
+    """A clone with a loose change, where a step of the program needs it committed."""
+
+    def setUp(self):
+        """The clone on its work branch, pushed, with the commit of the branch it goes into."""
+        super().setUp()
+        clean = {'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_CONFIG_NOSYSTEM': '1'}
+        who = {f'GIT_{role}_{what}': 'acme' for role in ('AUTHOR', 'COMMITTER') for what in ('NAME', 'EMAIL')}
+        self.enterContext(mock.patch.dict(os.environ, {**clean, **who}))
+        os.makedirs(self.clone)
+        self.git('init', '-q', '-b', 'feat/free-freight')
+        self.commit('a.py', 'the freight')
+        self.git('update-ref', 'refs/remotes/origin/developer', 'HEAD')
+        self.data = {'work': 'w', 'clones': [self.clone], 'name': 'x', 'step': 'step2', 'repos': 'billing-api'}
+
+    def git(self, *words):
+        """A git command in the clone; what it prints."""
+        line = ['git', '-C', self.clone, *words]
+        return subprocess.run(line, capture_output=True, text=True, check=True).stdout.strip()
+
+    def loose(self, name):
+        """A file not committed."""
+        with open(os.path.join(self.clone, name), 'w', encoding='utf-8') as file:
+            file.write(name)
+
+    def commit(self, name, title, pushed=True):
+        """A file and its commit; the sha."""
+        self.loose(name)
+        self.git('add', '-A')
+        self.git('commit', '-q', '-m', title)
+        if pushed:
+            self.git('update-ref', 'refs/remotes/origin/feat/free-freight', 'HEAD')
+        return self.git('rev-parse', 'HEAD')
+
+    def act(self, actions, state, code=0):
+        """The answer of a step of the program whose command exits with a code; the calls of the command."""
+        done = subprocess.CompletedProcess([], code, '', 'refused: the reason of the command')
+        with (
+            mock.patch.object(self.side, 'ask', return_value=done) as ask,
+            mock.patch.object(self.side, 'base_of', return_value='developer'),
+            mock.patch.object(request_actions, 'delivered_all'),
+            mock.patch.object(request_actions, 'next_of', return_value=''),
+            mock.patch.object(merge_actions, 'git', return_value=''),
+        ):
+            return actions.ACTS[state](self.side, {'data': self.data}), ask.call_args_list
+
+    def test_what_is_loose_is_for_the_session(self):
+        """Its files and the commits not pushed are named; the same refusal with nothing loose is an error, as it is."""
+        for state, passed in (('start-step', 'started'), ('finish-step', 'recorded')):
+            with self.subTest(state=state):
+                with self.assertRaisesRegex(SideError, 'the reason of the command'):
+                    self.act(request_actions, state, 1)
+                self.loose('compose.yaml')
+                answer = self.act(request_actions, state, 1)[0]
+                self.assertEqual(answer['result'], 'unsettled')
+                self.assertIn('?? compose.yaml', answer['data']['unsettled'])
+                self.assertEqual(self.act(request_actions, state)[0]['result'], passed, 'the command decides')
+                os.remove(os.path.join(self.clone, 'compose.yaml'))
+        self.loose('compose.yaml')
+        self.assertEqual(self.act(request_actions, 'start-step', 3)[0]['result'], 'conflict')
+        sha = self.commit('compose.yaml', 'the network of the copy', pushed=False)
+        found = self.act(request_actions, 'start-step', 1)[0]['data']['unsettled']
+        self.assertEqual(found[1:], [f'not pushed: {self.git("rev-parse", "--short", sha)} the network of the copy'])
+
+    def test_the_merge_brings_nothing_over_it(self):
+        """The command that merges never runs, since git would mix a file the merge does not touch."""
+        self.assertEqual(self.act(merge_actions, 'bring-base')[0]['result'], 'updated')
+        self.loose('compose.yaml')
+        answer, calls = self.act(merge_actions, 'bring-base')
+        self.assertEqual((answer['result'], calls), ('unsettled', []))
+        self.assertIn('?? compose.yaml', answer['data']['unsettled'])
+
+    def test_only_a_commit_or_a_write_settles_it(self):
+        """In both flows; then the program tries again, and the person answers for what the session cannot judge."""
+        for name, back in cases('only_a_commit_or_a_write_settles_it'):
+            path = os.path.join(HERE, '..', 'flows', f'{name}.json')
+            whole, machine = flow.load(path), Machine(Store(self.side.data))
+            states = whole['states']
+            with self.subTest(flow=name):
+                self.assertEqual(states[back]['results']['unsettled'], 'settle-clone')
+                self.assertEqual(states['settle-clone']['allows'], {'write-clone': None, 'commit': None})
+                self.assertEqual(states['settle-clone']['results'], {'settled': back, 'need-person': 'ask-person'})
+                self.assertEqual(states['settle-clone']['proof'], {'settled': 'clone-clean'})
+                run = {**self.run_of, 'flow': path, 'visits': {}, 'history': [], 'step': 0, 'state': back}
+                machine._enter(whole, run, 'settle-clone')
+                for action in ('prove', 'run-test', 'step-start', 'publish'):
+                    self.assertRaises(Refused, machine.check, run['token'], action)
+                machine.check(run['token'], 'commit')
+                machine._leave(whole, run, 'need-person', {})
+                machine._leave(whole, run, 'answered', {})
+                self.assertEqual(run['state'], 'settle-clone')
+        self.assertEqual(flow.load(FLOW)['states']['finish-step']['results']['unsettled'], 'list-tests')
+        self.loose('compose.yaml')
+        for actions in (request_actions, merge_actions):
+            self.assertIn(self.clone, actions.PROOFS['clone-clean'](self.side, {'data': self.data}))
+
+    def test_what_settles_it_is_of_the_step(self):
+        """Its tests are listed and it is told, though it comes before the base; what earlier steps did is not."""
+        ended = self.commit('report.py', 'the currency')
+        first = {'id': 'step1', 'sha': [{'name': 'billing-api', 'sha': ended}, {'name': 'other', 'sha': 'f' * 40}]}
+        gone = {'id': 'step0', 'sha': [{'name': 'billing-api', 'sha': 'e' * 40}]}
+        run = {'data': self.data}
+
+        def of_step(base):
+            """The base of the lists, and the commits of the step made before its own."""
+            steps = [gone, first, {'id': 'step2', 'base': [{'name': 'billing-api', 'sha': base}]}]
+            with (
+                mock.patch.object(self.side, 'steps', return_value=steps),
+                mock.patch.object(self.side, 'base_of', return_value='developer'),
+            ):
+                return request_actions.bases(self.side, run)[self.clone], request_actions.starts(self.side, run)[
+                    self.clone
+                ][2]
+
+        self.assertEqual(of_step(ended), (ended, []))
+        base = self.commit('compose.yaml', 'the network of the copy')
+        self.commit('total.py', 'the total')
+        self.assertEqual(of_step(base), ('origin/developer', ['the network of the copy']))
+        self.git('update-ref', 'refs/remotes/origin/developer', base)
+        self.assertEqual(of_step(base), (base, []), 'of the branch it goes into')
 
 
 class Pushed(unittest.TestCase):

@@ -111,6 +111,14 @@ bash scripts/flow.sh done <token> runner-wrong
 bash scripts/flow.sh done <token> found --set runner="tool:node => bash scripts/node.sh --dir {root}"
 ```
 
+A file left not committed in a clone holds the start of a step and of a merge: the flow names it at `settle-clone`, where
+the session commits it, or writes it back as it was, and goes on:
+
+```sh
+bash scripts/flow.sh run <token> commit -- git -C <clone> commit -m "<message>"
+bash scripts/flow.sh done <token> settled
+```
+
 The person answers a request of release with `bash scripts/flow.sh free`, in a terminal. `hook <event>` is what
 `./execution-flow/hooks.json` calls.
 

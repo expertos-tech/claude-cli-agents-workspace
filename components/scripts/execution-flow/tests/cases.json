@@ -32,7 +32,12 @@
     [["-m", "fix(freight): free over 100", "-m", "- The rule of the owner", "-m", "[#automatic-agent-commit]", "-m", "Co-Authored-By: someone"], 2],
     [["-m", "fix: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "-m", "- The rule of the owner", "-m", "[#automatic-agent-commit]"], 1]
   ],
+  "only_a_commit_or_a_write_settles_it": [
+    ["request", "start-step"],
+    ["merge", "bring-base"]
+  ],
   "only_a_commit_runs_as_one": [
+    [["bash", "-c", "git -C x push"], true],
     [["git", "-C", "x", "add", "a b.md"], true],
     [["git", "-C", "x", "commit", "-m", "fix: no -n here", "--", "n.md"], true],
     [["git", "commit", "--no-edit"], true],

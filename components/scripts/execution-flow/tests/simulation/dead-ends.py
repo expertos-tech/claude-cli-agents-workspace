@@ -2,13 +2,14 @@
 """Replays, on the real commands of a throwaway workspace, the wrong answers of real sessions that once held a flow
 until the person released it: each one has to be corrected by the flow itself, with no release. No Docker, no network.
 
-Usage: python3 dead-ends.py <workspace> [lines|left|record]...    a workspace of build-workspace.sh, made for this
+Usage: python3 dead-ends.py <workspace> [lines|left|record|loose]...    a workspace of build-workspace.sh, made for this
 run, since it is changed; each replay alone, for one workspace each at the same time; none: all of them
 
   lines    how the project runs Node, written for a shell; then on a folder only read; in /request and in /merge; the
            install refused by a protection; several lines in one value; scripts/test.sh as the test asked for
   left     the person goes on with no proof of a barred install, nor of what waits for it
   record   the section of a step with a file of another session open in custom/, from the beginning
+  loose    a file not committed as the next step starts, as it ends and as /merge starts (after record)
 
 Exit: 0 every flow went on by itself; 1 one did not, with its last answer; 2 a usage error.
 """
@@ -250,9 +251,57 @@ def record(workspace):
     if '?? another-session.md' not in flow.git(custom, 'status', '--porcelain'):
         raise Stopped('the file of the other session was touched')
     print('PASSED record')
+    return flow
 
 
-REPLAYS = {'lines': lists_and_runner, 'left': barred_and_left, 'record': record}
+def append(clone, path, text):
+    """More text in a file of a clone, not committed."""
+    with open(f'{clone}/{path}', 'a', encoding='utf-8') as file:
+        file.write(text)
+
+
+def loose(workspace):
+    """A file changed between two steps, at the end of one and before the merge: the session commits it, and the flow
+    goes on. What was committed before the step started has its tests in the list of the step. The file of another
+    session stays open in custom/ meanwhile, and holds neither the next step nor the merge."""
+    clone = record(workspace).done('ready', 'end').data()['clones'][0]
+    append(clone, 'freight.py', '\n\nFREE_FROM = 100\n')
+    flow = Flow(workspace, 'request', 'report-currency', 'replay-record').at('show-progress')
+    flow.done('shown', 'ask-resume').done('resume', 'settle-clone')
+    if 'M freight.py' not in flow.said:
+        raise Stopped(f'the loose file is not named:\n{flow.said[-2500:]}')
+    flow.refused('settled', 'files not committed')
+    flow.commit(clone, 'feat(freight): the price that pays none')
+    flow.done('settled', 'read-stopped').done('read', 'implement')
+    append(clone, 'report.py', '\n\ndef last(orders):\n    return f"total: R$ {sum(orders.values()):.2f}"\n')
+    test = '\n    def test_last(self):\n        self.assertEqual(last({"b": 2, "a": 1}), "total: R$ 3.00")\n'
+    append(clone, 'test_report.py', test)
+    with open(f'{clone}/test_report.py', encoding='utf-8') as file:
+        write(clone, {'test_report.py': file.read().replace('import lines', 'import last, lines')})
+    if flow.data()['step'] != 'step2':
+        raise Stopped(f'the step is {flow.data()["step"]}, not step2: the folder of the requests is behind its remote')
+    flow.done('done', 'test')
+    for name in ('test_freight', 'test_report'):
+        if not any(name in one for one in flow.data()['tests']):
+            raise Stopped(f'{name} is not in the tests of the step: {flow.data()["tests"]}')
+    flow.prove('commit').commit(clone, 'feat(report): show the total')
+    flow.done('committed', 'review').done('approved', 'warnings').done('none', 'write-stopped')
+    with open(f'{workspace}/{flow.data()["request"]}', 'a', encoding='utf-8') as file:
+        file.write('\n---\n\n## Stopped — step2 — 2026-12-31\n\nCriteria: AC-2: proven, by the test of the report.\n')
+    flow.commit(f'{workspace}/custom', 'docs(requests): the stop of step2', 'commit-request')
+    flow.git(f'{workspace}/custom', 'push', '-q', 'origin', 'developer')
+    append(clone, 'freight.py', 'LIGHT = 1\n')
+    flow.done('written', 'test').prove('commit').commit(clone, 'feat(freight): the light order')
+    flow.done('committed', 'review').done('approved', 'warnings').done('none', 'write-stopped').done('written', 'close')
+    flow.done('ready', 'end')
+    append(clone, 'freight.py', 'HEAVY = 30\n')
+    flow = Flow(workspace, 'merge', session='replay-record').at('settle-clone')
+    flow.commit(clone, 'feat(freight): the heavy order')
+    flow.done('settled', 'changelog')
+    print('PASSED loose')
+
+
+REPLAYS = {'lines': lists_and_runner, 'left': barred_and_left, 'record': record, 'loose': loose}
 
 
 def main():

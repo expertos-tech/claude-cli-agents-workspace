@@ -9,7 +9,7 @@ from .commit_message import sample
 from .config import any_of, section
 from .machine import as_list
 from .several import PRINTED, many
-from .side import SideError, git, not_clean, quoted, said, slug_of
+from .side import SideError, git, not_clean, quoted, said, slug_of, unsettled
 from .tests_of import (
     answers_of_now,
     answers_wrong,
@@ -65,6 +65,8 @@ def identify(side, run):
     shown = side.item('request', name)
     if shown is None:
         return result('not-found', name=first) if not more or DATED.match(name) else result('text')
+    catch_up(side)
+    shown = side.item('request', name) or shown
     status = shown['item']['status']
     data = {'name': name, 'request': shown['item']['path'], 'status': status, 'type': shown['item'].get('type', 'feat')}
     data['repos'] = [repo['name'] for repo in shown['item'].get('repos', [])]
@@ -203,7 +205,9 @@ def start_over(side, run):
 
 
 def find_step(side, run):
-    """The first step not done; a request with one step is recorded here, with no life of a step."""
+    """The first step not done, as the remote has it; a request with one step is recorded here, with no life of a
+    step."""
+    behind = catch_up(side)
     shown = side.item('request', run['data']['name'])
     steps = shown['item'].get('steps', [])
     if not steps:
@@ -212,6 +216,7 @@ def find_step(side, run):
     if current is None:
         return result('all-done')
     data = {'step': current['id'], 'effort': current.get('effort', ''), 'profile': current.get('profile', [])}
+    data['behind'] = behind
     if len(steps) > 1:
         return result('step', **data)
     if current['status'] == 'pending':
@@ -220,26 +225,49 @@ def find_step(side, run):
 
 
 def start_step(side, run):
-    """The base brought in, and the step recorded as started."""
+    """The base brought in, and the step recorded as started. Refused, with nothing done: what is loose in the clones
+    is for the session to settle. A step already started goes on with its work open."""
     done = side.ask('step', 'start', run['data']['work'])
     if done.returncode == CONFLICT:
         return result('conflict', why=said(done))
     if done.returncode:
+        return held(run, done)
+    return result('started', behind=catch_up(side))
+
+
+def held(run, done):
+    """The answer of a step whose command was refused: the clones to settle; SideError when they hold nothing loose."""
+    loose = unsettled(run['data']['clones'])
+    if not loose:
         raise SideError(said(done))
-    return result('started')
+    return result('unsettled', unsettled=loose)
+
+
+def starts(side, run):
+    """Where the change of each clone starts: {clone: (the branch it goes into, the base of the current step or that
+    branch, the titles of the commits of the step made before its base)}. Those came after the last step done, as the
+    clone was settled for this one to start."""
+    data, given = run['data'], {}
+    steps = side.steps(data['name']) if data.get('step') and data.get('name') else []
+    for clone in data['clones']:
+
+        def shas(field, step, clone=clone):
+            """What the record of a step keeps of this clone."""
+            named = os.path.basename(clone).replace('--', '/')
+            return [one['sha'] for one in step.get(field, []) if one['name'].replace('--', '/') == named]
+
+        into = f'origin/{side.base_of(clone)}'
+        base = next((sha for step in steps if step['id'] == data['step'] for sha in shas('base', step)), into)
+        ended = [sha for step in steps for sha in shas('sha', step) if git(clone, 'cat-file', '-t', sha, check=False)]
+        line = ('log', '--reverse', '--no-merges', '--format=%s', base, '--not', into, *ended)
+        given[clone] = into, base, git(clone, *line, check=False).splitlines()
+    return given
 
 
 def bases(side, run):
-    """Where the change of each clone starts: the base of the current step, else the branch it goes into."""
-    clones, data = run['data']['clones'], run['data']
-    given = {clone: f'origin/{side.base_of(clone)}' for clone in clones}
-    if data.get('step') and data.get('name'):
-        step = next((step for step in side.steps(data['name']) if step['id'] == data['step']), {})
-        for base in step.get('base', []):
-            for clone in clones:
-                if os.path.basename(clone).replace('--', '/') == base['name']:
-                    given[clone] = base['sha']
-    return given
+    """The base of the current step in each clone; the branch it goes into with no step, or with commits of the step
+    before that base, which a list from it would leave out."""
+    return {clone: into if before else base for clone, (into, base, before) in starts(side, run).items()}
 
 
 def find_asks(side, run):
@@ -443,15 +471,22 @@ def ending_of(side, run):
     telemetry = ending.of_work(side, data['work'], '--since', run['started'])
     title = f'chore(requests): start {name}'
     probe = ending.moved(side, 'request', 'start', name, title) if data.get('status') == 'to-do' else ''
-    done = [title for clone, base in bases(side, run).items() for title in ending.made(clone, base)]
+    done = [
+        title
+        for clone, (_into, base, before) in starts(side, run).items()
+        for title in [*before, *ending.made(clone, base)]
+    ]
     board = ending.board('request', values, telemetry)
     return result('ready', board=board, probe=probe, made=done, earlier=ending.earlier(side, run), **names)
 
 
 def catch_up(side):
-    """The checkout of the requests at its remote, where the request is already in doing: '' when it is, else why not.
-    Git moves nothing over a file someone has open there."""
+    """The checkout of the requests at its remote, where every move of a request goes first: '' when it is, or has no
+    remote, else why not. The commands that move one leave it as it is while a file is open there, by any session; git
+    moves nothing over such a file."""
     custom = side.path(side.config['custom'])
+    if not git(custom, 'remote', check=False):
+        return ''
     branch = git(custom, 'symbolic-ref', '-q', '--short', 'HEAD', check=False)
     for line in (['fetch', '-q', 'origin'], ['merge', '-q', '--ff-only', f'refs/remotes/origin/{branch}']):
         done = side.run('git', '-C', custom, *line)
@@ -475,11 +510,16 @@ def find_record(side, run):
 
 
 def finish_step(side, run):
-    """The step recorded as done; what is left of the request. Never with a delivery nobody read back."""
+    """The step recorded as done; what is left of the request. Never with a delivery nobody read back. What is loose in
+    the clones goes back to the tests, the commit and the review first."""
     delivered_all(run)
-    side.must('step', 'done', run['data']['work'])
+    done = side.ask('step', 'done', run['data']['work'])
+    if done.returncode:
+        return held(run, done)
+    behind = catch_up(side)
     left = side.ask('index', 'steps-left', run['data']['name'])
-    return result('recorded', left=said(left) if left.returncode == 1 else '', next=next_of(side, run))
+    left = said(left) if left.returncode == 1 else ''
+    return result('recorded', left=left, behind=behind, next=next_of(side, run))
 
 
 def drop_request(side, run):

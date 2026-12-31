@@ -20,7 +20,15 @@
     "bring-base": {
       "who": "program",
       "do": "Bring the branch it goes into into the work.",
-      "results": { "updated": "changelog", "conflict": "resolve-conflict" }
+      "results": { "updated": "changelog", "conflict": "resolve-conflict", "unsettled": "settle-clone" },
+      "clears": ["unsettled"]
+    },
+    "settle-clone": {
+      "who": "ai",
+      "do": "The base comes in only over what is committed and pushed, so nothing loose is mixed with the merge (unsettled). It is a change of this work: commit it; what is not of the work, write it back as the last commit holds it. A commit not pushed: bash -c \"git -C <clone> push\", by the same command of the commit. need-person: a change you cannot judge, a new file that would have to be deleted, a push that is refused, a clone on no branch.",
+      "allows": { "write-clone": null, "commit": null },
+      "results": { "settled": "bring-base", "need-person": "ask-person" },
+      "proof": { "settled": "clone-clean" }
     },
     "resolve-conflict": {
       "who": "ai",

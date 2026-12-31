@@ -163,7 +163,15 @@
       "who": "program",
       "do": "Bring the base branch in and record the step as started.",
       "allows": { "step-start": null },
-      "results": { "started": "read-stopped", "conflict": "resolve-conflict" }
+      "results": { "started": "read-stopped", "conflict": "resolve-conflict", "unsettled": "settle-clone" },
+      "clears": ["unsettled"]
+    },
+    "settle-clone": {
+      "who": "ai",
+      "do": "The base comes in only over what is committed and pushed, so nothing loose is mixed with the merge (unsettled). It is a change of this work: commit it; what is not of the work, write it back as the last commit holds it. A commit not pushed: bash -c \"git -C <clone> push\", by the same command of the commit. need-person: a change you cannot judge, a new file that would have to be deleted, a push that is refused, a clone on no branch.",
+      "allows": { "write-clone": null, "commit": null },
+      "results": { "settled": "start-step", "need-person": "ask-person" },
+      "proof": { "settled": "clone-clean" }
     },
     "resolve-conflict": {
       "who": "ai",
@@ -478,7 +486,8 @@
       "who": "program",
       "do": "Record the step as done: never with a delivery nobody read back.",
       "allows": { "step-done": null },
-      "results": { "recorded": "ending" }
+      "results": { "recorded": "ending", "unsettled": "list-tests" },
+      "clears": ["unsettled"]
     },
     "update-draft": {
       "who": "ai",

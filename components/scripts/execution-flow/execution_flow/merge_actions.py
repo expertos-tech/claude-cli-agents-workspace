@@ -13,6 +13,7 @@ from .machine import as_list
 from .request_actions import (
     allowed_barred,
     answers_given,
+    catch_up,
     clone_clean,
     find_waiting,
     find_wrong_line,
@@ -27,7 +28,7 @@ from .request_actions import (
     tests_barred,
     tests_recorded,
 )
-from .side import SideError, git, not_clean, quoted, said, slug_of
+from .side import SideError, git, not_clean, quoted, said, slug_of, unsettled
 from .tests_of import PROGRAM, answers_of_now, learned, list_all, with_config
 
 ENTER = re.compile(r'gate --merge \S+ (?P<sha>[0-9a-f]{40})')
@@ -96,15 +97,22 @@ def find_work(side, run):
 
 
 def check_steps(side, run):
-    """Every step of the request is done."""
+    """Every step of the request is done, as the remote has them."""
+    behind = catch_up(side)
     if not run['data']['name'] or len(side.steps(run['data']['name'])) < 2:
         return result('ready')
     done = side.ask('index', 'steps-left', run['data']['name'])
-    return result('steps-left', why=said(done)) if done.returncode == 1 else result('ready')
+    if done.returncode != 1:
+        return result('ready')
+    return result('steps-left', why='\n'.join(filter(None, [said(done), behind])))
 
 
 def bring_base(side, run):
-    """The branch each clone goes into, brought into it."""
+    """The branch each clone goes into, brought into it, once none holds a loose change: git merge would refuse only one
+    it had to overwrite, and mix any other."""
+    loose = unsettled(run['data']['clones'])
+    if loose:
+        return result('unsettled', unsettled=loose)
     for clone in run['data']['clones']:
         name = side.name_of(clone)
         git(clone, 'fetch', '-q', 'origin')
