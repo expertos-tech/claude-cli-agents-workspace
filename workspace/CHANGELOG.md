@@ -4,6 +4,8 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+## [0.45.7] - 2026-12-31
+
 ### Fixed
 
 - A test that runs in Docker (`docker run`, `docker build`, `docker compose run`) runs in the test step of `/request`

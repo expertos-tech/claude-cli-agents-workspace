@@ -19,6 +19,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.47.8] - 2026-12-31
+
+### Product
+
+- Product v0.45.7 released: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
 ### Fixed
 
 - Product: a test that runs in Docker and stays in the clone runs in the test step of `/request` and `/merge`, and

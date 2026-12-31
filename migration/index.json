@@ -412,7 +412,16 @@
             "i18n/pt-BR/components/scripts/workbranch/tests/README.md"
           ],
           "id": "C-1",
-          "outcomes": {},
+          "outcomes": {
+            "developer": {
+              "at": "2026-12-31T05:06:59Z",
+              "outcome": "merged"
+            },
+            "qa": {
+              "at": "2026-12-31T05:06:59Z",
+              "outcome": "merged"
+            }
+          },
           "reason": null,
           "recordedAt": "2026-12-31T05:06:36Z",
           "repo": "claude-cli-agents-workspace",
@@ -588,6 +597,22 @@
             "summary": "a test of a flow that uses docker runs, or is asked about, and counts"
           },
           "event": "record C-1"
+        },
+        {
+          "at": "2026-12-31T05:06:58Z",
+          "event": "status published"
+        },
+        {
+          "at": "2026-12-31T05:06:59Z",
+          "event": "outcome C-1 qa merged"
+        },
+        {
+          "at": "2026-12-31T05:06:59Z",
+          "event": "outcome C-1 developer merged"
+        },
+        {
+          "at": "2026-12-31T05:06:59Z",
+          "event": "status done"
         }
       ],
       "lower": "qa",
@@ -598,7 +623,7 @@
           "guide": "2026-12-31-docker-tests-in-flow.md"
         }
       },
-      "status": "open",
+      "status": "done",
       "target": "main"
     }
   },
