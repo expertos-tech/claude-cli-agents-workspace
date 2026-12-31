@@ -21,10 +21,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- Product: a production right after a fix of qa closes developer in its first run; see
-  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-- Maintenance: `/caw-promote main` no longer needs a second run to bring developer to the version after a
-  `/caw-bugfix qa`.
+- Product: a production right after a fix of qa closes developer in its first run, and the sections a changelog
+  update numbered say the release that published them; see [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-promote main` no longer needs a second run after a `/caw-bugfix qa`, and the sections 0.48.0 to
+  0.51.1 of this changelog say `Published within vm0.51.3.`.
 
 ## [0.51.3] - 2026-12-31
 
@@ -58,12 +58,16 @@ Published within vm0.51.3.
 
 **A file left loose no longer holds a flow**.
 
+Published within vm0.51.3.
+
 - Product: a file left not committed no longer holds a step or a merge, and a request resumed with a file open in
   `custom/` takes the right step. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
 ## [0.51.0] - 2026-12-31
 
 **The errors put in the code during development**.
+
+Published within vm0.51.3.
 
 - Product: each step of `/request` puts errors in the code it changed, each error stops at its first failing test, and
   `/merge` puts them only where no result holds. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
@@ -73,6 +77,8 @@ Published within vm0.51.3.
 ## [0.50.0] - 2026-12-31
 
 **Ways back in the flow of /request and /merge**.
+
+Published within vm0.51.3.
 
 - Product: a wrong answer to a step of `/request` or `/merge` is corrected in the flow, with no release; a barred test
   no longer holds those waiting for it; several lines in one value. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
@@ -86,6 +92,8 @@ Published within vm0.51.3.
 
 **The GitHub release of a production**.
 
+Published within vm0.51.3.
+
 - Product: `/promote main` creates the GitHub release of the tag it published. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-promote main` creates the release of the product version `vX.Y.Z` only; the maintenance's `vmX.Y.Z`
@@ -94,6 +102,8 @@ Published within vm0.51.3.
 ## [0.48.0] - 2026-12-31
 
 **Fixes inside a promotion**.
+
+Published within vm0.51.3.
 
 - Product: a defect a promotion finds is fixed inside it, with its own changelog entry. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).

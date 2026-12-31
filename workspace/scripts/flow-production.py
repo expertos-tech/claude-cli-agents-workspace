@@ -561,11 +561,12 @@ class TagReads:
 
 
 def replaced_of(git, rev, version):
-    """(labels, prefix): the candidates a release of version on rev replaces (fv.replaced_candidates), and the
-    prefix of the repository's format."""
+    """(labels, prefix, since): the candidates a release of version on rev replaces (fv.replaced_candidates), the
+    prefix of the repository's format and the previous final version (fv.previous_final, None for none)."""
     reads = TagReads(git)
     fmt = fv.tag_format(reads.names(), gf.load_flow().versions)
-    return fv.replaced_candidates(reads, fmt, rev, fv.parse_version(version)), fmt.prefix
+    parsed = fv.parse_version(version)
+    return fv.replaced_candidates(reads, fmt, rev, parsed), fmt.prefix, fv.previous_final(reads, fmt, rev, parsed)
 
 
 def commit_files(args):
@@ -582,8 +583,8 @@ def commit_files(args):
     if args.mode == 'final':
         if not args.date:
             raise Usage('--mode final needs --date')
-        replaces, prefix = replaced_of(git, args.rev, args.version)
-        new, _ = fv.to_final(text, args.version, args.date, prefix, replaces)
+        replaces, prefix, since = replaced_of(git, args.rev, args.version)
+        new, _ = fv.to_final(text, args.version, args.date, prefix, replaces, since)
         if rel == f'projects/{project}':
             names = {os.path.relpath(d.path, rel): d.labels for d in deps if d.path.startswith(f'{rel}/')}
             new, rows = components_final(new, args.version, names)

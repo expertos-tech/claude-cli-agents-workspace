@@ -389,7 +389,7 @@ plan_main() {
 }
 
 write_main() {
-  local ptag="" mtag preplaced="" mreplaced="" pbase mbase n joined prc mrc
+  local ptag="" mtag preplaced="" mreplaced="" psince="" msince="" pbase mbase n joined prc mrc
   [ -n "$path" ] && [ -n "$tags" ] || die 2 "write needs --path and --tags"
   prc="$(series_tag "$qa" "$PRODUCT_SERIES" rc)"
   mrc="$(series_tag "$qa" "$MAINTENANCE_SERIES" rc)"
@@ -408,14 +408,20 @@ write_main() {
   if [ -n "$ptag" ]; then
     preplaced="$(flow_version replaced --repo "$repo" --rev "$start" --version "${ptag#"$PRODUCT_SERIES"}" --prefix "$PRODUCT_SERIES")" ||
       die 1 "the candidates $ptag replaces could not be told (above)"
+    psince="$(flow_version previous --repo "$repo" --rev "$start" --version "${ptag#"$PRODUCT_SERIES"}" --prefix "$PRODUCT_SERIES")" ||
+      die 1 "the final version before $ptag could not be told (above)"
     rewrite "$product_changelog" to-final --version "${ptag#"$PRODUCT_SERIES"}" --date "$today" --prefix "$PRODUCT_SERIES" \
-      ${preplaced:+--replaces "$preplaced"} || die 1 "$product_changelog could not make ${ptag#"$PRODUCT_SERIES"} final"
+      ${preplaced:+--replaces "$preplaced"} ${psince:+--since "$psince"} ||
+      die 1 "$product_changelog could not make ${ptag#"$PRODUCT_SERIES"} final"
     printf '%s\n' "${ptag#"$PRODUCT_SERIES"}" >"$path/$product_version"
   fi
   mreplaced="$(flow_version replaced --repo "$repo" --rev "$start" --version "${mtag#"$MAINTENANCE_SERIES"}" --prefix "$MAINTENANCE_SERIES")" ||
     die 1 "the candidates $mtag replaces could not be told (above)"
+  msince="$(flow_version previous --repo "$repo" --rev "$start" --version "${mtag#"$MAINTENANCE_SERIES"}" --prefix "$MAINTENANCE_SERIES")" ||
+    die 1 "the final version before $mtag could not be told (above)"
   rewrite "$changelog" to-final --version "${mtag#"$MAINTENANCE_SERIES"}" --date "$today" --prefix "$MAINTENANCE_SERIES" \
-    ${mreplaced:+--replaces "$mreplaced"} || die 1 "$changelog could not make ${mtag#"$MAINTENANCE_SERIES"} final"
+    ${mreplaced:+--replaces "$mreplaced"} ${msince:+--since "$msince"} ||
+    die 1 "$changelog could not make ${mtag#"$MAINTENANCE_SERIES"} final"
   if [ -n "$ptag" ]; then
     rewrite "$changelog" entry --category Product --section "${mtag#"$MAINTENANCE_SERIES"}" --text "$(product_entry "$ptag")" ||
       die 1 "$changelog could not record $ptag"

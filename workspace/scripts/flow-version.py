@@ -10,8 +10,9 @@ Usage: python3 -I scripts/flow-version.py parse [--json] <changelog|->
        python3 -I scripts/flow-version.py to-rc --label <X.Y.Z-rc.N> --date <YYYY-MM-DD> [--major] [--prefix <p>]
                                                 <changelog|->
        python3 -I scripts/flow-version.py to-final --version <X.Y.Z> --date <YYYY-MM-DD> [--prefix <p>]
-                                                   [--replaces <label>[,<label>...]] <changelog|->
+                                                   [--replaces <label>[,<label>...]] [--since <A.B.C>] <changelog|->
        python3 -I scripts/flow-version.py replaced --repo <path> --rev <commit> --version <X.Y.Z> [--prefix <p>]
+       python3 -I scripts/flow-version.py previous --repo <path> --rev <commit> --version <X.Y.Z> [--prefix <p>]
        python3 -I scripts/flow-version.py entry --category <name> --text <entry> [--section <label>] <changelog|->
        python3 -I scripts/flow-version.py entry --group <title> --size minor|patch [--category <name>] --text <entry>
                                                 <changelog|->
@@ -99,11 +100,16 @@ to-final    The candidate section of X.Y.Z becomes "## [X.Y.Z] - <date>", Unrele
             the final section says, right under its heading (under its bold title in a grouped one), "Released as
             <prefix>X.Y.Z: the candidates <first> to <last>." ("the candidate <label>." for one), a candidate made a
             final section of its own in this release left out: a cycle whose versions a fix took is released at its
-            highest version, and the fix's own section stays as it is.
+            highest version, and the fix's own section stays as it is. --since <A.B.C> (the previous final version
+            of the series, as previous prints it): every final section between A.B.C and X.Y.Z that says no
+            "Published within" (a version a changelog update numbered, with no tag of its own) says "Published within
+            <prefix>X.Y.Z." too, since this release publishes it.
 replaced    Prints, comma separated, the labels of the candidates a release of X.Y.Z on <commit> replaces: the
             candidate tags of the series (--prefix, else the repository's format) below X.Y.Z that <commit> holds and
             no final tag holds (never released themselves: their version was taken by a fix of main, or the cycle
             moved above it), oldest first; none: an empty line.
+previous    Prints the previous final version of a release of X.Y.Z on <commit>: the highest final tag of the series
+            (--prefix, else the repository's format) below X.Y.Z that <commit> holds, as A.B.C; none: an empty line.
 entry       Adds the list item "- <entry>" as the last one of the category (### <name>) of a section: Unreleased (added
             on top when missing), or the section of --section <label>; the category is added first in the section
             when it has none (last in a released group, whose bold title stays first). The same item already in that
@@ -135,7 +141,8 @@ Examples:
   python3 -I scripts/flow-version.py check --groups CHANGELOG.md
   python3 -I scripts/flow-version.py replaced --repo projects/acme/billing-api --rev v1.4.8-rc.1 --version 1.4.8
   python3 -I scripts/flow-version.py to-final --version 1.4.8 --date 2026-12-14 \\
-      --replaces 1.4.7-rc.1,1.4.7-rc.2,1.4.7-rc.3 CHANGELOG.md
+      --replaces 1.4.7-rc.1,1.4.7-rc.2,1.4.7-rc.3 --since 1.4.6 CHANGELOG.md
+  python3 -I scripts/flow-version.py previous --repo projects/acme/billing-api --rev v1.4.8-rc.1 --version 1.4.8
 """
 
 import datetime
@@ -882,11 +889,35 @@ def with_released_as(text, version, line):
     return log.bom + ''.join(lines)
 
 
-def to_final(text, version, date, prefix='v', replaces=()):
+def within_since(text, version, since, prefix):
+    """The changelog with "Published within <prefix><version>." in each final section between since and version (both
+    left out) that says no "Published within": a version a changelog update numbered, with no tag of its own, that
+    this release publishes; since None, the text as it is."""
+    if since is None:
+        return text
+    log = Changelog(text)
+    nl, lines = log.newline, list(log.lines)
+    within = f'Published within {prefix}{show_version(version)}.{nl}'
+    for section in reversed(log.sections):
+        if section.kind != 'final' or not since < section.version < version:
+            continue
+        body = lines[section.start + 1 : section.end]
+        if any(PUBLISHED_RE.fullmatch(line.rstrip('\r\n')) for line in body):
+            continue
+        at = next((i for i, line in enumerate(body) if line.strip()), len(body))
+        at = at + 1 if grouped_title(body) is not None else 0
+        body[at:at] = [nl, within] if at < len(body) and not body[at].strip() else [nl, within, nl]
+        lines[section.start + 1 : section.end] = body
+    return log.bom + ''.join(lines)
+
+
+def to_final(text, version, date, prefix='v', replaces=(), since=None):
     """The changelog with the candidate section of version made final; returns (text, note). A grouped candidate
     (its title in bold first), or a candidate with other candidate sections of the open cycle below it (a fix of
     qa's own section, bugfix-flow BR-5, in either form), makes final the whole cycle up to it (groups_to_final).
-    replaces: the labels of the candidates the release replaces, named in the final section ("Released as ...")."""
+    replaces: the labels of the candidates the release replaces, named in the final section ("Released as ...").
+    since: the previous final version, a tuple; each final section above it with no "Published within" line says it
+    was published within this release (within_since)."""
     check_date(date)
     parsed = parse_version(version)
     if not parsed:
@@ -906,10 +937,11 @@ def to_final(text, version, date, prefix='v', replaces=()):
         # A lower group's candidate released as a final section of its own in this publication is not replaced.
         kept = [label for label in replaces if parse_tag(label).version not in made]
         note = f'; it names the candidates it replaces ({", ".join(kept)})' if kept else ''
+        out = within_since(out, parsed, since, prefix)
         return with_released_as(out, version, released_as(prefix, version, kept)), said + note
     index = log.sections.index(candidate)
     new = [heading(version, date, log.newline)] + log.body(candidate)
-    out = rewrite(log, {index}, new, keep_unreleased=True)
+    out = within_since(rewrite(log, {index}, new, keep_unreleased=True), parsed, since, prefix)
     return with_released_as(out, version, line), f'[{candidate.label}] made final as [{version}]{note}'
 
 
@@ -925,6 +957,14 @@ def replaced_candidates(reader, fmt, rev, version):
         released |= set(reader.merged(f'refs/tags/{final.name}'))
     found = sorted((t for t in below if t.name not in released), key=Tag.key)
     return [t.name[len(t.prefix) :] for t in found]
+
+
+def previous_final(reader, fmt, rev, version):
+    """The previous final version of a release of version on rev: the highest final tag of the format's series below
+    version that rev holds, as a tuple; None when there is none."""
+    held = set(reader.merged(rev))
+    finals = [t for t in fmt.tags if not t.candidate and t.prefix == fmt.prefix and t.version < version]
+    return max((t.version for t in finals if t.name in held), default=None)
 
 
 def add_entry(text, category, entry, label=None):
@@ -1269,7 +1309,12 @@ def cmd_to_final(args):
         tag = parse_tag(label)
         if not tag or not tag.candidate or tag.prefix:
             raise Usage(f'--replaces takes candidate labels X.Y.Z<marker>N, comma separated, not {label}')
-    text, note = to_final(read_lines(args.changelog), args.version, args.date, default_prefix(args), replaces)
+    since = None
+    if args.since:
+        since = parse_version(args.since)
+        if not since:
+            raise Usage(f'--since must be X.Y.Z, not {args.since}')
+    text, note = to_final(read_lines(args.changelog), args.version, args.date, default_prefix(args), replaces, since)
     write_text(text)
     print(note, file=sys.stderr)
     return EXIT_OK
@@ -1314,6 +1359,20 @@ def cmd_replaced(args):
     return EXIT_OK
 
 
+def cmd_previous(args):
+    """Prints the previous final version of a release, or an empty line."""
+    version = parse_version(args.version)
+    if not version:
+        raise Usage(f'--version must be X.Y.Z, not {args.version}')
+    reader = Reader(args.repo)
+    fmt = tag_format(reader.tags(), gf.load_flow(args.flow_file).versions, args.prefix)
+    if not reader.commit(args.rev):
+        raise Refused(f'no commit {args.rev} in {args.repo}')
+    found = previous_final(reader, fmt, args.rev, version)
+    print(show_version(found) if found else '')
+    return EXIT_OK
+
+
 def cmd_unchanged(args):
     """Says whether a dependency is unchanged since its tag."""
     reader = Reader(args.repo)
@@ -1348,13 +1407,15 @@ def parse_args(argv):
             sub.add_argument('--major', action='store_true')
         else:
             sub.add_argument('--replaces')
+            sub.add_argument('--since')
         sub.add_argument('--prefix')
         sub.add_argument('changelog')
-    sub = commands.add_parser('replaced', add_help=False)
-    sub.add_argument('--repo', required=True)
-    sub.add_argument('--rev', required=True)
-    sub.add_argument('--version', required=True)
-    sub.add_argument('--prefix')
+    for name in ('replaced', 'previous'):
+        sub = commands.add_parser(name, add_help=False)
+        sub.add_argument('--repo', required=True)
+        sub.add_argument('--rev', required=True)
+        sub.add_argument('--version', required=True)
+        sub.add_argument('--prefix')
     sub = commands.add_parser('entry', add_help=False)
     sub.add_argument('--category')
     sub.add_argument('--group')
@@ -1383,6 +1444,7 @@ COMMANDS = {
     'entry': cmd_entry,
     'check': cmd_check,
     'replaced': cmd_replaced,
+    'previous': cmd_previous,
     'unchanged': cmd_unchanged,
 }
 

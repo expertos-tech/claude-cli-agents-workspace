@@ -1340,5 +1340,85 @@ class TestRealGit(unittest.TestCase):
         self.assertEqual(run('tags', '--repo', self.folder)[0], 2)
 
 
+NUMBERED = """# Changelog
+
+## [Unreleased]
+
+## [0.49.3-rc.1] - 2026-12-31
+
+### Fixed
+
+- The notes hold every version.
+
+## [0.49.2-rc.1] - 2026-12-31
+
+**Changelog update**.
+
+### Changed
+
+- Last version updated to: 0.49.1.
+
+## [0.49.1] - 2026-12-31
+
+**A loose file holds no flow**.
+
+### Fixed
+
+- The flow goes on.
+
+## [0.49.0] - 2026-12-30
+
+### Added
+
+- Errors in the code during development.
+
+## [0.45.7] - 2026-12-20
+
+### Fixed
+
+- Deliveries.
+"""
+
+
+class TestSince(unittest.TestCase):
+    """A production releases every version since the previous final one: the sections a changelog update numbered
+    (final, with no tag of their own) say they were published within it, as the cycle's candidates do."""
+
+    def test_the_numbered_sections_say_the_release_that_publishes_them(self):
+        """[0.49.1] (grouped: under its title) and [0.49.0] say "Published within v0.49.3.", as [0.49.2] does; the
+        top says none; [0.45.7], the previous final, stays as it was; without since, as before."""
+        text, _ = fv.to_final(NUMBERED, '0.49.3', '2026-12-31', 'v', ['0.49.2-rc.1'], (0, 45, 7))
+        self.assertIn('**A loose file holds no flow**.\n\nPublished within v0.49.3.\n\n### Fixed', text)
+        self.assertIn('## [0.49.0] - 2026-12-30\n\nPublished within v0.49.3.\n\n### Added', text)
+        self.assertIn('**Changelog update**.\n\nPublished within v0.49.3.\n\n### Changed', text)
+        self.assertEqual(text.count('Published within v0.49.3.'), 3)
+        self.assertIn('## [0.45.7] - 2026-12-20\n\n### Fixed\n\n- Deliveries.\n', text)
+        self.assertNotIn('Published within', text.split('## [0.49.2]')[0])
+        before, _ = fv.to_final(NUMBERED, '0.49.3', '2026-12-31', 'v', ['0.49.2-rc.1'])
+        self.assertEqual(before.count('Published within v0.49.3.'), 1)
+        self.assertEqual(fv.within_since(text, (0, 49, 3), (0, 45, 7), 'v'), text)
+
+    def test_a_single_candidate_above_numbered_sections(self):
+        """A candidate with no cycle below it made final: the numbered sections above the previous final say it too,
+        with the prefix of the series."""
+        top = '## [0.49.3-rc.1] - 2026-12-31\n\n### Fixed\n\n- The notes hold every version.\n\n'
+        single = NUMBERED.replace(top, '')
+        single = single.replace('## [0.49.2-rc.1]', '## [0.50.0-rc.1]').replace('**Changelog update**.\n\n', '')
+        text, _ = fv.to_final(single, '0.50.0', '2026-12-31', 'vm', [], (0, 45, 7))
+        self.assertIn('## [0.50.0] - 2026-12-31\n\n### Changed', text)
+        self.assertEqual(text.count('Published within vm0.50.0.'), 2)
+        self.assertIn('**A loose file holds no flow**.\n\nPublished within vm0.50.0.\n\n### Fixed', text)
+
+    def test_the_previous_final_of_a_release(self):
+        """The highest final tag of the series below the version that the commit holds; a candidate, another series,
+        a final the commit lacks and one above the version left out; none: None."""
+        names = ['v0.45.6', 'v0.45.7', 'v0.49.2-rc.1', 'v0.49.3-rc.1', 'v0.48.0', 'v0.50.0', 'vm0.51.0']
+        reads = MergedReader({'R': ['v0.45.6', 'v0.45.7', 'v0.49.2-rc.1', 'v0.49.3-rc.1', 'v0.50.0', 'vm0.51.0']})
+        series = fv.tag_format(names, VERSIONS, 'v')
+        self.assertEqual(fv.previous_final(reads, series, 'R', (0, 49, 3)), (0, 45, 7))
+        self.assertIsNone(fv.previous_final(MergedReader({'R': ['v0.49.3-rc.1']}), series, 'R', (0, 49, 3)))
+        self.assertEqual(fv.previous_final(reads, fv.tag_format(names, VERSIONS, 'vm'), 'R', (0, 52, 0)), (0, 51, 0))
+
+
 if __name__ == '__main__':
     unittest.main()

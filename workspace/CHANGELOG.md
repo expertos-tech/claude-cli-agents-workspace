@@ -8,6 +8,8 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 - A production made right after a fix of qa brings developer to the new version in the same push; it took
   developer as up to date and left it behind until the command ran again.
+- A production writes `Published within <tag>.` in each section a changelog update numbered since the previous
+  final version, as it does in the cycle's candidates; the versions 0.46.0 to 0.49.1 now say it.
 
 ## [0.49.3] - 2026-12-31
 
@@ -30,6 +32,8 @@ Published within v0.49.3.
 
 **A file left loose no longer holds a flow**.
 
+Published within v0.49.3.
+
 ### Fixed
 
 - A file left not committed in a work clone no longer holds the start or the end of a step of `/request`, which waited
@@ -41,6 +45,8 @@ Published within v0.49.3.
 ## [0.49.0] - 2026-12-31
 
 **The errors put in the code during development**.
+
+Published within v0.49.3.
 
 ### Changed
 
@@ -57,6 +63,8 @@ Published within v0.49.3.
 ## [0.48.0] - 2026-12-31
 
 **Ways back in the flow of /request and /merge**.
+
+Published within v0.49.3.
 
 ### Changed
 
@@ -79,6 +87,8 @@ Published within v0.49.3.
 
 **The GitHub release of a production**.
 
+Published within v0.49.3.
+
 ### Added
 
 - `/promote main` creates the GitHub release of each final tag it published, its notes the changelog sections of that
@@ -88,6 +98,8 @@ Published within v0.49.3.
 ## [0.46.0] - 2026-12-31
 
 **Fixes inside a promotion**.
+
+Published within v0.49.3.
 
 ### Changed
 

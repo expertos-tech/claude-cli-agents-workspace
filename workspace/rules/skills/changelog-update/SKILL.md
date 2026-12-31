@@ -38,7 +38,7 @@ The engine is `scripts/changelog-update.py` (`python3 -I scripts/changelog-updat
 7. **The end**: per changelog, the versions written (`<first>` to `<top>`) and the line of the mark; the request in `doing` with its path; `➜ Next: /merge`, which takes every clone of the work (`rules/skills/merge/procedure.md` "Which work"). `/merge` takes it into `developer` with no changelog entry of its own (`rules/skills/merge/procedure.md` "A changelog update") and moves the request to `dev` with its Execution block, like any request.
 
 - It renames no session: a short operation between requests keeps the session's name.
-- The next `/promote qa` works as it does today: it releases what `Unreleased` holds then, the mark's group among the groups `/merge` added after this run. The next run of this skill replaces the mark, never numbers it.
+- The next `/promote qa` works as it does today: it releases what `Unreleased` holds then, the mark's group among the groups `/merge` added after this run. The next run of this skill replaces the mark, never numbers it. The `/promote main` that releases those versions writes `Published within <its tag>.` in each of them, since they have no tag of their own.
 
 Reply in the person's language (the Claude Code setting `language`, else the language of the conversation); the request is saved in English; paths, commands and the script's lines as they are.
 

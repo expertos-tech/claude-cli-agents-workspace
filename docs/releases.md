@@ -76,9 +76,10 @@ with `Unreleased` in groups.
 - Each group becomes a section `[X.Y.Z-rc.N] - <date>` with its title in bold; only the newest is tagged, and the
   lower ones say `Published within <tag>.`. A new candidate of the same cycle numbers its new groups above the ones
   already in `qa`. The root `CHANGELOG.md` records the product's candidate in its newest section.
-- `/caw-promote main` makes every candidate section of the cycle final, `[X.Y.Z] - <date>`, tags the newest, writes
-  `workspace/VERSION` with the product's newest version, and records the product's release. `aiwp update` shows every
-  section between the version installed and the new one.
+- `/caw-promote main` makes every candidate section of the cycle final, `[X.Y.Z] - <date>`, tags the newest (the
+  lower ones, and the sections `/caw-changelog-update` numbered since the previous final version, say
+  `Published within <tag>.`), writes `workspace/VERSION` with the product's newest version, and records the
+  product's release. `aiwp update` shows every section between the version installed and the new one.
 - A fix of `qa` or `main` writes its `### Fixed` entries in the category form, never a group: the fix's `Unreleased`
   becomes a section of its own, the next patch of the version published on its branch (`qa` v1.4.2-rc.4: `v1.4.3-rc.1`;
   `main` v1.4.6: `v1.4.7`), and on the way down its text enters `Fixed` of the top version of each lower branch, its

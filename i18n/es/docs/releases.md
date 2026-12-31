@@ -1,4 +1,4 @@
-<!-- source: docs/releases.md sha256:d78e1acbe1b5824ecde19fe659da297fd62854f2b3c8a96890077c404bb5276d -->
+<!-- source: docs/releases.md sha256:1c6425ea20037801d055584422590cd84e39358202a38e8b76af4c617b7087f5 -->
 
 # Releases
 
@@ -82,9 +82,10 @@ Ambos siguen [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) y
   etiqueta, y las inferiores dicen `Published within <tag>.`. Una nueva candidata del mismo ciclo numera sus grupos
   nuevos por encima de los que ya están en `qa`. El `CHANGELOG.md` de la raíz registra la candidata del producto en su
   sección más reciente.
-- `/caw-promote main` hace final cada sección candidata del ciclo, `[X.Y.Z] - <date>`, etiqueta la más reciente,
-  escribe `workspace/VERSION` con la versión más reciente del producto y registra la release del producto.
-  `aiwp update` muestra cada sección entre la versión instalada y la nueva.
+- `/caw-promote main` hace final cada sección candidata del ciclo, `[X.Y.Z] - <date>`, etiqueta la más reciente (las
+  de abajo, y las secciones que `/caw-changelog-update` numeró desde la versión final anterior, dicen
+  `Published within <tag>.`), escribe `workspace/VERSION` con la versión más reciente del producto y registra la
+  release del producto. `aiwp update` muestra cada sección entre la versión instalada y la nueva.
 - Un fix de `qa` o `main` escribe sus entradas `### Fixed` en la forma por categoría, nunca un grupo: el `Unreleased`
   del fix se convierte en una sección propia, el siguiente patch de la versión publicada en su rama (`qa` v1.4.2-rc.4:
   `v1.4.3-rc.1`; `main` v1.4.6: `v1.4.7`), y en la bajada su texto entra en `Fixed` de la versión superior de cada rama
