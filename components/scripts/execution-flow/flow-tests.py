@@ -3,9 +3,10 @@
 the tests that only share a name with what changed and the ones that already passed on this same content. It adds the
 test of a file that calls what changed, one level only, and those the languages and the project give
 (execution_flow/tests_config.py), and what comes before the tests: the dependencies, the lint of what changed and the
-build of its project (execution_flow/projects.py). For a merge (--by, config.json), the last item puts small errors in
-the lines that changed, to see whether those tests fail (execution_flow/mutation.py), but in a file whose result of
-before still holds for its content, its tests and those lines. A changed file no test reaches is said: NOT TESTED.
+build of its project (execution_flow/projects.py). For a merge and a step of a request (--by, config.json), the last
+items put small errors in the lines that changed, to see whether those tests fail (execution_flow/mutation.py), but in
+a file whose result of before still holds for its content, its tests and those lines; for a request, their time is out
+of the 15 minutes (APART). A changed file no test reaches is said: NOT TESTED.
 
 Usage:
   flow-tests.py list   --repo <dir> --data <dir> --change-control <file> [--base <ref>] [--config <file>]
@@ -189,8 +190,11 @@ def commit_of(repo, path):
 
 
 def choose(options):
-    """The list: {"verdict", "run": [...], "skip": [...], "seconds", "unknown", "no_runner", "not_tested", "gone",
-    "checks", "callers", "not_mutated"}."""
+    """The list: {"verdict", "run": [...], "skip": [...], "seconds", "unknown", "apart", "no_runner", "not_tested",
+    "gone", "checks", "callers", "not_mutated", "explained"}. explained: why each error that survived a result that
+    still holds does not matter, as it was answered then. seconds and unknown leave out what apart counts: the errors
+    put in the code, for who asks to have them out of the minutes after which the person is asked (config.json,
+    mutation)."""
     report, ledger = ask(options), Ledger(options.data)
     config = tests_config.of_project(options.tests_config, options.project)
     changes = {change['path']: change['status'][0] for change in report['changes']}
@@ -256,6 +260,10 @@ def choose(options):
     if by_mutation(options):
         errors, more, not_mutated, held = steps_after(known, options, tests_of, [*before, *run], ledger, now)
     held = [result for result in held if result['lines']]  # one over the limit got none: not_mutated says it
+    answered = ledger.answered()
+    explained = sorted(
+        {f'{answered[one]["what"]}: {answered[one]["why"]}' for result in held for one in result['survived']}
+    )
     for test, at in sorted({(result['test'], result['at']) for result in held}):
         files = sorted(result['file'] for result in held if (result['test'], result['at']) == (test, at))
         skip.append({'test': test, 'proven': True, 'why': f'its errors were seen at {at}, in {", ".join(files)}'})
@@ -269,14 +277,16 @@ def choose(options):
     errors = [item for item in left if item['step'] == 'mutation' or item['test'] in needed]
     for item in errors:
         item['seconds'] = ledger.seconds(item['test'])
+    timed = [*before, *run] if options.by in section('mutation')['outOfTheTime'] else [*before, *run, *errors]
+    apart = [item for item in errors if item not in timed]
     run, no_runner = [*before, *run, *errors], [*sorted(tools | missing | more), *no_runner]
-    seconds = sum(item['seconds'] or 0 for item in run)
     plan = {
         'verdict': '',
         'run': run,
         'skip': skip,
-        'seconds': seconds,
-        'unknown': [item['test'] for item in run if item['seconds'] is None],
+        'seconds': sum(item['seconds'] or 0 for item in timed),
+        'unknown': [item['test'] for item in timed if item['seconds'] is None],
+        'apart': {'tests': len(apart), 'seconds': sum(item['seconds'] or 0 for item in apart)},
         'no_runner': no_runner,
         'not_tested': [path for path in changed if path not in proven and not tests_config.needs_none(path, config)],
         'gone': gone,
@@ -288,6 +298,7 @@ def choose(options):
         'checks': wrong_in(report),
         'callers': bare,
         'not_mutated': not_mutated,
+        'explained': explained,
     }
     plan['verdict'] = verdict_of(plan)
     return plan
@@ -400,6 +411,12 @@ def show(plan):
         print(f'FAILED: {name}')
     for name in plan['not_mutated']:
         print(f'NO ERRORS PUT IN: {name}')
+    if plan['apart']['tests']:
+        print(
+            f'APART: {plan["apart"]["tests"]} of RUN, the errors put in the code, about'
+            f' {plan["apart"]["seconds"]:.0f} s, out of the minutes after which the person is asked: they run last, in'
+            ' the background'
+        )
     if plan['verdict'] == 'too-long':
         print(
             f'TOO LONG: about {plan["seconds"] / 60:.0f} minutes. Show both lists to the person and ask before running.'

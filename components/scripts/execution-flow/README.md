@@ -105,16 +105,18 @@ a command works in the background: Claude Code calls the session back when it en
   (npm, eslint, prettier, tsc, `ng test`, vitest, jest, the runner of Node), `*.sln` and `*.csproj`, `go.mod`,
   `pyproject.toml`. Only the project knows what it runs them with, its script or container: one line for each tool
   (`tools`, `"node": "bash scripts/node.sh --dir {root}"`), asked once, as a runner is.
-- A merge also asks whether the tests are worth something. After they pass, the same call puts small errors in the lines
-  of the code that changed, one at a time (Stryker, in a folder git ignores, never a dependency of the project), and
+- Each step of a request, and a merge, also asks whether the tests are worth something. After they pass, the same call
+  puts small errors in the lines of the code that changed (in a request, since the base of its step), one at a time (Stryker, in a folder git ignores, never a dependency of the project), and
   runs the tests of those files. With vitest, jest and .NET, each error runs only the tests that reach its line; with
   the runner of Node, `ng test`, or a test that starts the code in another process, nothing tells which ones do, and all
   the tests of the file run. So do they when the runner Stryker has for vitest or jest gives no report, as with a jest
   test that has an environment of its own, or a jest that has `projects`. Either way it stops at the first test that fails, but in jest and Karma (see
   below). Each
   line of test says how (`tests-config.json`, its `mutation`). `config.json` says who asks for it (`mutation`, `by`),
-  never the session. An error no test fails with survived, and nothing enters while one has no answer: a better test,
-  proven when the errors are put again, or why it does not matter, which the reviewer judges and is never asked again.
+  never the session. An error no test fails with survived, and the step is not committed, nor the work entered, while one
+  has no answer: a better test, proven when the errors are put again, or why it does not matter, which the reviewer
+  judges (of the step; of the merge, for a request with no steps) and is never asked again. In a request their time is
+  out of the 15 minutes after which the person is asked (`mutation`, `outOfTheTime`): they run last, in the background.
   There is no score to reach: some errors change nothing anyone can see. The gate asks for it too. A tool that breaks
   holds no work, and is said. The result is kept per file, with its tests and the lines that got errors: it holds
   while they keep their content, for those lines only. So a merge puts errors only in the files with no result for every

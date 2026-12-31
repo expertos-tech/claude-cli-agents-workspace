@@ -207,7 +207,7 @@
       "who": "program",
       "do": "Close the work, when nothing would be lost, and go to the next one.",
       "results": { "closed": "find-work" },
-      "clears": ["shas", "titles", "range", "tests", "suites", "not_run", "not_mutated", "broken", "explained", "unseen", "qa", "findings", "audits", "notes", "request", "warnings"]
+      "clears": ["shas", "titles", "range", "tests", "suites", "not_run", "not_mutated", "broken", "explained", "explained_before", "unseen", "qa", "findings", "audits", "notes", "request", "warnings"]
     },
     "ending": {
       "who": "program",

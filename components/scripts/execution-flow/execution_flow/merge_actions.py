@@ -12,18 +12,20 @@ from .config import any_of, section
 from .machine import as_list
 from .request_actions import (
     allowed_barred,
+    answers_given,
     clone_clean,
     keep_allowed,
     proofs_valid,
     result,
     runner_valid,
+    save_answers,
     save_proofs,
     save_runner,
     tests_barred,
     tests_recorded,
 )
 from .side import SideError, git, not_clean, quoted, said, slug_of
-from .tests_of import PROGRAM, answers_wrong, keep_answers, learned, list_all, with_config
+from .tests_of import PROGRAM, learned, list_all, with_config
 
 ENTER = re.compile(r'gate --merge \S+ (?P<sha>[0-9a-f]{40})')
 AUDIT = re.compile(r'^audit: (?P<path>\S+)$', re.MULTILINE)
@@ -122,13 +124,6 @@ def list_tests(side, run):
     return result(verdict, **data, failures=[])
 
 
-def save_answers(side, run):
-    """Keeps why each survivor answered with none does not matter; the others run again with their better test."""
-    data = run['data']
-    said_now = keep_answers(side, as_list(data['answers']), as_list(data['survivors']))
-    return result('saved', explained=[*as_list(data.get('explained', [])), *said_now])
-
-
 def test_option(side, run, clone):
     """How the gate knows the tests: documents have none; else that nothing is left to run on this content."""
     if all(map(any_of(LISTS['documents']).search, changed(side, clone))) or only_requests(side, clone):
@@ -166,7 +161,10 @@ def find_range(side, run):
         if 'nothing to review' not in said_range:
             ranges.append(f'{clone}: {said_range.strip()}')
     unseen = [*as_list(data.get('not_mutated', [])), *as_list(data.get('broken', []))]
-    more = {'explained': as_list(data.get('explained', [])), 'unseen': sorted(set(unseen))}
+    # with no step, no review saw the answers a request gave to the errors that survived in it: this one does
+    explained = as_list(data.get('explained', []))
+    before = [] if life else [one for one in as_list(data.get('explained_before', [])) if one not in explained]
+    more = {'explained': [*explained, *before], 'unseen': sorted(set(unseen))}
     if unseen:
         whole = [f'{clone}: {target(side, clone)}..{sha}' for clone, sha in data['shas'].items()]
         return result('unseen', range=ranges or whole, **more)
@@ -286,8 +284,7 @@ def changelog_written(side, run):
 
 def answers_valid(side, run):
     """Every survivor has its answer; one with a better test runs again, on what is committed."""
-    data = run['data']
-    return answers_wrong(as_list(data['answers']), as_list(data['survivors'])) or clone_clean(side, run)
+    return answers_given(side, run) or clone_clean(side, run)
 
 
 def qa_found_none(_side, run):

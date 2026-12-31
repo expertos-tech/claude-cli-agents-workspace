@@ -9,7 +9,17 @@ from .commit_message import sample
 from .config import any_of, section
 from .machine import as_list
 from .side import SideError, git, not_clean, quoted, said, slug_of
-from .tests_of import keep_proofs, keep_runners, list_all, not_barred, not_passed, proofs_wrong, runner_wrong
+from .tests_of import (
+    answers_wrong,
+    keep_answers,
+    keep_proofs,
+    keep_runners,
+    list_all,
+    not_barred,
+    not_passed,
+    proofs_wrong,
+    runner_wrong,
+)
 
 CONFLICT = 3  # the exit of step start with a conflict to resolve, and of a Docker copy whose network collides
 HELD = 3  # the exit of index eligible for a request held by its order, which the person may start anyway
@@ -258,6 +268,13 @@ def list_tests(side, run):
     return result(verdict, **data, failures=[])
 
 
+def save_answers(side, run):
+    """Keeps why each survivor answered with none does not matter; the others run again with their better test."""
+    data = run['data']
+    said_now = keep_answers(side, as_list(data['answers']), as_list(data['survivors']))
+    return result('saved', explained=[*as_list(data.get('explained', [])), *said_now])
+
+
 def save_runner(side, run):
     """Keeps how one test file of the project runs, for this request and the next ones."""
     keep_runners(side, run['data']['clones'], as_list(run['data']['runner']))
@@ -503,6 +520,12 @@ def tests_recorded(side, run):
     return not_passed(side, run['data']['clones'], tests_of_step(run))
 
 
+def answers_given(_side, run):
+    """Every survivor has its answer, and no other is answered: one with a better test runs again in the list."""
+    data = run['data']
+    return answers_wrong(as_list(data['answers']), as_list(data['survivors']))
+
+
 def runner_valid(_side, run):
     """The runner given runs one file, and holds every test with none."""
     data = run['data']
@@ -600,6 +623,7 @@ ACTS = {
     'find-asks': find_asks,
     'save-asks': save_asks,
     'list-tests': list_tests,
+    'save-answers': save_answers,
     'save-runner': save_runner,
     'save-proofs': save_proofs,
     'leave-barred': leave_barred,
@@ -628,6 +652,7 @@ PROOFS = {
     'tests-recorded': tests_recorded,
     'tests-barred': tests_barred,
     'allowed-barred': allowed_barred,
+    'answers-given': answers_given,
     'runner-valid': runner_valid,
     'proofs-valid': proofs_valid,
     'clone-clean': clone_clean,

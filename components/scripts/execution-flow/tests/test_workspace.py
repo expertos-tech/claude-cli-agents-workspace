@@ -464,6 +464,57 @@ class Barred(Workspace):
             self.assertIn('a: a protection barred it', answer['data']['not_run'][0])
 
 
+class Survivors(Workspace):
+    """An error put in the code that no test failed with, in a step of a request."""
+
+    def test_each_survivor_is_answered_before_the_commit_and_the_review(self):
+        """The tests passed with an error in the code: its answer comes before the commit, so before the review, and a
+        better test goes back to the list, where the errors are put again."""
+        states = flow.load(FLOW)['states']
+        self.assertEqual(states['test']['results']['survived'], 'survivors')
+        self.assertEqual(states['test']['needs']['survived'], ['survivors'])
+        self.assertEqual(states['survivors']['results']['answered'], 'save-answers')
+        self.assertEqual(states['survivors']['proof'], {'answered': 'answers-given'})
+        self.assertEqual(states['save-answers']['results'], {'saved': 'list-tests'})
+        self.assertEqual(states['test']['results']['passed'], 'commit')
+        self.assertEqual(states['commit']['results']['committed'], 'find-review')
+        self.assertIn('explained', states['review']['do'])
+        self.assertIn('save-answers', request_actions.ACTS)
+
+    def test_an_answer_is_given_for_each_one_and_its_why_is_kept(self):
+        """In a request the better test waits for the list, with nothing to commit yet; each why is kept for the
+        review, as at the merge, and is never asked again."""
+        survivors = ['1a a.ts:3: x became y', '2b a.ts:4: z became w']
+        run = {**self.run_of, 'data': {'survivors': survivors, 'answers': ['1a => test', '2b => none: the same text']}}
+        self.assertEqual(request_actions.PROOFS['answers-given'](self.side, run), '')
+        kept = request_actions.ACTS['save-answers'](self.side, run)['data']
+        self.assertEqual(kept, {'explained': ['a.ts:4: z became w: the same text']})
+        self.assertEqual(merge_actions.ACTS['save-answers'], request_actions.ACTS['save-answers'])
+        run['data']['answers'] = ['1a => test']
+        self.assertIn('2b', request_actions.PROOFS['answers-given'](self.side, run))
+
+    def test_the_merge_judges_the_answers_no_step_reviewed(self):
+        """With no step, no review saw the whys a request gave: the review of the merge gets them, once."""
+        data = {
+            'shas': {self.clone: 'a1'},
+            'name': 'x',
+            'explained': ['a.ts:4: w: now'],
+            'explained_before': ['b.ts:2: z: then', 'a.ts:4: w: now'],
+        }
+        for steps, want in (
+            (['step1'], ['a.ts:4: w: now', 'b.ts:2: z: then']),
+            (['step1', 'step2'], ['a.ts:4: w: now']),
+        ):
+            with (
+                self.subTest(steps=steps),
+                mock.patch.object(self.side, 'must', return_value='a1..b2'),
+                mock.patch.object(self.side, 'steps', return_value=steps),
+                mock.patch.object(merge_actions, 'target', return_value='origin/developer'),
+            ):
+                found = merge_actions.find_range(self.side, {'data': data})
+                self.assertEqual(found['data']['explained'], want)
+
+
 class Names(Workspace):
     """The cases of a suite."""
 

@@ -60,10 +60,13 @@ def of_clone(clones, clone, names):
 
 def list_all(side, clones, bases, by, asked=()):
     """The list of every clone, from its base, for who asks, the skill, with the tests the person asked for: (verdict,
-    {tests, suites, not_run, no_runner, not_tested, not_mutated, gone, message, time})."""
+    {tests, suites, not_run, no_runner, not_tested, not_mutated, gone, message, explained_before, time}).
+    explained_before: why each error that survived a result of before, still holding, does not matter. The errors put
+    in the code that a list keeps apart are out of the minutes after which the person is asked, and time says them
+    after the rest."""
     of_plan_too = ('no_runner', 'not_tested', 'not_mutated', 'gone')
-    data = {name: [] for name in ('tests', 'suites', 'not_run', 'message', *of_plan_too)}
-    seconds, unknown = 0, 0
+    data = {name: [] for name in ('tests', 'suites', 'not_run', 'message', 'explained_before', *of_plan_too)}
+    seconds, unknown, apart, apart_seconds = 0, 0, 0, 0
     for clone in clones:
         options = (
             '--change-control',
@@ -80,6 +83,7 @@ def list_all(side, clones, bases, by, asked=()):
             raise SideError(said(done))
         plan = json.loads(done.stdout)
         seconds, unknown = seconds + plan['seconds'], unknown + len(plan['unknown'])
+        apart, apart_seconds = apart + plan['apart']['tests'], apart_seconds + plan['apart']['seconds']
         data['tests'] += [label(clones, clone, item['test']) for item in plan['run']]
         data['suites'] += [
             f'{label(clones, clone, item["test"])}: it runs only with the names of its cases, after it; changed: '
@@ -89,9 +93,15 @@ def list_all(side, clones, bases, by, asked=()):
         ]
         data['not_run'] += [f'{label(clones, clone, item["test"])}: {item["why"]}' for item in plan['skip']]
         data['not_run'] += [label(clones, clone, line) for line in plan['only_judged']]
-        for name, of_plan in (('message', 'checks'), *((one, one) for one in of_plan_too)):
+        for name, of_plan in (
+            ('message', 'checks'),
+            ('explained_before', 'explained'),
+            *((one, one) for one in of_plan_too),
+        ):
             data[name] += [label(clones, clone, line) for line in plan[of_plan]]
     data['time'] = f'about {seconds:.0f} s' + (f', and {unknown} never timed' if unknown else '')
+    if apart:
+        data['time'] += f'; then the errors put in the code, about {apart_seconds:.0f} s, out of that time'
     for name, verdict in (('no_runner', 'no-runner'), ('message', 'failed'), ('not_tested', 'not-tested')):
         if data[name]:
             return verdict, data

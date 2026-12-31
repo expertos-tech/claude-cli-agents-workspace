@@ -249,12 +249,29 @@
     },
     "test": {
       "who": "ai",
-      "do": "One call of prove installs what is missing, runs the lint, the build and all these tests, keeps each result and goes on by itself to the next step: give it a timeout of 600000, or run it in the background when time says more than 500 s. Call it again if it was cut: what passed does not run again. It leaves only the tests of suites, which never run whole: run each by run-test with the names of the cases of what changed, then prove again.",
+      "do": "One call of prove installs what is missing, runs the lint, the build and all these tests, keeps each result and goes on by itself to the next step: give it a timeout of 600000, or run it in the background when time says more than 500 s or names errors put in the code, which never hold the session. Call it again if it was cut: what passed does not run again. With the tests passed, it puts small errors in the lines this step changed, and each one no test fails with survived. It leaves only the tests of suites, which never run whole: run each by run-test with the names of the cases of what changed, then prove again.",
       "allows": { "prove": null, "run-test": "tests" },
-      "results": { "passed": "commit", "failed": "fix", "barred": "ask-barred" },
-      "needs": { "failed": ["failures", "message"], "barred": ["barred", "refusal"] },
+      "results": { "passed": "commit", "failed": "fix", "barred": "ask-barred", "survived": "survivors" },
+      "needs": { "failed": ["failures", "message"], "barred": ["barred", "refusal"], "survived": ["survivors"] },
       "proof": { "passed": "tests-recorded", "barred": "tests-barred" },
       "clears": ["barred", "refusal"]
+    },
+    "survivors": {
+      "who": "ai",
+      "do": "Your tests pass, and still pass with each of these errors in the code this step changed (survivors: its id, its place, and what the code became). Give one line of answers for each one. \"<id> => test\": you made better the test that should have seen it; the errors are put again. \"<id> => none: <why>\": nothing anyone can see changes with it, or only the words of a message do; the reviewer judges each why, and it is never asked again. Never a test that only repeats the text of the code or reads its list from it, and never change the code so that the error has no place.",
+      "allows": { "write-clone": null },
+      "results": { "answered": "save-answers", "need-person": "ask-person" },
+      "needs": { "answered": ["answers"] },
+      "proof": { "answered": "answers-given" },
+      "maxVisits": 3,
+      "over": "ask-person"
+    },
+    "save-answers": {
+      "who": "program",
+      "do": "Keep each why, and put the errors again where a test changed.",
+      "results": { "saved": "list-tests" },
+      "saves": ["explained"],
+      "clears": ["answers", "survivors"]
     },
     "ask-barred": {
       "who": "person",
@@ -318,7 +335,7 @@
     },
     "review": {
       "who": "ai",
-      "do": "Have the range reviewed by one reviewer agent (claude-opus-5-5, effort medium) with no context: give it the range, the rules and the criteria of the step, and what the person already decided, never your conclusion. Record it with record-agent. Write the command of read-diff, as it is, in its brief: it reads the change only by it, never by git, which would ask the person.",
+      "do": "Have the range reviewed by one reviewer agent (claude-opus-5-5, effort medium) with no context: give it the range, the rules and the criteria of the step, what the person already decided and explained, when there, never your conclusion. Record it with record-agent. Write the command of read-diff, as it is, in its brief: it reads the change only by it, never by git, which would ask the person. It also judges each line of explained: an error put in the code that no test sees, and why it does not matter. A why that hides a test that is missing is a blocker.",
       "allows": { "read-diff": null, "record-agent": null },
       "results": { "approved": "warnings", "blocker": "fix" },
       "needs": { "blocker": ["findings"] }
@@ -425,7 +442,7 @@
     },
     "write-stopped": {
       "who": "ai",
-      "do": "Append to the file of the request, after a ---, the section \"## Stopped — <step> — <yyyy-mm-dd>\": Built, Criteria, Commits, Decisions, Pending, Warnings, Review, Tests, Delivered, Next step must know. Criteria has each criterion the step covers: AC-1: proven, and how; AC-2: pending, and what is missing; AC-3: failed, and why. Then commit it. One that is not proven: open.",
+      "do": "Append to the file of the request, after a ---, the section \"## Stopped — <step> — <yyyy-mm-dd>\": Built, Criteria, Commits, Decisions, Pending, Warnings, Review, Tests, Delivered, Next step must know. Tests also has the errors put in the code: each line of explained, and the files that got none (not_mutated). Criteria has each criterion the step covers: AC-1: proven, and how; AC-2: pending, and what is missing; AC-3: failed, and why. Then commit it. One that is not proven: open.",
       "allows": { "write-request": null, "commit-request": null },
       "results": { "written": "finish-step", "open": "ask-open" },
       "needs": { "open": ["criteria"] },

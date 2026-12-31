@@ -32,7 +32,8 @@ The sections below win where they differ; its `paths:` do not limit it here.
 - How, "For a project diff, `/code-review` is an equivalent": the review here is the `reviewer` subagent.
 - How, the audit file phase 1 printed: this repository's gate prints none.
 - "QA at the merge", the mutation run by the program: `/caw-merge` has no flow, so its `qa` reads whether the tests
-  protect the changed rules, with no mutation, when the range changes what `/caw-merge` "Mapping" names.
+  protect the changed rules, with no mutation, when the range changes what `/caw-merge` "Mapping" names. The same for
+  the mutation of a step of a request: `/caw-request` has no flow, and the step's `qa` reads the tests.
 
 ## Mapping
 

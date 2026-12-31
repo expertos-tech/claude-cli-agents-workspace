@@ -78,7 +78,8 @@
     "shortestLine": 3
   },
   "mutation": {
-    "by": ["merge"],
+    "by": ["merge", "request"],
+    "outOfTheTime": ["request"],
     "noCode": ["^\\s*$", "^\\s*(//|/\\*|\\*|#)"],
     "put": ["Killed", "Survived", "NoCoverage", "Timeout"],
     "survived": ["Survived", "NoCoverage"],

@@ -281,6 +281,46 @@ class List(unittest.TestCase):
         self.write('freight/tests/test_price.py', test.replace('\n\nif', seen.format(n=3, value=6), 1))
         self.assertIn(found['test'], [item['test'] for item in self.prove(*merge)['passed']])
 
+    def test_a_step_of_a_request_puts_errors_in_its_own_lines_out_of_its_time(self):
+        """A step of a request puts errors in the lines it changed since its base, and a survivor waits for its answer;
+        their time stays out of the 15 minutes after which the person is asked, which a merge counts."""
+        options = self.errors()
+        request, merge = (*options, '--by', 'request'), (*options, '--by', 'merge')
+        self.write('freight/price.py', 'def price(n):\n    return 5 * n * 2\n\n\ndef double(n):\n    return 2 * n\n')
+        test = TEST.format(folder='freight', value=10)
+        seen = '        self.assertEqual(price.double(3), 6)\n\n\nif'
+        self.write('freight/tests/test_price.py', test.replace('\n\nif', seen, 1))
+        marks.run_git(self.repo, 'commit', '-qam', 'feat: the double of a price')
+        base = marks.run_git(self.repo, 'rev-parse', 'HEAD').strip()
+        self.write('freight/price.py', 'def price(n):\n    return 10 * n + 0\n\n\ndef double(n):\n    return 2 * n\n')
+        self.assertEqual([given for _paths, given in self.errors_in(*request, '--base', base)], [['price.py:2-2']])
+        found = self.prove(*request, '--base', base, code=1)['survived'][0]
+        self.assertEqual([one['say'] for one in found['survivors']], ['freight/price.py:2: + 0 became - 0'])
+        plan = json.loads(self.call('list', *request, '--base', base, '--json'))
+        errors = [item['test'] for item in plan['run'] if item['why'].startswith(('errors put', 'the tool that puts'))]
+        for item in plan['run']:
+            took = 1000.0 if item['test'] in errors else 10.0
+            ledger.Ledger(self.data).add({'test': item['test'], 'passed': True, 'seconds': took, 'content': {}})
+        plan = json.loads(self.call('list', *request, '--base', base, '--json'))
+        apart = plan['apart']
+        self.assertEqual((plan['verdict'], apart['tests']), ('some', len(errors)))
+        self.assertEqual(apart['seconds'], 1000.0 * len(errors))
+        self.assertLess(plan['seconds'], 15 * 60)
+        self.assertIn('APART: ', self.call('list', *request, '--base', base))
+        plan = json.loads(self.call('list', *merge, '--base', base, '--json'))
+        self.assertEqual((plan['verdict'], plan['apart']['tests']), ('too-long', 0))
+
+    def test_an_answer_of_before_goes_with_the_result_that_holds(self):
+        """The why of a survivor answered in a step comes back in the list of the merge, whose file gets no error."""
+        options = self.errors()
+        self.price(10)
+        found = self.prove(*options, '--by', 'request', code=1)['survived'][0]
+        said = found['survivors'][0]
+        ledger.Ledger(self.data).answer({said['id']: {'what': said['say'], 'why': 'the same price'}})
+        plan = json.loads(self.call('list', *options, '--by', 'merge', '--json'))
+        self.assertEqual(plan['explained'], [f'{said["say"]}: the same price'])
+        self.assertEqual([item for item in plan['run'] if item.get('step') == 'mutation'], [])
+
     def errors_in(self, *options):
         """What each run of errors of the list of now puts them in: (its files, the lines given to the tool)."""
         plan = json.loads(self.call('list', *options, '--json'))
