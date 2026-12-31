@@ -1,0 +1,25 @@
+{
+  "fixes": {
+    "2026-12-30-publicacao-pedida": {
+      "branch": "fix-main/publicacao-pedida",
+      "corrections": [],
+      "history": [
+        {
+          "at": "2026-12-31T01:24:04Z",
+          "event": "create"
+        }
+      ],
+      "lower": "qa",
+      "repos": {
+        "claude-cli-agents-workspace": {
+          "base": "5a43469bb26ccbaf4f3860eb81749806af665721",
+          "folder": "claude-cli-agents-workspace",
+          "guide": "2026-12-30-publicacao-pedida.md"
+        }
+      },
+      "status": "open",
+      "target": "main"
+    }
+  },
+  "schema": 1
+}
