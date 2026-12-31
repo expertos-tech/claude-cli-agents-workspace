@@ -19,6 +19,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- Product: `/request` publishes or deploys what the request or the person asks for, with the proof that it arrived.
+- Product: the tests asked for run even with no code changed, and a step closes with a criterion open only by the
+  person's decision.
+- Product: a test that puts the name of a changed file together is found. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-request` runs the tests the owner asks for besides those of the change, and its closing board says
+  what was published.
+
 ## [0.47.6] - 2026-12-30
 
 **The proofs of a request's step, and what the gate runs**.
