@@ -934,6 +934,13 @@
           "event": "steps",
           "from": null,
           "to": "step1"
+        },
+        {
+          "at": "2026-12-31T15:25:40Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
         }
       ],
       "target": "product",
@@ -947,7 +954,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "doing"
+          "status": "done"
         }
       ]
     },
