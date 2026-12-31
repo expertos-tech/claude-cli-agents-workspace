@@ -905,8 +905,8 @@
     {
       "kind": "request",
       "name": "2026-12-31-commit-before-step",
-      "path": "maintainers/requests/doing/2026-12-31-commit-before-step.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/2026-12-31-commit-before-step.md",
+      "status": "dev",
       "summary": "A file left not committed no longer holds the start of a step, its end or the merge",
       "keywords": [
         "flow",
@@ -948,6 +948,12 @@
           "from": "doing",
           "to": "done",
           "step": "step1"
+        },
+        {
+          "at": "2026-12-31T17:37:09Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "criticality": "medium",
@@ -955,6 +961,12 @@
       "target": "product",
       "ready": true,
       "type": "fix",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "bced7ce87a0bd131112033b3ffa9d2783ebd0bb0"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
