@@ -258,6 +258,7 @@ in (the work of `flow-no-dead-ends` on the same files): the tests that wait for 
 but the errors, which wait for it no more; a preparation of the errors that breaks reads no output of a run that never
 was. 7bc3289c: both changelogs. 7724da31, what the qa of the merge found: the question on a barred test says that
 the errors still run with the tests left, and the test of the errors without it checks the whole answer.
+6258aacd, what the review of the merge found: the README says the same. The review approved the merge.
 
 **Decisions:** the owner accepted W-1 of step2 (jest and Karma do not stop at the first test that fails) and decided in
 step3 that a jest with `projects` goes by the command of the tests. Assumed: no rules specific to the maintenance
