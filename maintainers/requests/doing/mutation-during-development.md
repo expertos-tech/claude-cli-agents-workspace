@@ -198,3 +198,43 @@ Why: the change of when the mutation runs. Covers: BR-1, BR-5, AC-1, AC-6.
   `mutation.by` and the base of the step, a merge finds the result of each file that only one step changed. An error
   ended by time still counts as seen by a test (step2). The tests of `test_workspace` still use `repo-marks`, so the git
   facade of a session refuses them.
+
+## Stopped — step4 — 2026-12-31
+
+- Built: each step of `/request` puts errors in the lines it changed, from the base of the step, after its tests
+  (`mutation.by` of `config.json` of `components/scripts/execution-flow/`). In its flow (`flows/request.json`) the
+  state of the tests has the result `survived`: `survivors` takes an answer for each one, `save-answers` keeps each
+  why, and the list is made again, where the errors are put again if a test changed. The commit and the review come
+  after it. Their time is out of the 15 minutes after which `/request` asks (`mutation.outOfTheTime`), said apart in
+  the list, and the state of the tests tells the session to run `prove` in the background when there are errors.
+- Built too, so that no answer or missing error is lost on the way to `/merge`: the reviewer of a step gets every why
+  that holds, and the one of the merge does for a request with no steps, which has no review of its own
+  (`answers_of_now` of `execution_flow/tests_of.py`); a tool that broke in a step is said again at the merge, which
+  then has the tests of those files read; a test a protection barred and the person went on without is out of the list
+  and of the errors (`--without` of `flow-tests.py`).
+- Criteria: AC-1: proven, `test_tests.List.test_a_step_of_a_request_puts_errors_in_its_own_lines_out_of_its_time` and
+  the first two tests of `test_workspace.Survivors`, in parts and not as one run of the whole flow. AC-6: proven, the
+  same test of the list and `test_workspace.Barred.test_the_time_of_the_errors_is_said_apart`. BR-5: the background is
+  an instruction to the session in the state of the tests; no test can prove that it is followed.
+- Commits: on `feat/mutation-during-development`: 4a4ff001 feat(scripts): the errors are put in the code at the end of
+  each step of a request; 47e67445 fix(scripts): a request goes on past a barred test with its errors still put;
+  918eef2b fix(scripts): a merge says the files whose errors a step could not put.
+- Decisions: a better test made for a survivor is not committed at that state: it goes back to the list and is
+  committed with the step. When the person chooses only some tests over 15 minutes, no error is put, since the errors
+  wait for every test: the merge puts them. The maintenance has no mutation of a step: `/caw-request` runs no flow,
+  and its code is Python and shell.
+- Pending: nothing of this step.
+- Warnings: none.
+- Review: the qa approved 4a4ff001, with one gap in the answers that reach the merge and two small defects; all in
+  47e67445, with a question that came back with no end after a barred test, found by the developer. The reviewer
+  approved 4a4ff001 and 47e67445 with five small fixes, made in 918eef2b with one more defect found by the developer,
+  the tool that broke in a step and was not said at the merge. 918eef2b is after the review of the step: the one of
+  the merge covers it.
+- Tests: from the root, `bash scripts/caw-work.sh run <work> --level 1 -- bash
+  components/scripts/execution-flow/test-execution-flow.sh --tmp tmp/eflow-<x> <names>`, all in a session, in four
+  parts at the same time: `test_tests.List`, `Results` and `KindsOfProject`; `test_workspace.Survivors`, `Flows`,
+  `Ending`, `Barred` and `Prove`; `test_asks.Words` and `Delivery`; `test_machine.FreeText`, `Program` and `Token`:
+  the 101 passed on 918eef2b. No real Stryker ran in this step: the tests use the invented tool of
+  `tests/fake-mutation.py`.
+- Next step must know: no step is left; the merge comes next, with both changelogs. The translations of the README of
+  the component, when there are any, wait for the promotion.
