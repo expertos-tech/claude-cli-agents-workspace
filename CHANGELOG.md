@@ -19,6 +19,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Ways back in the flow of /request and /merge (minor)
+
+- Product: a wrong answer to a step of `/request` or `/merge` is corrected in the flow, with no release; a barred test
+  no longer holds those waiting for it; several lines in one value. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
+#### Fixed
+
+- Product: the record of a step ignores other sessions' files, and the second run of the errors put in the code in a
+  clone works. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
 ### The GitHub release of a production (minor)
 
 - Product: `/promote main` creates the GitHub release of the tag it published. See

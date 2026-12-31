@@ -166,7 +166,15 @@ def items_of(known, tests, lines, read, seen=None):
         makes = os.path.join(root, tool['makes'])
         others = [test for test, one in installs.items() if one['paths'] == [manifest] and test != install]
         installs.setdefault(  # one at a time in a folder: each adds to what the others put there
-            install, {'step': 'install', 'test': install, 'paths': [manifest], 'makes': makes, 'after': others}
+            install,
+            {
+                'step': 'install',
+                'test': install,
+                'paths': [manifest],
+                'tool': kind['tool'],
+                'makes': makes,
+                'after': others,
+            },
         )
         kept = {
             name: os.path.join(root, tool[name].replace('{id}', name_of)) for name in ('config', 'report', 'leaves')
@@ -271,7 +279,10 @@ def prepare(repo, item):
         json.dump(item['options'], file, indent=2)
     # Stryker ends its tests by ps, which a small image does not have
     for name, there in HELPERS.items():
-        shutil.copy(os.path.join(HERE, name), os.path.join(os.path.dirname(path), there))
+        target = os.path.join(os.path.dirname(path), there)
+        if os.path.exists(target):  # of a run before: an installed core is only read, and so is the copy of its file
+            os.remove(target)
+        shutil.copy(os.path.join(HERE, name), target)
 
 
 def by_command(repo, item):

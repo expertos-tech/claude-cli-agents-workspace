@@ -9,7 +9,8 @@
       "who": "program",
       "do": "Find the next work of this session that is ready to merge.",
       "results": { "work": "check-steps", "none": "say-none", "all-merged": "ending", "refused": "say-refused" },
-      "saves": ["work", "clones", "branch"]
+      "saves": ["work", "clones", "branch"],
+      "resets": ["fix", "find-wrong-line"]
     },
     "check-steps": {
       "who": "program",
@@ -43,20 +44,29 @@
     },
     "find-runner": {
       "who": "ai",
-      "do": "Nothing says how one test file of this project runs (no_runner). Read its README, its package file and its scripts, and give the command that runs ONE test file, as runner: \"<folder> => <command>\". folder: the one that holds those tests, or . for all of it. The command runs from the top of the repository and has {path} (the file from the top), {inside} (from that folder) or {name} (no folder, no extension). Never the one of the whole suite. It is asked once for each project. A name as tool:node or tool:dotnet asks how the project runs that tool, as runner: \"tool:node => <what comes before npm, npx or node>\", from the top of the repository, with {root} for the folder of the package: its own script or container, as its README says (bash scripts/node.sh --dir {root}); env -C {root} when it runs on the machine itself.",
+      "do": "Nothing says how one test file of this project runs (no_runner). Read its README, its package file and its scripts, and give the command that runs ONE test file, as runner: \"<folder> => <command>\". folder: the one that holds those tests, or . for all of it. The command runs from the top of the repository and has {path} (the file from the top), {inside} (from that folder) or {name} (no folder, no extension). It runs with no shell: no $PWD, $(id -u), ~/ nor &&; a folder is ./{root}. Never the one of the whole suite. It is asked once for each project. A name as tool:node or tool:dotnet asks how the project runs that tool, as runner: \"tool:node => <what comes before npm, npx or node>\", from the top of the repository, with {root} for the folder of the package: its own script or container, as its README says (bash scripts/node.sh --dir {root}); env -C {root} when it runs on the machine itself. Several lines: one --set of the same name for each line, or one value with a line each. With wrong_line, that line of the project failed (message): give another command for the same folder or tool, which takes its place, and say both in your last reply.",
       "results": { "found": "save-runner", "need-person": "ask-person" },
       "needs": { "found": ["runner"] },
       "proof": { "found": "runner-valid" }
+    },
+    "find-wrong-line": {
+      "who": "program",
+      "do": "Find the lines that say how the project runs its tests and tools and made the tests that failed.",
+      "results": { "found": "find-runner" },
+      "saves": ["no_runner", "wrong_line"],
+      "maxVisits": 2,
+      "over": "ask-person"
     },
     "save-runner": {
       "who": "program",
       "do": "Keep it for this project.",
       "results": { "saved": "list-tests" },
-      "clears": ["runner", "no_runner"]
+      "clears": ["runner", "no_runner", "wrong_line", "failures", "message"],
+      "resets": ["fix"]
     },
     "choose-tests": {
       "who": "ai",
-      "do": "No pattern of a language, no test and no line of the project reaches the files of not_tested: how to prove them is the only thing you decide about tests. For each one, write its test where the tests of that project are and commit it, then: written. Or give one line of proofs for every file of not_tested: \"<file> => <a test file that is there>\", or \"<file> => none: <why>\" when nothing in it can break. It is kept for the project, and never asked again: say each line in your last reply.",
+      "do": "No pattern of a language, no test and no line of the project reaches the files of not_tested: how to prove them is the only thing you decide about tests. For each one, write its test where the tests of that project are and commit it, then: written. Or give one line of proofs for every file of not_tested: \"<file> => <a test file that is there>\", or \"<file> => none: <why>\" when nothing in it can break: one --set of the same name for each line, or one value with a line each. It is kept for the project, and never asked again: say each line in your last reply.",
       "allows": { "write-clone": null, "commit": null },
       "results": { "written": "list-tests", "answered": "save-proofs", "need-person": "ask-person" },
       "needs": { "answered": ["proofs"] },
@@ -80,18 +90,18 @@
       "who": "ai",
       "do": "One call of prove installs what is missing, runs the lint, the build and all these tests, keeps each result and goes on by itself to the next step: give it a timeout of 600000, or run it in the background when time says more than 500 s. Call it again if it was cut: what passed does not run again. With the tests passed, it puts small errors in the lines that changed, and each one no test fails with survived. It leaves only the tests of suites, which never run whole: run each by run-test with the names of the cases of what changed, then prove again.",
       "allows": { "prove": null, "run-test": "tests" },
-      "results": { "passed": "check", "failed": "fix", "barred": "ask-barred", "survived": "survivors" },
+      "results": { "passed": "check", "failed": "fix", "barred": "find-waiting", "survived": "survivors" },
       "needs": {
         "failed": ["failures", "message"],
         "barred": ["barred", "refusal"],
         "survived": ["survivors"]
       },
       "proof": { "passed": "tests-recorded", "barred": "tests-barred" },
-      "clears": ["barred", "refusal", "broken"]
+      "clears": ["barred", "refusal", "waiting", "broken"]
     },
     "survivors": {
       "who": "ai",
-      "do": "Your tests pass, and still pass with each of these errors in the code that changed (survivors: its id, its place, and what the code became). Give one line of answers for each one. \"<id> => test\": you made better the test that should have seen it, and committed it; the errors are put again. \"<id> => none: <why>\": nothing anyone can see changes with it, or only the words of a message do; the reviewer judges each why, and it is never asked again. Never a test that only repeats the text of the code or reads its list from it, and never change the code so that the error has no place.",
+      "do": "Your tests pass, and still pass with each of these errors in the code that changed (survivors: its id, its place, and what the code became). Give one line of answers for each one (one --set of the same name for each line, or one value with a line each). \"<id> => test\": you made better the test that should have seen it, and committed it; the errors are put again. \"<id> => none: <why>\": nothing anyone can see changes with it, or only the words of a message do; the reviewer judges each why, and it is never asked again. Never a test that only repeats the text of the code or reads its list from it, and never change the code so that the error has no place.",
       "allows": { "write-clone": null, "commit": null },
       "results": { "answered": "save-answers", "need-person": "ask-person" },
       "needs": { "answered": ["answers"] },
@@ -106,9 +116,15 @@
       "saves": ["explained"],
       "clears": ["answers", "survivors"]
     },
+    "find-waiting": {
+      "who": "program",
+      "do": "Find the tests that wait for a barred one.",
+      "results": { "found": "ask-barred" },
+      "saves": ["waiting"]
+    },
     "ask-barred": {
       "who": "person",
-      "do": "Each barred test proved nothing, and nothing enters with a test left to prove. Ask the person by /question, one question for each reason of the lines: the test, what it does out of the clone or of what the work made, and what is lost if it runs. allowed: they said yes, with these tests (allow); the program runs each one as it is, once in the list, and it counts. run-again: the person removed what barred it, or it is barred only in a session and they ran it in a terminal with the command of run-test, which records it: give that command whole. The list is made again, and what passed there is out of it. defect: it is the code, to fix.",
+      "do": "Each barred test proved nothing, and nothing enters with a test left to prove. Ask the person by /question, one question for each reason of the lines: the test, what it does out of the clone or of what the work made, and what is lost if it runs. allowed: they said yes, with these tests (allow); the program runs each one as it is, once in the list, and it counts. run-again: the person removed what barred it, or it is barred only in a session and they ran it in a terminal with the command of run-test, which records it: give that command whole. The list is made again, and what passed there is out of it. defect: it is the code, or the line that says how the project runs, to fix. waiting: the tests that wait for a barred one, and did not start.",
       "allows": { "run-test": "barred" },
       "results": { "allowed": "keep-allowed", "run-again": "list-tests", "defect": "fix" },
       "needs": { "allowed": ["allow"], "defect": ["failures", "message"] },
@@ -119,7 +135,7 @@
       "do": "Keep the tests the person allowed: from now on this flow runs them through the execution record alone.",
       "results": { "kept": "list-tests" },
       "saves": ["allowed"],
-      "clears": ["allow", "barred", "refusal"]
+      "clears": ["allow", "barred", "refusal", "waiting"]
     },
     "check": {
       "who": "program",
@@ -130,11 +146,16 @@
     },
     "fix": {
       "who": "ai",
-      "do": "Read the code of the failure, fix it in the clone and commit it. Message says why it failed, and names its log. It was a protection (a hook, a guard, a permission) and not the code: barred, with the tests and the line that says so.",
+      "do": "Read the code of the failure, fix it in the clone and commit it. Message says why it failed, and names its log. One that says the flow itself failed: need-person, and nothing changed in the project. It was a protection (a hook, a guard, a permission) and not the code: barred, with the tests and the line that says so. It was the line that says how the project runs its tests or a tool (tool:node, a folder), and not the code: runner-wrong; you give another one, and the tests run again.",
       "allows": { "write-clone": null, "commit": null },
-      "results": { "fixed": "list-tests", "barred": "ask-barred", "need-person": "ask-person" },
+      "results": {
+        "fixed": "list-tests",
+        "runner-wrong": "find-wrong-line",
+        "barred": "find-waiting",
+        "need-person": "ask-person"
+      },
       "needs": { "barred": ["barred", "refusal"] },
-      "proof": { "barred": "tests-barred", "fixed": "clone-clean" },
+      "proof": { "barred": "tests-barred", "fixed": "clone-clean", "runner-wrong": "runner-failed" },
       "maxVisits": 3,
       "over": "ask-person"
     },

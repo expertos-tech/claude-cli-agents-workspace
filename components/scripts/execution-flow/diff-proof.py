@@ -85,11 +85,14 @@ def to_run(options, plan, found):
             left.append(item['test'])
     old = {one['test'] for one in plan['run'] if one.get('step') == 'install' and projects.stale(options.repo, one)}
     needed = {test for item in plan['run'] if item['test'] in left for test in item.get('after', [])}
+    needed |= {test for item in plan['run'] if item['test'] in needed for test in item.get('after', [])}
+    # a dependency only for what waits for it, or when it is one of the tests named
+    wanted = {*needed, *options.only}
     return [
         item
         for item in plan['run']
         if (
-            item['test'] in old or old & set(item.get('after', []))
+            item['test'] in wanted and (item['test'] in old or old & set(item.get('after', [])))
             if item.get('step') == 'install'
             else item['test'] in {*left, *needed}
         )

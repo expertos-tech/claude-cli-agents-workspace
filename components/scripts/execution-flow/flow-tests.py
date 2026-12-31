@@ -229,14 +229,14 @@ def choose(options):
         if not kept:
             skip.append({'test': test, 'why': '; '.join(left)})
             continue
-        named, test = test, test_runners.command_of(test, runners)
+        named, test, tool = test, test_runners.command_of(test, runners), ''
         if test is None:
             of_kind, missing = known.test(named[len(test_runners.UNKNOWN) :])
             tools |= missing
             if not of_kind:
                 no_runner += [] if missing else [path]
                 continue
-            test = of_kind[0]['test']
+            test, tool = of_kind[0]['test'], of_kind[0]['tool']
         paths = sorted({*kept, path} - {''})
         for source in {*paths} & {*changed} if path else ():
             (gone_past if test in options.without else tests_of).setdefault(source, set()).add(path)
@@ -251,7 +251,7 @@ def choose(options):
                 }
             )
             continue
-        item = {'test': test, 'path': path, 'paths': paths, 'why': why, 'seconds': ledger.seconds(test)}
+        item = {'test': test, 'path': path, 'paths': paths, 'why': why, 'seconds': ledger.seconds(test), 'tool': tool}
         # a suite that is all new changed whole, and one asked for is asked for whole: it runs whole
         if path and not by_ask and changes.get(path) != 'A' and selection.is_suite(options.repo, path):
             item['suite'] = [name for name in kept if any_of(LISTS['files']).search(os.path.basename(name))]
@@ -324,7 +324,10 @@ def less(items, without, skip):
     """The items of a part of the list, less the ones the person went on without, which go to skip; no other waits for
     them."""
     skip += [
-        {'test': item['test'], 'why': 'a protection barred it; the person went on with no proof of it'}
+        {
+            'test': item['test'],
+            'why': 'a protection barred it, or what it waits for; the person went on with no proof of it',
+        }
         for item in items
         if item['test'] in without
     ]
@@ -493,29 +496,32 @@ def run(options):
         return {path: content_of(options.repo, path) for path in listed[test]['paths']}
 
     errors = listed[test] if listed[test].get('step') == 'mutation' else None
+    before, start, why = content(), time.monotonic(), ''
     if errors:
-        mutation.prepare(options.repo, errors)
-    before, start = content(), time.monotonic()
+        try:
+            mutation.prepare(options.repo, errors)
+        except OSError as error:
+            why = str(error)
     line = [*shlex.split(options.through), *options.command]
     name = hashlib.sha256(f'{options.repo} {shlex.join(options.command)}'.encode()).hexdigest()[:16]
     output = os.path.join(options.data, 'tests', 'output', f'{name}.log')
-    code = shown(line, None if options.through else options.repo, output)
+    code = 0 if why else shown(line, None if options.through else options.repo, output)
     if code == 0 and listed[test].get('step') == 'build' and content() != before:
         print('flow-tests: the build wrote files of the repository, part of the change now: built again', flush=True)
         before = content()
         code = shown(line, None if options.through else options.repo, output)
-    if code == 0 and any(any_of(LISTS['ranNothing']).search(one) for one in proof.lines_of(output)):
+    if code == 0 and not why and any(any_of(LISTS['ranNothing']).search(one) for one in proof.lines_of(output)):
         print('flow-tests: it ran no test: that proves nothing', file=sys.stderr)
         code = 1
     more, found = {}, None
     if errors:
-        other = None if refused(output) else mutation.by_command(options.repo, errors)
+        other = None if why or refused(output) else mutation.by_command(options.repo, errors)
         if other:
             print('flow-tests: no report: the errors are put again, each with the command of the tests', flush=True)
             mutation.prepare(options.repo, other)
             code = shown(line, None if options.through else options.repo, output)
         mutation.clean(options.repo, errors)
-        more, code, found = seen_by(options, errors, output, code)
+        more, code, found = broke(why) if why else seen_by(options, errors, output, code)
     seconds = round(time.monotonic() - start, 1)
     after = content()
     if code == 0 and after != before:
@@ -544,6 +550,13 @@ def refused(output):
     return any(any_of(LISTS['refusals']).search(line) for line in proof.lines_of(output))
 
 
+def broke(why):
+    """The answer of a run of errors that says nothing of the tests, for the tool broke or could not be prepared: what
+    its record keeps, its exit code, and no result of the errors."""
+    print(f'flow-tests: the tool that puts errors in the code broke: {why}', file=sys.stderr)
+    return {'broken': why}, 0, None
+
+
 def seen_by(options, item, output, code):
     """(what a run of errors leaves in its record, its exit code: 1 with one that no test saw and nobody answered, the
     errors that survived; None when the tool broke). A tool that breaks says nothing of the tests: it holds no work, and
@@ -553,9 +566,7 @@ def seen_by(options, item, output, code):
     except mutation.BrokenTool as error:
         if refused(output):
             return {}, code or 1, None
-        why = proof.why_failed(proof.lines_of(output)) or str(error)
-        print(f'flow-tests: the tool that puts errors in the code broke: {why}', file=sys.stderr)
-        return {'broken': why}, 0, None
+        return broke(proof.why_failed(proof.lines_of(output)) or str(error))
     answered = Ledger(options.data).answered()
     left = [one for one in found if one['id'] not in answered]
     print(f'flow-tests: {put} errors put in the code, {put - len(found)} seen by the tests', flush=True)

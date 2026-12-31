@@ -112,7 +112,7 @@ class Projects:
             if command is None:
                 missing.add(TOOL + kind['tool'])
             else:
-                items.append({'step': step, 'test': command, 'paths': sorted(paths), **more})
+                items.append({'step': step, 'test': command, 'paths': sorted(paths), 'tool': kind['tool'], **more})
         return items, missing
 
     def install(self, paths):

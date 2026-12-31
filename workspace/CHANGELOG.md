@@ -4,6 +4,25 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Ways back in the flow of /request and /merge (minor)
+
+#### Changed
+
+- A wrong answer to a step of `/request` or `/merge` is corrected in the flow itself, with no release: a line that
+  says how a project runs its tests or tools and needs a shell (`$PWD`, `$(id -u)`, `~/`, `&&`) is refused with how to
+  write it, and one that makes the tests fail is replaced at the correction (`runner-wrong`), then the tests run again.
+- A step that takes several lines takes them in one value too, one per line; a script named `test.sh` (or
+  `test.py`, `test.mjs`) is a test you may ask for.
+- A test barred by a protection no longer holds the ones that wait for it: you see their names, and going on without
+  it leaves them out too.
+
+#### Fixed
+
+- The record of a step is no longer refused for files another session left open in `custom/`.
+- A failed test that the correction renamed or removed no longer holds the flow: the list is made again.
+- The second run of the errors put in the code, in the same clone, no longer fails on the copies of read-only files;
+  a failure of the flow itself is said as such and never sent to be corrected in your project.
+
 ### The GitHub release of a production (minor)
 
 #### Added

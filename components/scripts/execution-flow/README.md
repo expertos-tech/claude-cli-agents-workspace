@@ -45,6 +45,7 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/execution_flow/proof.py` | What the run of a test says: passed, barred, or failed and why |
 | `./execution-flow/execution_flow/projects.py` | The dependencies, the lint and the build of a project, by its kind |
 | `./execution-flow/execution_flow/test_runners.py` | How one test file of a project runs, when only the project knows it |
+| `./execution-flow/execution_flow/several.py` | The lines a step takes, several of them in one value too |
 | `./execution-flow/execution_flow/ledger.py` | What each test last did, on which content, and the result of the errors put in each file |
 | `./execution-flow/execution_flow/side.py` | One workspace, as its side file describes it |
 | `./execution-flow/execution_flow/mutation.py`, `./execution-flow/mutation-run.mjs`, `mutation-jest.mjs`, `mutation-node.mjs`, `mutation-stop.mjs`, `mutation-ps.sh` | The errors put in the lines that changed, and which ones no test saw |
@@ -64,7 +65,7 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/flows/rules.json` | The rules a request may contradict |
 | `./execution-flow/test-execution-flow.sh` | Its tests (`--tmp <dir>`, then the names of the ones to run) |
 | `./execution-flow/tests/cases.json` | The tables of cases of the tests |
-| `./execution-flow/tests/simulation/` | A throwaway workspace to prove a flow with an agent that has no context (`build.sh --help`), one on the real scripts of the product (`build-workspace.sh --help`), and a simulated terminal, which runs a real session and answers its question box and its permission requests from a JSON (`terminal.py --help`, `answers.json`) |
+| `./execution-flow/tests/simulation/` | A throwaway workspace to prove a flow with an agent that has no context (`build.sh --help`), one on the real scripts of the product (`build-workspace.sh --help`), the wrong answers of real sessions replayed on it, which the flow has to correct with no release (`dead-ends.py --help`), and a simulated terminal, which runs a real session and answers its question box and its permission requests from a JSON (`terminal.py --help`, `answers.json`) |
 
 ## On a workspace
 
@@ -88,9 +89,10 @@ a command works in the background: Claude Code calls the session back when it en
   and refuses a message out of the format of the workspace before the
   commit exists: once pushed, it stays in the history.
 - A test a protection kept from running (a hook, a guard, a permission) is `barred`, never failed: the session names it
-  with the line that says so, the program checks that line in what the test printed, and the person decides. With
+  with the line that says so, the program checks that line in what the test printed, and the person decides. What
+  waits for it (a build, for the install) never started, so nobody asks it to pass, and the person sees its name. With
   their yes (`allowed`, only for a test shown as barred), the flow itself runs that test through the execution record
-  alone, and it counts as any other. In `/request` they may go on with no proof of it; the merge asks for it again and
+  alone, and it counts as any other. In `/request` they may go on with no proof of it nor of what waits for it; the merge asks for it again and
   enters nothing without it. A run of the person in a terminal counts only by `test <token> "<the test>"`, which
   records it.
 - One call proves a change: `prove <token>`, over `diff-proof.py`, which also runs alone. It finds the tests, runs each
@@ -106,21 +108,22 @@ a command works in the background: Claude Code calls the session back when it en
   `pyproject.toml`. Only the project knows what it runs them with, its script or container: one line for each tool
   (`tools`, `"node": "bash scripts/node.sh --dir {root}"`), asked once, as a runner is.
 - Each step of a request, and a merge, also asks whether the tests are worth something. After they pass, the same call
-  puts small errors in the lines of the code that changed (in a request, since the base of its step), one at a time (Stryker, in a folder git ignores, never a dependency of the project), and
-  runs the tests of those files. With vitest, jest and .NET, each error runs only the tests that reach its line; with
-  the runner of Node, `ng test`, or a test that starts the code in another process, nothing tells which ones do, and all
-  the tests of the file run. So do they when the runner Stryker has for vitest or jest gives no report, as with a jest
-  test that has an environment of its own, or a jest that has `projects`. Either way it stops at the first test that fails, but in jest and Karma (see
-  below). Each
+  puts small errors in the lines of the code that changed (in a request, since the base of its step), one at a time
+  (Stryker, in a folder git ignores, never a dependency of the project), and runs the tests of those files. With vitest,
+  jest and .NET, each error runs only the tests that reach its line; with the runner of Node, `ng test`, or a test that
+  starts the code in another process, nothing tells which ones do, and all the tests of the file run. So do they when
+  the runner Stryker has for vitest or jest gives no report, as with a jest test that has an environment of its own, or
+  a jest that has `projects`. Either way it stops at the first test that fails, but in jest and Karma (see below). Each
   line of test says how (`tests-config.json`, its `mutation`). `config.json` says who asks for it (`mutation`, `by`),
   never the session. An error no test fails with survived, and the step is not committed, nor the work entered, while one
   has no answer: a better test, proven when the errors are put again, or why it does not matter, which the reviewer
   judges (of the step; of the merge, for a request with no steps) and is never asked again. In a request their time is
   out of the 15 minutes after which the person is asked (`mutation`, `outOfTheTime`): they run last, in the background.
-  There is no score to reach: some errors change nothing anyone can see. The gate asks for it too. A tool that breaks
-  holds no work, and is said. The result is kept per file, with its tests and the lines that got errors: it holds
-  while they keep their content, for those lines only. So a merge puts errors only in the files with no result for every
-  line changed since its base, on all those lines, and never again in a file only because another one changed.
+  There is no score to reach: some errors change nothing anyone can see. The gate asks for it too. A tool that breaks,
+  or that could not be prepared, holds no work, and is said, at the merge too. The result is kept per file, with its
+  tests and the lines that got errors: it holds while they keep their content, for those lines only. So a merge puts
+  errors only in the files with no result for every line changed since its base, on all those lines, and never again in
+  a file only because another one changed.
 - A run that finds no test to run proves nothing: it is a failure, whatever its exit code.
 - The test of a file is found in this order: where its language says it is (`tests-config.json`), the ones
   change-control names, the ones that use it or, with none, those of the files that use it, one level only. The project
@@ -146,7 +149,14 @@ a command works in the background: Claude Code calls the session back when it en
 - A changed file none of that reaches is `not_tested`, and stops the proof: the one thing about tests the session
   decides. It writes the test, names one that is there (never a command), or says why the file needs none. The answer
   holds for the work at once, enters `custom/tests-config.json` by the merge, and is never asked again.
-- A runner is asked once of the session the same way, checked to name one file and never the suite.
+- A runner is asked once of the session the same way, checked to name one file and never the suite, and to need no
+  shell, since it runs with none (`shell` in `config.json`): `$PWD`, `$(id -u)`, `~/` and `&&` are refused with how to
+  write them. One that is wrong all the same shows when a test fails: `runner-wrong` at the correction, taken only when
+  a line of the project made that test, asks for another command of the same folder or tool, and the tests run again.
+- Where a step takes several lines `<x> => <y>` (`proofs`, `runner`, `answers`, `asked`, `delivered`), the same `--set`
+  comes once for each line, or one value holds a line each.
+- A failure of the flow itself (a file it cannot write) says so, and is never one to correct in the project.
+- The record of a step looks only at the file of the request: what other sessions have open in `custom/` is theirs.
 - What change-control finds wrong in a changed file (a dead link, a JSON that cannot be read) goes to the correction
   before any test.
 - Who reviews reads the change with `diff <token>`, which only reads: no `git` has to be allowed for that.
@@ -188,8 +198,8 @@ a command works in the background: Claude Code calls the session back when it en
   relative path, one level only (`apart`): one that does it further away, or a file that starts itself there and is the
   only one that changed, leaves errors that no test seems to see.
 - Test files that run at the same time as the one that fails may end before the stop reaches them.
-- Nothing proves that the runner given for a project is right, only that it names one file: a wrong one shows in what the
-  test prints.
+- Nothing proves that the runner given for a project is right before a test runs by it.
+- An asked command or a line of `proofs` that is wrong is only added to, never replaced.
 - A pass is held by the files that made the test run and by the test itself. A change in a deeper dependency, two calls
   away, is not seen: change-control does not name it either.
 - The tests of a folder that were there before the configuration are in it only when someone writes their line: nothing

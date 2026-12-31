@@ -2,7 +2,7 @@
 # A throwaway workspace with the product's own scripts, to prove the flows on the real commands: workspace/ copied, its
 # components in scripts/components/, a project (billing-api, acme) and custom/, each with a bare remote beside it.
 # Two requests in to-do: free-freight (one step) and report-currency (two steps). The secret scan is a stand-in that
-# finds nothing. Usage: bash build-workspace.sh <product dir> <new dir>
+# finds nothing. The scripts are only read, as installed. Usage: bash build-workspace.sh <product dir> <new dir>
 #   <product dir>: the folder of the product (workspace/ of its repository), only read
 # Then, for every command in it: source <new dir>/env.sh
 set -euo pipefail
@@ -99,4 +99,6 @@ mkdir -p "$W/home" "$W/.claude"
 printf '{"language": "portuguese"}\n' >"$W/.claude/settings.local.json"
 (cd "$W" && HOME="$W/home" CLAUDE_PROJECT_DIR="$W" bash scripts/setup-claude.sh >"$W/home/setup.log" 2>&1) ||
   { cat "$W/home/setup.log" >&2; exit 1; }
+# The core only read, as an installation has it (aiwp.sh): what a flow copies from it into a clone is only read too.
+find "$W/scripts" -type f -exec chmod a-w {} +
 echo "$W"

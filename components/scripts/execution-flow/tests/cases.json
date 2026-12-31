@@ -62,6 +62,10 @@
     ["grep -n x tests/test_a.py | head; ls tests", false],
     ["ls tests && timeout 60 bash tests/test-all.sh", true],
     ["cat a.sh; pytest", true],
+    ["bash scripts/test.sh --only page", true],
+    ["node web/test.mjs", true],
+    ["bash scripts/latest.sh", false],
+    ["python3 contest.py", false],
     ["bash scripts/node.sh npx ng test ui --no-watch", true],
     ["bash scripts/aiwp-cmds.sh run w/c -- node --test scripts/a.test.mjs", true],
     ["bash scripts/node.sh npm run lint", false],
@@ -115,6 +119,12 @@
     [["request", "add-export"], "add-export"],
     [["merge", "--", ""], ""]
   ],
+  "what_ran_and_failed_does_not_only_wait": [
+    [[], [], false, true],
+    [["e1"], [], false, true],
+    [["e1"], ["e1"], false, false],
+    [[], [], true, false]
+  ],
   "the_others_pass_and_its_line_was_printed": [
     ["a", "", ""],
     ["a", "b did not pass", "b did not pass"],
@@ -151,6 +161,68 @@
     ["a/b.spec.ts", "all a/b.spec.ts"],
     ["web/src/b.spec.ts", "web src/b.spec.ts b"],
     ["webs/a b.ts", "all 'webs/a b.ts'"]
+  ],
+  "a_runner_that_needs_a_shell": [
+    ["docker run -v \"$PWD/{root}:/w\" node:24", "$PWD/{root}:/w"],
+    ["x --user \"$(id -u):$(id -g)\" {path}", "$(id -u)"],
+    ["x ${HOME} {path}", "${HOME}"],
+    ["x `pwd` {path}", "`pwd`"],
+    ["x {path} | tee a", "\"|\""],
+    ["x {path} && y", "\"&&\""],
+    ["x {path}; y", ";"],
+    ["x {path} > a", "\">\""],
+    ["x < {path}", "\"<\""],
+    ["x {path} & y", "\"&\""],
+    ["~/bin/x {path}", "~/bin/x"],
+    ["x -v ~/.npmrc:/n {path}", "~/.npmrc"],
+    ["CI=1 x {path}", "env NAME=value"],
+    ["x \"{path}", "do not close"],
+    ["bash -c \"cd web && npx jest $0\" {path}", ""],
+    ["x '$NAME' {path}", ""],
+    ["x \"a|b\" {path}", ""],
+    ["x -t \"price$\" {path}", ""],
+    ["x -t 'a b$' {path}", ""],
+    ["env CI=1 x {path}", ""],
+    ["docker run --user 1000:1000 -v ./{root}:/w -w /w node:24", ""],
+    ["bash scripts/node.sh --dir {root}", ""]
+  ],
+  "several_lines_in_one_value": [
+    ["a.ts => a.spec.ts", ["a.ts => a.spec.ts"]],
+    ["a.ts => a.spec.ts\nb.ts => none: x", ["a.ts => a.spec.ts", "b.ts => none: x"]],
+    ["a.ts => a.spec.ts; b.ts => none: a sample; nobody reads it", ["a.ts => a.spec.ts", "b.ts => none: a sample; nobody reads it"]],
+    ["web: a.ts => x; api: b.cs => y", ["web: a.ts => x", "api: b.cs => y"]],
+    [["a => none: x", "b => none: y; c => none: z"], ["a => none: x", "b => none: y", "c => none: z"]],
+    ["a.ts => none: a note\nof two lines", ["a.ts => none: a note\nof two lines"]],
+    ["a.ts => none: see x;b => y", ["a.ts => none: see x;b => y"]],
+    ["a.ts => none: a note\nof x and y => z", ["a.ts => none: a note\nof x and y => z"]]
+  ],
+  "several_asks_in_one_value": [
+    ["1 => test: npm test; 2 => none: x; y", ["1 => test: npm test", "2 => none: x; y"]],
+    ["deploy the site => deliver: the site\n2 => none: x", ["deploy the site => deliver: the site", "2 => none: x"]],
+    ["1 => none: x\nstop; then deploy => deliver: y", ["1 => none: x", "stop; then deploy => deliver: y"]],
+    ["1 => test: a => b; c", ["1 => test: a => b; c"]]
+  ],
+  "what_was_printed_stays_whole": [
+    ["acme-ui => 1.0; web => test: done", ["acme-ui => 1.0; web => test: done"]],
+    ["a => 1\nb => 2", ["a => 1", "b => 2"]]
+  ],
+  "the_line_that_failed_needs_another": [
+    [["tool:node => A {root}"], ["tool:node => A {root}"], "is the line that failed"],
+    [["tool:node => A {root}"], ["tool:node => B {root}"], ""],
+    [["web => x {path}"], ["web/ => x {path}"], "is the line that failed"],
+    [["web => x {path}"], ["web => y {path}"], ""],
+    [["web => x {path}"], [". => y {path}"], "is the line that failed"]
+  ],
+  "it_is_found_from_the_tests_that_failed": [
+    [["N web npm ci"], ["tool:node"], ["tool:node => N {root}"]],
+    [["N web npm run lint"], ["tool:node"], ["tool:node => N {root}"]],
+    [["N web npm run build"], ["tool:node"], ["tool:node => N {root}"]],
+    [["x src/a.ts"], ["web/src/a.ts"], ["web/ => x {inside}"]],
+    [["N web npx jest src/a.ts"], ["api/src/a.ts"], ["api => N web npx jest {inside}"]],
+    [["z lib/a.ts"], ["lib/a.ts"], [". => z {path}"]],
+    [["python3 test_a.py"], [], []],
+    [["not in the list"], [], []],
+    [["N web npm ci", "python3 test_a.py"], ["tool:node"], ["tool:node => N {root}"]]
   ],
   "a_runner_of_the_whole_suite": [
     "web => npm test",
@@ -524,7 +596,7 @@
     ["bash scripts/flow.sh _prove x", "bash scripts/flow.sh where"]
   ],
   "what_each_flow_never_does": [
-    {"flow": "merge", "release": false, "neverAllows": ["publish"], "neverAt": [], "onlyResults": {"ask-barred": ["allowed", "defect", "run-again"], "ask-tests": ["run", "stop"], "warnings": ["none", "some"]}},
+    {"flow": "merge", "release": false, "neverAllows": ["publish"], "neverAt": [], "onlyResults": {"find-wrong-line": ["found"], "fix": ["barred", "fixed", "need-person", "runner-wrong"], "ask-barred": ["allowed", "defect", "run-again"], "ask-tests": ["run", "stop"], "warnings": ["none", "some"]}},
     {"flow": "new-request", "release": true, "neverAllows": ["write-clone", "commit", "prove", "run-test", "publish"], "neverAt": ["implement", "test", "enter", "start-request"], "onlyResults": {}},
     {"flow": "request", "release": true, "neverAllows": [], "neverAt": ["enter", "record"], "onlyResults": {}}
   ],
@@ -627,6 +699,9 @@
     [["1 => test: test/contrast.test.ts", "2 => deliver: the package in the feed"], ""],
     [["1 => test: npm test", "2 => none: it describes the feature"], ""],
     [["1 => test: npm test", "2 => deliver: the package", "deploy the site => deliver: the site"], ""],
+    [["1 => test: npm test\n2 => none: it describes the feature"], ""],
+    [["1 => test: npm test; 2 => deliver: the package; in the feed"], ""],
+    [["1 => test: bash scripts/test.sh --only page", "2 => none: x"], ""],
     [["1 => test: npm test"], "nothing said of: Publish the package."],
     [["1 => test: npm test", "2 => none: x", "send it to the customer => deliver: x"], "not of the request nor of the person"],
     [["1 => test: test/gone.test.ts", "2 => none: x"], "no such file"],
@@ -659,6 +734,7 @@
   "nothing_is_delivered_before": ["list-tests", "commit"],
   "it_is_read_back": [
     [{}, "acme-ui 1.4.0-rc.1 in the feed => acme-ui 1.4.0-rc.1", ""],
+    [{}, [], "one --set of the same name for each line, or one value with a line each"],
     [{}, [], "nothing shows"],
     [{}, "acme-ui 1.4.0-rc.1 in the feed => acme-ui 1.4.0-rc.2", "no command that read"],
     [{}, "acme-ui 1.4.0-rc.1 in the feed => 1.", "no command that read"],
