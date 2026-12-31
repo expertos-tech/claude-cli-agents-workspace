@@ -245,8 +245,8 @@ def held(run, done):
 
 def starts(side, run):
     """Where the change of each clone starts: {clone: (the branch it goes into, the base of the current step or that
-    branch, the titles of the commits of the step made before its base)}. Those came after the last step done, as the
-    clone was settled for this one to start."""
+    branch, the titles of the commits of the step made before its base)}. Those came after the last of the other steps
+    done, as the clone was settled for this one to start, and are its own once it is done too."""
     data, given = run['data'], {}
     steps = side.steps(data['name']) if data.get('step') and data.get('name') else []
     for clone in data['clones']:
@@ -258,7 +258,8 @@ def starts(side, run):
 
         into = f'origin/{side.base_of(clone)}'
         base = next((sha for step in steps if step['id'] == data['step'] for sha in shas('base', step)), into)
-        ended = [sha for step in steps for sha in shas('sha', step) if git(clone, 'cat-file', '-t', sha, check=False)]
+        others = [sha for step in steps if step['id'] != data['step'] for sha in shas('sha', step)]
+        ended = [sha for sha in others if git(clone, 'cat-file', '-t', sha, check=False)]
         line = ('log', '--reverse', '--no-merges', '--format=%s', base, '--not', into, *ended)
         given[clone] = into, base, git(clone, *line, check=False).splitlines()
     return given
@@ -444,6 +445,12 @@ def delivered_all(run):
         raise SideError(f'not recorded as done, nobody read back: {"; ".join(left)}')
 
 
+def made(side, run):
+    """The titles of the commits of the step, or of the work with no step, in every clone."""
+    found = starts(side, run).items()
+    return [title for clone, (_into, base, before) in found for title in [*before, *ending.made(clone, base)]]
+
+
 def ending_of(side, run):
     """The end of the work: the name of the session, the prompts kept, and the board with its telemetry."""
     data = run['data']
@@ -471,13 +478,8 @@ def ending_of(side, run):
     telemetry = ending.of_work(side, data['work'], '--since', run['started'])
     title = f'chore(requests): start {name}'
     probe = ending.moved(side, 'request', 'start', name, title) if data.get('status') == 'to-do' else ''
-    done = [
-        title
-        for clone, (_into, base, before) in starts(side, run).items()
-        for title in [*before, *ending.made(clone, base)]
-    ]
     board = ending.board('request', values, telemetry)
-    return result('ready', board=board, probe=probe, made=done, earlier=ending.earlier(side, run), **names)
+    return result('ready', board=board, probe=probe, made=made(side, run), earlier=ending.earlier(side, run), **names)
 
 
 def catch_up(side):

@@ -36,6 +36,11 @@
     ["request", "start-step"],
     ["merge", "bring-base"]
   ],
+  "what_was_settled_is_not_told_again": [
+    ["request", "start-step", "started"],
+    ["request", "finish-step", "recorded"],
+    ["merge", "bring-base", "updated"]
+  ],
   "only_a_commit_runs_as_one": [
     [["bash", "-c", "git -C x push"], true],
     [["git", "-C", "x", "add", "a b.md"], true],

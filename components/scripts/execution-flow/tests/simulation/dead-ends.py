@@ -293,6 +293,9 @@ def loose(workspace):
     append(clone, 'freight.py', 'LIGHT = 1\n')
     flow.done('written', 'test').prove('commit').commit(clone, 'feat(freight): the light order')
     flow.done('committed', 'review').done('approved', 'warnings').done('none', 'write-stopped').done('written', 'close')
+    told = ['feat(freight): the price that pays none', 'feat(report): show the total', 'feat(freight): the light order']
+    if flow.data()['made'] != told:
+        raise Stopped(f'the summary of the step tells {flow.data()["made"]}, not {told}')
     flow.done('ready', 'end')
     append(clone, 'freight.py', 'HEAVY = 30\n')
     flow = Flow(workspace, 'merge', session='replay-record').at('settle-clone')

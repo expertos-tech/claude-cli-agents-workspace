@@ -471,11 +471,11 @@ class Behind(Workspace):
 
         data = {'name': 'x', 'work': 'w', 'clones': []}
         for actions, state, text, given in (
-            (request_actions, 'identify', 'x', ('result', 'name-doing')),
-            (request_actions, 'find-step', '', ('step', 'step2')),
-            (request_actions, 'start-step', '', ('result', 'started')),
-            (request_actions, 'finish-step', '', ('left', 'step2')),
-            (merge_actions, 'check-steps', '', ('why', 'step2\nbehind')),
+            (request_actions, 'identify', 'x', {'result': 'name-doing'}),
+            (request_actions, 'find-step', '', {'step': 'step2', 'behind': 'behind'}),
+            (request_actions, 'start-step', '', {'result': 'started', 'behind': 'behind'}),
+            (request_actions, 'finish-step', '', {'left': 'step2', 'behind': 'behind'}),
+            (merge_actions, 'check-steps', '', {'why': 'step2\nbehind'}),
         ):
             asked.clear()
             with (
@@ -484,13 +484,10 @@ class Behind(Workspace):
                 mock.patch.object(self.side, 'ask', side_effect=ask),
                 mock.patch.object(request_actions, 'delivered_all'),
                 mock.patch.object(request_actions, 'next_of', return_value=''),
-                mock.patch.object(request_actions, 'catch_up', side_effect=lambda _side: asked.append('remote')),
-                mock.patch.object(
-                    merge_actions, 'catch_up', side_effect=lambda _side: asked.append('remote') or 'behind'
-                ),
+                mock.patch.object(actions, 'catch_up', side_effect=lambda _side: asked.append('remote') or 'behind'),
             ):
                 answer = actions.ACTS[state](self.side, {'text': text, 'data': data})
-                self.assertEqual({**answer['data'], 'result': answer['result']}[given[0]], given[1])
+                self.assertLessEqual(given.items(), {**answer['data'], 'result': answer['result']}.items())
                 self.assertIn('remote', asked)
                 self.assertNotIn('index steps-left', asked[: asked.index('remote')])
 
@@ -1128,6 +1125,10 @@ class Settle(Workspace):
         sha = self.commit('compose.yaml', 'the network of the copy', pushed=False)
         found = self.act(request_actions, 'start-step', 1)[0]['data']['unsettled']
         self.assertEqual(found[1:], [f'not pushed: {self.git("rev-parse", "--short", sha)} the network of the copy'])
+        self.git('update-ref', 'refs/remotes/origin/feat/free-freight', 'HEAD')
+        self.git('switch', '-q', '--detach')
+        found = self.act(request_actions, 'start-step', 1)[0]['data']['unsettled']
+        self.assertEqual(found, [f'{self.clone}: HEAD is on no branch'])
 
     def test_the_merge_brings_nothing_over_it(self):
         """The command that merges never runs, since git would mix a file the merge does not touch."""
@@ -1157,6 +1158,12 @@ class Settle(Workspace):
                 machine._leave(whole, run, 'answered', {})
                 self.assertEqual(run['state'], 'settle-clone')
         self.assertEqual(flow.load(FLOW)['states']['finish-step']['results']['unsettled'], 'list-tests')
+        for name, state, passed in cases('what_was_settled_is_not_told_again'):
+            path = os.path.join(HERE, '..', 'flows', f'{name}.json')
+            run = {**self.run_of, 'flow': path, 'visits': {}, 'history': [], 'step': 0, 'state': state}
+            run['data'] = {**self.data, 'unsettled': ['?? compose.yaml']}
+            Machine(Store(self.side.data))._leave(flow.load(path), run, passed, {})
+            self.assertNotIn('unsettled', run['data'], state)
         self.loose('compose.yaml')
         for actions in (request_actions, merge_actions):
             self.assertIn(self.clone, actions.PROOFS['clone-clean'](self.side, {'data': self.data}))
@@ -1168,23 +1175,29 @@ class Settle(Workspace):
         gone = {'id': 'step0', 'sha': [{'name': 'billing-api', 'sha': 'e' * 40}]}
         run = {'data': self.data}
 
-        def of_step(base):
-            """The base of the lists, and the commits of the step made before its own."""
-            steps = [gone, first, {'id': 'step2', 'base': [{'name': 'billing-api', 'sha': base}]}]
+        def of_step(base, done=''):
+            """The base of the lists, and what is told of the step; done: the commit it ended at."""
+            step = {'id': 'step2', 'base': [{'name': 'billing-api', 'sha': base}]}
+            step['sha'] = [{'name': 'billing-api', 'sha': done}] if done else []
             with (
-                mock.patch.object(self.side, 'steps', return_value=steps),
+                mock.patch.object(self.side, 'steps', return_value=[gone, first, step]),
                 mock.patch.object(self.side, 'base_of', return_value='developer'),
             ):
-                return request_actions.bases(self.side, run)[self.clone], request_actions.starts(self.side, run)[
-                    self.clone
-                ][2]
+                return request_actions.bases(self.side, run)[self.clone], request_actions.made(self.side, run)
 
         self.assertEqual(of_step(ended), (ended, []))
+        into = self.git('commit-tree', 'origin/developer^{tree}', '-p', 'origin/developer', '-m', 'of another work')
+        self.git('update-ref', 'refs/remotes/origin/developer', into)
+        self.git('merge', '-q', '--no-ff', '-m', 'Merge origin/developer', 'origin/developer')
+        merged = self.git('rev-parse', 'HEAD')
+        self.assertEqual(of_step(merged), (merged, []), 'the merge that starts a step is no change of it')
         base = self.commit('compose.yaml', 'the network of the copy')
-        self.commit('total.py', 'the total')
-        self.assertEqual(of_step(base), ('origin/developer', ['the network of the copy']))
+        told = ['the network of the copy', 'the total']
+        end = self.commit('total.py', 'the total')
+        self.assertEqual(of_step(base), ('origin/developer', told))
+        self.assertEqual(of_step(base, end), ('origin/developer', told), 'once the step is recorded as done')
         self.git('update-ref', 'refs/remotes/origin/developer', base)
-        self.assertEqual(of_step(base), (base, []), 'of the branch it goes into')
+        self.assertEqual(of_step(base), (base, told[1:]), 'of the branch it goes into')
 
 
 class Pushed(unittest.TestCase):
