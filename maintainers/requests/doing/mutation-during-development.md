@@ -74,3 +74,30 @@ Why: the change of when the mutation runs. Covers: BR-1, BR-5, AC-1, AC-6.
 - Open: rules specific to the maintenance. Decided: none. Reason: its code is Python and shell, which no mutation tool
   covers, and it gets the step's mutation when it runs the product's flows (`maintenance-flow-side`).
 - Open: acceptance criteria. Decided: AC-1 to AC-7, derived from the BRs. Reason: the ideas bring only the rules.
+
+---
+
+## Stopped — step1 — 2026-12-31
+
+- Built: in the flow of `/merge` (`components/scripts/execution-flow/flows/merge.json`), the question of a list over
+  15 minutes (`ask-tests`) names the tests left and their time and takes two answers: `run`, all of them, or `stop`,
+  which goes to the new state `say-stopped` and ends the flow with this work not entered. The guide of the component
+  (`components/scripts/docs/guide/execution-flow.md`) says so.
+- Criteria: AC-5: proven, `test_workspace.Flows.test_what_each_flow_never_does` (the only answers are `run` and `stop`)
+  and `test_workspace.Flows.test_a_long_list_runs_whole_or_stops` (where each leads, and what the question names).
+- Commits: on `feat/mutation-during-development`: 7d9472b9 fix(scripts): the merge never offers to run only some tests;
+  7366a77e test(scripts): a long list of a merge runs whole or stops; fc0d4210 fix(scripts): a stopped merge says which
+  work did not enter.
+- Decisions: the question of `/request` keeps its choice of tests: BR-6 is only of `/merge`. Rules specific to the
+  maintenance: none, as "Assumed decisions" says.
+- Pending: nothing of this step.
+- Warnings: none.
+- Review: on 125f4ab4..7366a77e. The qa approved on 7d9472b9 and found no test of where each answer leads, added in
+  7366a77e. The reviewer approved with one small fix, the text of `say-stopped` when another work had entered before,
+  made in fc0d4210, which the review of step2 covers.
+- Tests: from the root, `bash scripts/caw-work.sh run <work> --level 1 -- bash
+  components/scripts/execution-flow/test-execution-flow.sh --tmp <clone>/tmp/eflow test_workspace.Flows`: passed.
+- Next step must know: `--tmp` takes an existing folder inside the clone, outside `components/scripts/` (its `tmp/` is
+  git-ignored). The errors are listed and run by `flow-tests.py` with `execution_flow/mutation.py`, only for who is in
+  `mutation.by` of `config.json`; their time counts in the `seconds` of the list, and so in the 15 minutes, which step4
+  changes for `/request` (BR-5).
