@@ -626,6 +626,26 @@
       "status": "done",
       "target": "main"
     },
+    "2026-12-31-production-close": {
+      "branch": "fix-main/production-close",
+      "corrections": [],
+      "history": [
+        {
+          "at": "2026-12-31T21:43:43Z",
+          "event": "create"
+        }
+      ],
+      "lower": "qa",
+      "repos": {
+        "claude-cli-agents-workspace": {
+          "base": "ac7576b41cbebde451592c9cd9576dad66f40b26",
+          "folder": "claude-cli-agents-workspace",
+          "guide": "2026-12-31-production-close.md"
+        }
+      },
+      "status": "open",
+      "target": "main"
+    },
     "2026-12-31-release-notes": {
       "branch": "fix-qa/release-notes",
       "corrections": [
