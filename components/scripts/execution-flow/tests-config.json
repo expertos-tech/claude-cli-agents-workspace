@@ -64,7 +64,7 @@
             "mutation": {
               "install": "npm install --prefix node_modules/.cache/mutation --no-audit --no-fund --ignore-scripts --legacy-peer-deps @stryker-mutator/core@10.3.0 @stryker-mutator/jest-runner@10.3.0",
               "makes": "node_modules/.cache/mutation/node_modules/@stryker-mutator/jest-runner/package.json",
-              "options": {"testRunner": "jest", "coverageAnalysis": "perTest"},
+              "options": {"testRunner": "jest", "coverageAnalysis": "perTest", "plugins": ["@stryker-mutator/*", "./node_modules/.cache/mutation/jest.mjs"]},
               "stops": "npx jest --coverage=false --bail --runTestsByPath {path}",
               "apart": "child_process|worker_threads|[\"'](execa|zx|cross-spawn|tinyexec)[\"'/]"
             }

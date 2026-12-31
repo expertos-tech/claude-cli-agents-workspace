@@ -47,6 +47,7 @@ LISTS = section('mutation')
 HELPERS = {  # what the commands of tests-config.json find in the folder of the tool
     'mutation-ps.sh': 'bin/ps',
     'mutation-run.mjs': 'run.mjs',
+    'mutation-jest.mjs': 'jest.mjs',
     'mutation-node.mjs': 'node.mjs',
     'mutation-stop.mjs': 'stop.mjs',
 }

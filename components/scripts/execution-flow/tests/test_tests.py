@@ -554,44 +554,74 @@ class KindsOfProject(unittest.TestCase):
                 self.assertEqual({key: given.get(key) for key in options}, options)
                 self.assertEqual(said, left)
 
-    @unittest.skipUnless(shutil.which('node'), 'no node on this machine')
-    def test_an_error_in_code_that_runs_as_its_file_loads(self):
-        """It needs every test: it is on before the file loads, with the tests by their names, as Stryker does with no
-        test files given; an error that some tests reach, and one that gets no run, stay as they are."""
-        core = 'node_modules/@stryker-mutator/core'
-        planner = (
-            'export class MutantTestPlanner {\n'
-            "  globalTestFilter = ['src/price.test.ts'];\n"
-            "  testCoverage = { testsById: new Map([['a price', {}], ['a fee', {}]]) };\n"
-            '  planMutant({ tests, status }) {\n'
-            "    const runOptions = { testFilter: tests ?? this.globalTestFilter, mutantActivation: 'runtime' };\n"
-            '    return status ? {} : { runOptions };\n'
-            '  }\n'
-            '}\n'
-        )
-        starts = (
-            "import { MutantTestPlanner } from '../dist/src/mutants/mutant-test-planner.js';\n"
-            "const given = [{}, { tests: ['a fee'] }, { status: 'Ignored' }];\n"
-            'const plans = given.map((mutant) => new MutantTestPlanner().planMutant(mutant));\n'
-            'console.log(JSON.stringify(plans.map((plan) => plan.runOptions ?? null)));\n'
-        )
+    def started(self, *files):
+        """What Stryker prints, started by run.mjs, with these files of its own, {path: text}, invented."""
         with tempfile.TemporaryDirectory() as folder:
-            shutil.copy(os.path.join(HERE, '..', 'mutation-run.mjs'), os.path.join(folder, 'run.mjs'))
-            for name, text in (
-                ('package.json', '{ "type": "module" }'),
-                ('dist/src/mutants/mutant-test-planner.js', planner),
-                ('bin/stryker.js', starts),
-            ):
-                path = os.path.join(folder, core, name)
+            for name in ('run.mjs', 'jest.mjs'):
+                shutil.copy(os.path.join(HERE, '..', f'mutation-{name}'), os.path.join(folder, name))
+            for name, text in (('core/package.json', '{ "type": "module" }'), *files):
+                path = os.path.join(folder, 'node_modules/@stryker-mutator', name)
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 with open(path, 'w', encoding='utf-8') as file:
                     file.write(text)
             line = ['node', os.path.join(folder, 'run.mjs')]
             done = subprocess.run(line, capture_output=True, text=True, check=False)
         self.assertEqual((done.returncode, done.stderr), (0, ''))
-        every = {'testFilter': ['a price', 'a fee'], 'mutantActivation': 'static'}
+        return json.loads(done.stdout)
+
+    PLANNER = (
+        'core/dist/src/mutants/mutant-test-planner.js',
+        'export class MutantTestPlanner {\n'
+        '  constructor(files) { this.globalTestFilter = files; }\n'
+        '  planMutant({ tests, status }) {\n'
+        "    const runOptions = { testFilter: tests ?? this.globalTestFilter, mutantActivation: 'runtime' };\n"
+        '    return status ? {} : { runOptions };\n'
+        '  }\n'
+        '}\n',
+    )
+
+    @unittest.skipUnless(shutil.which('node'), 'no node on this machine')
+    def test_an_error_in_code_that_runs_as_its_file_loads(self):
+        """It needs every test of the files given, and is on before they load; an error that some tests reach, one that
+        gets no run and a run with no test files given stay as they are."""
+        starts = (
+            "import { MutantTestPlanner } from '../dist/src/mutants/mutant-test-planner.js';\n"
+            "const given = [{}, { tests: ['a fee'] }, { status: 'Ignored' }];\n"
+            "const plans = [['a.test.ts'], undefined].map((files) => new MutantTestPlanner(files)).map((planner) =>\n"
+            '  given.map((mutant) => planner.planMutant(mutant).runOptions ?? null));\n'
+            'console.log(JSON.stringify(plans));\n'
+        )
+        files = ['a.test.ts']
+        every = {'testFilter': files, 'mutantActivation': 'static', 'testFiles': files}
         some = {'testFilter': ['a fee'], 'mutantActivation': 'runtime'}
-        self.assertEqual(json.loads(done.stdout), [every, some, None])
+        plans = [[every, {**some, 'testFiles': files}, None], [{'mutantActivation': 'runtime'}, some, None]]
+        self.assertEqual(self.started(self.PLANNER, ('core/bin/stryker.js', starts)), plans)
+
+    @unittest.skipUnless(shutil.which('node'), 'no node on this machine')
+    def test_an_error_in_jest_runs_only_the_test_files_given(self):
+        """And no name when it is on before they load: it may change the names of the tests."""
+        runner = (
+            'export class JestTestRunner {\n'
+            '  run(settings) { return settings; }\n'
+            "  mutantRun({ testFilter }) { return this.run({ fileNamesUnderTest: ['a.js'], names: testFilter }); }\n"
+            '}\n'
+        )
+        starts = (
+            "import { JestTestRunner } from '../../jest-runner/dist/src/jest-test-runner.js';\n"
+            "const files = ['a.test.js'];\n"
+            "const given = [{ mutantActivation: 'static', testFilter: files, testFiles: files },\n"
+            "  { mutantActivation: 'runtime', testFilter: ['a fee'], testFiles: files }];\n"
+            'const runs = given.map((options) => new JestTestRunner().mutantRun(options));\n'
+            "console.log(JSON.stringify([...runs, new JestTestRunner().run({ testFiles: ['first run'] })]));\n"
+        )
+        files = (
+            self.PLANNER,
+            ('core/bin/stryker.js', starts),
+            ('jest-runner/package.json', '{ "type": "module" }'),
+            ('jest-runner/dist/src/jest-test-runner.js', runner),
+        )
+        each = {'fileNamesUnderTest': ['a.js'], 'testFiles': ['a.test.js']}
+        self.assertEqual(self.started(*files), [each, {**each, 'names': ['a fee']}, {'testFiles': ['first run']}])
 
     def test_two_tools_in_one_folder_are_installed_in_turn(self):
         """The tests of a project by the runner of Node and by vitest: each install adds to the same folder."""
