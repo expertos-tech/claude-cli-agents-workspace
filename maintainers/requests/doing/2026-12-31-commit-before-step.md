@@ -61,6 +61,11 @@ itself must lead the session to settle the clone and then go on, as it already d
   tested, committed and reviewed before the step is recorded, never committed straight at the end.
 - BR-7: No protection gets weaker: `step start` and `step done` still refuse a clone with files not committed, `/merge`
   still takes no release, and `settle-clone` authorizes nothing besides writing in the clones and the commit.
+- BR-8 (found by the replay): the folder of the requests is brought to its remote before the flow reads the status of
+  the request, the step that comes next, what is left, and whether `/merge` may take the work. The commands that move a
+  request leave that folder as it is while a file of any session is open there, so with one open the next step was read
+  as the step already done, and `/merge` refused a finished request ("steps left"). A file open there is never moved
+  over; when the folder cannot follow, why is said.
 
 ## 4. Acceptance criteria
 
@@ -75,13 +80,16 @@ itself must lead the session to settle the clone and then go on, as it already d
 - AC-5: Given a run at `settle-clone`, then a write in the clone and the commit are authorized, and `prove`, `run-test`
   and any other action are refused; `settled` with a file still loose is refused, naming the clone.
 - AC-6: Given `settle-clone` answered `need-person`, when the person answers, then the run is back at `settle-clone`.
-- AC-7: Given a step whose base comes after a commit made at `settle-clone`, then its tests are listed from the branch it
-  goes into (less the ones already proven), and that commit is in its summary; with no such commit, the tests are listed
-  from the base of the step, as today; the commits of the steps done and of the branch it goes into are none of these.
+- AC-7: Given a step whose base comes after a commit made at `settle-clone`, then its tests are listed from the branch
+  it goes into (less the ones already proven), and that commit is in its summary; with no such commit, the tests are
+  listed from the base of the step, as today; the commits of the steps done and of the branch it goes into are none of
+  these.
 - AC-8: Given `finish-step` with a file not committed, then the run goes to `list-tests`, and no step is recorded.
-- AC-9: Given a throwaway workspace where step 2 starts with a file changed and not committed, when the flow runs with no
-  release, then it reaches `settle-clone`, the session commits, step 2 is recorded as started, and the test of that file
-  is in its list; and `/merge` started with a loose file reaches `changelog` the same way.
+- AC-9: Given a throwaway workspace where step 2 starts with a file changed and not committed, when the flow runs with
+  no release, then it reaches `settle-clone`, the session commits, step 2 is recorded as started, and the test of that
+  file is in its list; and `/merge` started with a loose file reaches `changelog` the same way.
+- AC-10: Given a file of another session never committed in the folder of the requests, when step 1 ends and the request
+  runs again, then the step is step 2; and once step 2 ends, `/merge` takes the work.
 
 ## 7. Out of scope
 
@@ -100,3 +108,10 @@ itself must lead the session to settle the clone and then go on, as it already d
   overwrite; `start-step` looks after the refusal, since a step already started must stay resumable with its work open.
 - The tests of a commit made before the base are listed from the branch the work goes into: what earlier steps proved on
   the same content does not run again.
+
+## 11. Steps and effort
+
+### step1: the flow commits what holds it, and reads the requests as the remote has them
+
+Why: the same few program steps, checked by the same tests and the same replay on a throwaway workspace.
+Covers: BR-1 to BR-8, AC-1 to AC-10.

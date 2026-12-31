@@ -907,7 +907,13 @@
       "name": "2026-12-31-commit-before-step",
       "path": "maintainers/requests/doing/2026-12-31-commit-before-step.md",
       "status": "doing",
-      "summary": "A change left uncommitted no longer holds the start of a step",
+      "summary": "A file left not committed no longer holds the start of a step, its end or the merge",
+      "keywords": [
+        "flow",
+        "step",
+        "commit",
+        "release"
+      ],
       "created": "2026-12-31",
       "since": "2026-12-31",
       "history": [
@@ -922,9 +928,44 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-31T17:11:25Z",
+          "event": "steps",
+          "from": null,
+          "to": "step1"
+        },
+        {
+          "at": "2026-12-31T17:11:28Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-31T17:11:30Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
         }
       ],
-      "ready": true
+      "criticality": "medium",
+      "priority": "high",
+      "target": "product",
+      "ready": true,
+      "type": "fix",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        }
+      ]
     },
     {
       "kind": "request",
