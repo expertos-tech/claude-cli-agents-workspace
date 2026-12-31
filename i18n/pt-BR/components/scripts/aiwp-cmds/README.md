@@ -1,4 +1,4 @@
-<!-- source: components/scripts/aiwp-cmds/README.md sha256:f752450d66b717fb961c2129b5e3bd1271a494638f20f03244c9cdf494929c01 -->
+<!-- source: components/scripts/aiwp-cmds/README.md sha256:759fb94b9460721e483717caf11585630f7b6b52e2a2f745af1d21679dd9d6cb -->
 
 # aiwp-cmds
 
@@ -85,7 +85,7 @@ que faz e como usá-lo sozinho, com um exemplo.
 | `promote_main` | `promote main` onde a versão é por `program`: os commits de versão de main, depois cada um publicado com o fechamento do seu ciclo, uma função por passo | `program_open_main`, `program_publish_main`, `production_rows`, `production_dry_runs`, `production_requests` |
 | `promote_session` | `promote qa\|main` e `prove` onde a versão é por `session`: o caminho de release, a prova, a publicação | `session_open`, `session_prove`, `session_publish`, `release_entry` |
 | `release_fix` | Os fixes feitos dentro de uma promoção, sobre o seu commit de versão: o caminho de release de um repositório dado (`--fix`), o que eles precisam conter (o changelog, nenhuma raiz de dados), o commit que uma promoção publica | `fix_open`, `fix_ready`, `standing`, `changelog_entries`, `data_root_untouched`, `resumed_fixes` |
-| `github_release` | A release que uma produção deixa no GitHub, uma por tag final de uma série que o perfil nomeia, com as notas sendo as seções do changelog daquela publicação; nunca uma recusa | `releases`, `notes`, `changelog_of` |
+| `github_release` | A release que uma produção deixa no GitHub, uma por tag final de uma série que o perfil nomeia, com as notas sendo as seções do changelog daquela publicação; nunca uma recusa | `releases`, `notes`, `previous_final`, `changelog_of` |
 | `fix_publication` | As peças da publicação de um fix: a versão, a prova, se está publicado, a varredura de segredos, o argv do `fix` de publication | `fix_version_line`, `fix_prove`, `fix_tagged`, `scan_leaving`, `fix_words`, `published_point` |
 | `fix_publish` | `bugfix plan`, `bugfix publish` e `bugfix down`, por `program` e por `session` | `program_fix_plan`, `program_fix_publish`, `session_fix_plan`, `session_fix_publish`, `bugfix_down` |
 | `adoption` | `qa <repo>`: a adoção de `qa`, e a descida que deixa pendente registrada como um fix sem caminho | `adopt`, `adoption_down` |
