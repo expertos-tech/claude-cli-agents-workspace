@@ -6,3 +6,7 @@
 - Lower: qa
 
 ## Repository: claude-cli-agents-workspace
+
+## C-1: a test that puts the name of a changed file together is found
+
+Merge: `qa` changed none of its files since the base of the fix.

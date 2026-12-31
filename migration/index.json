@@ -2,11 +2,65 @@
   "fixes": {
     "2026-12-30-publicacao-pedida": {
       "branch": "fix-main/publicacao-pedida",
-      "corrections": [],
+      "corrections": [
+        {
+          "commits": [
+            "4d78d2d56a889fef5b039b3a61cdef997fe72e69"
+          ],
+          "files": [
+            "components/scripts/execution-flow/config.json",
+            "components/scripts/execution-flow/execution_flow/tests_config.py",
+            "components/scripts/execution-flow/execution_flow/tests_of.py",
+            "components/scripts/execution-flow/flow-tests.py",
+            "components/scripts/execution-flow/tests/cases.json",
+            "components/scripts/execution-flow/tests/test_tests.py"
+          ],
+          "id": "C-1",
+          "outcomes": {},
+          "reason": null,
+          "recordedAt": "2026-12-31T01:44:17Z",
+          "repo": "claude-cli-agents-workspace",
+          "situation": "merge",
+          "suggested": {
+            "lowerCommits": [],
+            "reason": "refs/remotes/origin/qa changed none of its files since the fix base (their common commit 5a43469bb26c)",
+            "situation": "merge"
+          },
+          "summary": "a test that puts the name of a changed file together is found"
+        }
+      ],
       "history": [
         {
           "at": "2026-12-31T01:24:04Z",
           "event": "create"
+        },
+        {
+          "at": "2026-12-31T01:44:17Z",
+          "correction": {
+            "commits": [
+              "4d78d2d56a889fef5b039b3a61cdef997fe72e69"
+            ],
+            "files": [
+              "components/scripts/execution-flow/config.json",
+              "components/scripts/execution-flow/execution_flow/tests_config.py",
+              "components/scripts/execution-flow/execution_flow/tests_of.py",
+              "components/scripts/execution-flow/flow-tests.py",
+              "components/scripts/execution-flow/tests/cases.json",
+              "components/scripts/execution-flow/tests/test_tests.py"
+            ],
+            "id": "C-1",
+            "reason": null,
+            "recordedAt": "2026-12-31T01:44:17Z",
+            "repo": "claude-cli-agents-workspace",
+            "situation": "merge",
+            "suggested": {
+              "lowerCommits": [],
+              "reason": "refs/remotes/origin/qa changed none of its files since the fix base (their common commit 5a43469bb26c)",
+              "situation": "merge"
+            },
+            "summary": "a test that puts the name of a changed file together is found"
+          },
+          "event": "record C-1"
         }
       ],
       "lower": "qa",
