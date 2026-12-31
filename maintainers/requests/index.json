@@ -2810,8 +2810,8 @@
     {
       "kind": "request",
       "name": "changelog-update-2026-12-31",
-      "path": "maintainers/requests/doing/changelog-update-2026-12-31.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/changelog-update-2026-12-31.md",
+      "status": "dev",
       "summary": "both changelogs numbered into dated versions",
       "keywords": [
         "changelog",
@@ -2832,6 +2832,12 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-31T16:20:50Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "criticality": "low",
@@ -2839,7 +2845,13 @@
       "priority": "low",
       "target": "both",
       "ready": true,
-      "type": "docs"
+      "type": "docs",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "778c0b553bb2730516e14660345bff75f0532afd"
+        }
+      ]
     },
     {
       "kind": "request",
