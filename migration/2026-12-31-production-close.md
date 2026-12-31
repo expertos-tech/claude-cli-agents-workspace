@@ -10,3 +10,7 @@
 ## C-1: a production right after a fix of qa closes developer in its first run
 
 merge: `qa` changed none of these files since the fix base; the merge brings the correction as it is.
+
+## C-2: a production says, in the sections a changelog update numbered, the release that published them
+
+merge: `qa` changed none of these files since the fix base; the merge brings the correction as it is.
