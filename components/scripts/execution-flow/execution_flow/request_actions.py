@@ -256,15 +256,8 @@ def save_asks(_side, run):
 def list_tests(side, run):
     """The tests of what changed and the ones that were asked for, less the ones a protection barred and the person
     went on without."""
-    asked = run['data'].get('asked_tests', [])
-    verdict, data = list_all(side, run['data']['clones'], bases(side, run), run['skill'], asked)
-    without = [name for name in data['tests'] if name in run['data'].get('unproven', [])]
-    if without:
-        data['tests'] = [name for name in data['tests'] if name not in without]
-        data['not_run'] += [
-            f'{name}: a protection barred it; the person went on with no proof of it' for name in without
-        ]
-        verdict = 'none' if verdict in ('some', 'too-long') and not data['tests'] else verdict
+    asked, without = (run['data'].get(name, []) for name in ('asked_tests', 'unproven'))
+    verdict, data = list_all(side, run['data']['clones'], bases(side, run), run['skill'], asked, without)
     return result(verdict, **data, failures=[])
 
 

@@ -453,15 +453,37 @@ class Barred(Workspace):
         left = request_actions.leave_barred(self.side, run)['data']['unproven']
         self.assertEqual(left, ['a', 'z'])
         run['data']['unproven'] = left
-        for tests, verdict in cases('what_the_person_goes_on_without_leaves_the_list'):
-            listed = ('some', {'tests': tests, 'not_run': []})
-            with (
-                mock.patch.object(request_actions, 'list_all', return_value=listed),
-                mock.patch.object(request_actions, 'bases', return_value={}),
-            ):
-                answer = request_actions.list_tests(self.side, run)
-            self.assertEqual((answer['result'], answer['data']['tests']), (verdict, tests[1:]))
-            self.assertIn('a: a protection barred it', answer['data']['not_run'][0])
+        with (
+            mock.patch.object(request_actions, 'list_all', return_value=('none', {'tests': []})) as listed,
+            mock.patch.object(request_actions, 'bases', return_value={}),
+        ):
+            self.assertEqual(request_actions.list_tests(self.side, run)['result'], 'none')
+        self.assertEqual(listed.call_args.args[-1], ['a', 'z'])
+
+    def listed(self, plans, **more):
+        """(verdict, data, the calls) of the list of two clones, each with its plan."""
+        empty = {name: [] for name in cases('the_parts_of_a_list')}
+        done = [mock.Mock(returncode=0, stdout=json.dumps({**empty, **plan})) for plan in plans]
+        with (
+            mock.patch.object(tests_of, 'call', side_effect=done) as call,
+            mock.patch.object(tests_of, 'with_config', return_value=()),
+        ):
+            base = {'w/api': 'a1', 'w/web': 'b2'}
+            verdict, data = tests_of.list_all(self.side, [*base], base, 'request', **more)
+        return verdict, data, [one.args for one in call.call_args_list]
+
+    def test_the_time_of_the_errors_is_said_apart(self):
+        """Only the time of the tests makes the person be asked; that of the errors is said after it."""
+        for plan, verdict, said in cases('the_time_of_the_errors_is_said_apart'):
+            with self.subTest(said=said):
+                found, data, _calls = self.listed([plan, plan])
+                self.assertEqual((found, data['time']), (verdict, said))
+
+    def test_each_clone_gets_its_own_tests_to_go_without(self):
+        """By their own name, with no clone in front."""
+        plan = cases('the_time_of_the_errors_is_said_apart')[0][0]
+        _verdict, _data, calls = self.listed([plan, plan], asked=['web: npm test'], without=['api: bash a.sh'])
+        self.assertEqual([args[-2:] for args in calls], [('--without', 'bash a.sh'), ('--asked', 'npm test')])
 
 
 class Survivors(Workspace):
@@ -478,6 +500,7 @@ class Survivors(Workspace):
         self.assertEqual(states['save-answers']['results'], {'saved': 'list-tests'})
         self.assertEqual(states['test']['results']['passed'], 'commit')
         self.assertEqual(states['commit']['results']['committed'], 'find-review')
+        self.assertIn('survivors', states['commit']['resets'])
         self.assertIn('explained', states['review']['do'])
         self.assertIn('save-answers', request_actions.ACTS)
 
@@ -499,8 +522,9 @@ class Survivors(Workspace):
             'shas': {self.clone: 'a1'},
             'name': 'x',
             'explained': ['a.ts:4: w: now'],
-            'explained_before': ['b.ts:2: z: then', 'a.ts:4: w: now'],
+            'clones': [self.clone],
         }
+        run, before = {'data': data, 'skill': 'merge'}, ['b.ts:2: z: then', 'a.ts:4: w: now']
         for steps, want in (
             (['step1'], ['a.ts:4: w: now', 'b.ts:2: z: then']),
             (['step1', 'step2'], ['a.ts:4: w: now']),
@@ -510,8 +534,9 @@ class Survivors(Workspace):
                 mock.patch.object(self.side, 'must', return_value='a1..b2'),
                 mock.patch.object(self.side, 'steps', return_value=steps),
                 mock.patch.object(merge_actions, 'target', return_value='origin/developer'),
+                mock.patch.object(merge_actions, 'answers_of_now', return_value=before),
             ):
-                found = merge_actions.find_range(self.side, {'data': data})
+                found = merge_actions.find_range(self.side, run)
                 self.assertEqual(found['data']['explained'], want)
 
 

@@ -297,6 +297,7 @@ class List(unittest.TestCase):
         found = self.prove(*request, '--base', base, code=1)['survived'][0]
         self.assertEqual([one['say'] for one in found['survivors']], ['freight/price.py:2: + 0 became - 0'])
         plan = json.loads(self.call('list', *request, '--base', base, '--json'))
+        self.assertEqual((plan['apart']['seconds'], plan['apart']['unknown'] > 0, plan['unknown']), (0, True, []))
         errors = [item['test'] for item in plan['run'] if item['why'].startswith(('errors put', 'the tool that puts'))]
         for item in plan['run']:
             took = 1000.0 if item['test'] in errors else 10.0
@@ -317,9 +318,29 @@ class List(unittest.TestCase):
         found = self.prove(*options, '--by', 'request', code=1)['survived'][0]
         said = found['survivors'][0]
         ledger.Ledger(self.data).answer({said['id']: {'what': said['say'], 'why': 'the same price'}})
-        plan = json.loads(self.call('list', *options, '--by', 'merge', '--json'))
+        merge = (*options, '--by', 'merge')
+        plan = json.loads(self.call('list', *merge, '--json'))
         self.assertEqual(plan['explained'], [f'{said["say"]}: the same price'])
         self.assertEqual([item for item in plan['run'] if item.get('step') == 'mutation'], [])
+        self.write('freight/price.py', 'def price(n):\n    return 10 * n + 0\n\n\n# the price of a freight\n')
+        self.assertEqual(json.loads(self.call('list', *merge, '--json'))['explained'], [])
+        self.assertEqual(self.prove(*merge)['survived'], [])
+        self.assertEqual(json.loads(self.call('list', *merge, '--json'))['explained'], plan['explained'])
+
+    def test_no_error_waits_for_a_test_the_person_went_on_without(self):
+        """A test a protection barred stays out of the list and of the proof, and the errors are put all the same."""
+        request = (*self.errors(), '--by', 'request')
+        self.price(10)
+        plan = json.loads(self.call('list', *request, '--json'))
+        barred = next(item['test'] for item in plan['run'] if 'step' not in item)
+        errors = next(item for item in plan['run'] if item.get('step') == 'mutation')
+        self.assertIn(barred, errors['after'])
+        plan = json.loads(self.call('list', *request, '--without', barred, '--json'))
+        self.assertNotIn(barred, [item['test'] for item in plan['run']])
+        self.assertIn(barred, [item['test'] for item in plan['skip']])
+        found = self.prove('--only', *(item['test'] for item in plan['run']), code=1)
+        self.assertEqual([item['test'] for item in found['survived']], [errors['test']])
+        self.assertNotIn(barred, [item['test'] for item in found['passed']])
 
     def errors_in(self, *options):
         """What each run of errors of the list of now puts them in: (its files, the lines given to the tool)."""

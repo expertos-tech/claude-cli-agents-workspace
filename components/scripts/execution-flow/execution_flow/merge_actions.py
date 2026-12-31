@@ -25,7 +25,7 @@ from .request_actions import (
     tests_recorded,
 )
 from .side import SideError, git, not_clean, quoted, said, slug_of
-from .tests_of import PROGRAM, learned, list_all, with_config
+from .tests_of import PROGRAM, answers_of_now, learned, list_all, with_config
 
 ENTER = re.compile(r'gate --merge \S+ (?P<sha>[0-9a-f]{40})')
 AUDIT = re.compile(r'^audit: (?P<path>\S+)$', re.MULTILINE)
@@ -163,8 +163,8 @@ def find_range(side, run):
     unseen = [*as_list(data.get('not_mutated', [])), *as_list(data.get('broken', []))]
     # with no step, no review saw the answers a request gave to the errors that survived in it: this one does
     explained = as_list(data.get('explained', []))
-    before = [] if life else [one for one in as_list(data.get('explained_before', [])) if one not in explained]
-    more = {'explained': [*explained, *before], 'unseen': sorted(set(unseen))}
+    before = [] if life else answers_of_now(side, data['clones'], bases(side, run), run['skill'])
+    more = {'explained': [*explained, *(one for one in before if one not in explained)], 'unseen': sorted(set(unseen))}
     if unseen:
         whole = [f'{clone}: {target(side, clone)}..{sha}' for clone, sha in data['shas'].items()]
         return result('unseen', range=ranges or whole, **more)

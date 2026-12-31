@@ -33,6 +33,9 @@ Inputs:
                            the test after its own words
   --tests-config <file>    what the project says of its tests, over tests-config.json; the last one given wins
   --by <who>               who asks: request, merge
+  --asked <test>           a test the person asked for: it joins the list
+  --without <test>         one a protection barred, which the person went on without: out of the list, and nothing of it
+                           waits for it
   --project <name>         the part of those files that is read, beside "*"
   --change-control <file>  its entry, called as it is; --base and --config are given to it
 
@@ -277,6 +280,7 @@ def choose(options):
     errors = [item for item in left if item['step'] == 'mutation' or item['test'] in needed]
     for item in errors:
         item['seconds'] = ledger.seconds(item['test'])
+    before, run, errors = (less(items, options.without, skip) for items in (before, run, errors))
     timed = [*before, *run] if options.by in section('mutation')['outOfTheTime'] else [*before, *run, *errors]
     apart = [item for item in errors if item not in timed]
     run, no_runner = [*before, *run, *errors], [*sorted(tools | missing | more), *no_runner]
@@ -286,7 +290,11 @@ def choose(options):
         'skip': skip,
         'seconds': sum(item['seconds'] or 0 for item in timed),
         'unknown': [item['test'] for item in timed if item['seconds'] is None],
-        'apart': {'tests': len(apart), 'seconds': sum(item['seconds'] or 0 for item in apart)},
+        'apart': {
+            'tests': len(apart),
+            'seconds': sum(item['seconds'] or 0 for item in apart),
+            'unknown': sum(1 for item in apart if item['seconds'] is None),
+        },
         'no_runner': no_runner,
         'not_tested': [path for path in changed if path not in proven and not tests_config.needs_none(path, config)],
         'gone': gone,
@@ -302,6 +310,21 @@ def choose(options):
     }
     plan['verdict'] = verdict_of(plan)
     return plan
+
+
+def less(items, without, skip):
+    """The items of a part of the list, less the ones the person went on without, which go to skip; no other waits for
+    them."""
+    skip += [
+        {'test': item['test'], 'why': 'a protection barred it; the person went on with no proof of it'}
+        for item in items
+        if item['test'] in without
+    ]
+    return [
+        {**item, 'after': [test for test in item.get('after', []) if test not in without]}
+        for item in items
+        if item['test'] not in without
+    ]
 
 
 def by_mutation(options):
@@ -414,8 +437,8 @@ def show(plan):
     if plan['apart']['tests']:
         print(
             f'APART: {plan["apart"]["tests"]} of RUN, the errors put in the code, about'
-            f' {plan["apart"]["seconds"]:.0f} s, out of the minutes after which the person is asked: they run last, in'
-            ' the background'
+            f' {plan["apart"]["seconds"]:.0f} s, and {plan["apart"]["unknown"]} never timed, out of the minutes after'
+            ' which the person is asked: they run last, in the background'
         )
     if plan['verdict'] == 'too-long':
         print(
@@ -588,6 +611,7 @@ def main():
             sub.add_argument('--project', default='')
             sub.add_argument('--by', default='')
             sub.add_argument('--asked', action='append', default=[])
+            sub.add_argument('--without', action='append', default=[])
             sub.add_argument('--json', action='store_true')
         else:
             if name == 'run':

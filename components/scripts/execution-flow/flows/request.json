@@ -243,7 +243,7 @@
     },
     "ask-tests": {
       "who": "person",
-      "do": "The tests take more than 15 minutes. Run them, or only the ones you choose?",
+      "do": "The tests take more than 15 minutes. Run them, or only the ones you choose? choose: never the errors put in the code, which wait for every test of the list; the merge puts them. Say so.",
       "results": { "run": "test", "choose": "test" },
       "needs": { "choose": ["tests"] }
     },
@@ -254,7 +254,7 @@
       "results": { "passed": "commit", "failed": "fix", "barred": "ask-barred", "survived": "survivors" },
       "needs": { "failed": ["failures", "message"], "barred": ["barred", "refusal"], "survived": ["survivors"] },
       "proof": { "passed": "tests-recorded", "barred": "tests-barred" },
-      "clears": ["barred", "refusal"]
+      "clears": ["barred", "refusal", "broken"]
     },
     "survivors": {
       "who": "ai",
@@ -326,7 +326,7 @@
       "results": { "committed": "find-review", "committed-more-to-do": "implement", "refused": "fix" },
       "proof": { "committed": "clone-clean-and-pushed", "committed-more-to-do": "clone-clean-and-pushed" },
       "clears": ["not_run", "suites"],
-      "resets": ["fix", "choose-tests"]
+      "resets": ["fix", "choose-tests", "survivors"]
     },
     "find-review": {
       "who": "program",
@@ -442,7 +442,7 @@
     },
     "write-stopped": {
       "who": "ai",
-      "do": "Append to the file of the request, after a ---, the section \"## Stopped — <step> — <yyyy-mm-dd>\": Built, Criteria, Commits, Decisions, Pending, Warnings, Review, Tests, Delivered, Next step must know. Tests also has the errors put in the code: each line of explained, and the files that got none (not_mutated). Criteria has each criterion the step covers: AC-1: proven, and how; AC-2: pending, and what is missing; AC-3: failed, and why. Then commit it. One that is not proven: open.",
+      "do": "Append to the file of the request, after a ---, the section \"## Stopped — <step> — <yyyy-mm-dd>\": Built, Criteria, Commits, Decisions, Pending, Warnings, Review, Tests, Delivered, Next step must know. Tests also has the errors put in the code: each line of explained, and the files that got none (not_mutated, broken). Criteria has each criterion the step covers: AC-1: proven, and how; AC-2: pending, and what is missing; AC-3: failed, and why. Then commit it. One that is not proven: open.",
       "allows": { "write-request": null, "commit-request": null },
       "results": { "written": "finish-step", "open": "ask-open" },
       "needs": { "open": ["criteria"] },

@@ -108,7 +108,7 @@ class Words(Workspace):
             mock.patch.object(request_actions, 'list_all', return_value=found) as listed,
         ):
             self.assertEqual(request_actions.list_tests(self.side, run)['result'], 'some')
-        self.assertEqual(listed.call_args.args[-1], ['npm test'])
+        self.assertEqual(listed.call_args.args[-2:], (['npm test'], []))
 
     def test_what_the_person_types_is_kept(self):
         """In the open flow; never what the program of the session writes as a prompt."""

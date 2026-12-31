@@ -166,8 +166,7 @@ def run_prove(side, words):
     else:
         say = [f'barred={item["test"]}' for item in barred] + [f'refusal={item["line"]}' for item in barred]
         answer = 'barred' if barred else 'passed'
-    if run['skill'] == 'merge':
-        say += [f'broken={line}' for line in found['not-mutated']]
+    say += [f'broken={line}' for line in found['not-mutated']]
     sys.stdout.flush()
     given = [word for one in say for word in ('--set', one)]
     go('execution-flow.py', 'done', '--given', '--data', side.data, words[0], answer, *given)

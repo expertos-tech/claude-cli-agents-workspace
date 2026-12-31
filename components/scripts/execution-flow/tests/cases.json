@@ -120,9 +120,23 @@
     ["a", "b did not pass", "b did not pass"],
     ["c", "", "not a test"]
   ],
-  "what_the_person_goes_on_without_leaves_the_list": [
-    [["a", "b"], "some"],
-    [["a"], "none"]
+  "the_parts_of_a_list": ["run", "skip", "unknown", "only_judged", "checks", "no_runner", "not_tested", "not_mutated", "gone", "explained"],
+  "the_time_of_the_errors_is_said_apart": [
+    [
+      { "run": [{ "test": "a" }], "seconds": 10, "apart": { "tests": 1, "seconds": 2000, "unknown": 0 } },
+      "some",
+      "about 20 s; then the errors put in the code, about 4000 s, out of that time"
+    ],
+    [
+      { "run": [{ "test": "a" }], "seconds": 10, "unknown": ["a"], "apart": { "tests": 1, "seconds": 0, "unknown": 1 } },
+      "some",
+      "about 20 s, and 2 never timed; then the errors put in the code, about 0 s, and 2 never timed, out of that time"
+    ],
+    [
+      { "run": [{ "test": "a" }], "seconds": 500, "apart": { "tests": 0, "seconds": 0, "unknown": 0 } },
+      "too-long",
+      "about 1000 s"
+    ]
   ],
   "they_may_come_inside_the_quotes": [
     ["bash a/test-a.sh --only Price", ["bash a/test-a.sh", "--only", "Price"]],
