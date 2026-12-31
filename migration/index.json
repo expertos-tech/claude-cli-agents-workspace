@@ -372,11 +372,113 @@
     },
     "2026-12-31-docker-tests-in-flow": {
       "branch": "fix-main/docker-tests-in-flow",
-      "corrections": [],
+      "corrections": [
+        {
+          "commits": [
+            "e935c89f8c7807ef33cb245b14a32e24f38570c9"
+          ],
+          "files": [
+            "components/scripts/docs/guide/workbranch.md",
+            "components/scripts/execution-flow/README.md",
+            "components/scripts/execution-flow/diff-proof.py",
+            "components/scripts/execution-flow/execution_flow/hooks.py",
+            "components/scripts/execution-flow/execution_flow/merge_actions.py",
+            "components/scripts/execution-flow/execution_flow/request_actions.py",
+            "components/scripts/execution-flow/execution_flow/tests_of.py",
+            "components/scripts/execution-flow/flows/merge.json",
+            "components/scripts/execution-flow/flows/request.json",
+            "components/scripts/execution-flow/tests/cases.json",
+            "components/scripts/execution-flow/tests/test_tests.py",
+            "components/scripts/execution-flow/tests/test_workspace.py",
+            "components/scripts/execution-flow/workspace-flow.py",
+            "components/scripts/workbranch/README.md",
+            "components/scripts/workbranch/containers.json",
+            "components/scripts/workbranch/containers.py",
+            "components/scripts/workbranch/kept_git.py",
+            "components/scripts/workbranch/place.py",
+            "components/scripts/workbranch/run.py",
+            "components/scripts/workbranch/tests/README.md",
+            "components/scripts/workbranch/tests/fixtures/containers-cases.json",
+            "components/scripts/workbranch/tests/test_containers.py",
+            "components/scripts/workbranch/tests/test_place.py",
+            "components/scripts/workbranch/tests/test_run.py",
+            "i18n/es/components/scripts/execution-flow/README.md",
+            "i18n/es/components/scripts/workbranch/README.md",
+            "i18n/es/components/scripts/workbranch/tests/README.md",
+            "i18n/pt-BR/components/scripts/execution-flow/README.md",
+            "i18n/pt-BR/components/scripts/workbranch/README.md",
+            "i18n/pt-BR/components/scripts/workbranch/tests/README.md"
+          ],
+          "id": "C-1",
+          "outcomes": {},
+          "reason": null,
+          "recordedAt": "2026-12-31T04:50:50Z",
+          "repo": "claude-cli-agents-workspace",
+          "situation": "merge",
+          "suggested": {
+            "lowerCommits": [],
+            "reason": "refs/remotes/origin/qa changed none of its files since the fix base (their common commit 435e7beab2f5)",
+            "situation": "merge"
+          },
+          "summary": "a test of a flow that uses docker runs, or is asked about, and counts"
+        }
+      ],
       "history": [
         {
           "at": "2026-12-31T04:01:55Z",
           "event": "create"
+        },
+        {
+          "at": "2026-12-31T04:50:50Z",
+          "correction": {
+            "commits": [
+              "e935c89f8c7807ef33cb245b14a32e24f38570c9"
+            ],
+            "files": [
+              "components/scripts/docs/guide/workbranch.md",
+              "components/scripts/execution-flow/README.md",
+              "components/scripts/execution-flow/diff-proof.py",
+              "components/scripts/execution-flow/execution_flow/hooks.py",
+              "components/scripts/execution-flow/execution_flow/merge_actions.py",
+              "components/scripts/execution-flow/execution_flow/request_actions.py",
+              "components/scripts/execution-flow/execution_flow/tests_of.py",
+              "components/scripts/execution-flow/flows/merge.json",
+              "components/scripts/execution-flow/flows/request.json",
+              "components/scripts/execution-flow/tests/cases.json",
+              "components/scripts/execution-flow/tests/test_tests.py",
+              "components/scripts/execution-flow/tests/test_workspace.py",
+              "components/scripts/execution-flow/workspace-flow.py",
+              "components/scripts/workbranch/README.md",
+              "components/scripts/workbranch/containers.json",
+              "components/scripts/workbranch/containers.py",
+              "components/scripts/workbranch/kept_git.py",
+              "components/scripts/workbranch/place.py",
+              "components/scripts/workbranch/run.py",
+              "components/scripts/workbranch/tests/README.md",
+              "components/scripts/workbranch/tests/fixtures/containers-cases.json",
+              "components/scripts/workbranch/tests/test_containers.py",
+              "components/scripts/workbranch/tests/test_place.py",
+              "components/scripts/workbranch/tests/test_run.py",
+              "i18n/es/components/scripts/execution-flow/README.md",
+              "i18n/es/components/scripts/workbranch/README.md",
+              "i18n/es/components/scripts/workbranch/tests/README.md",
+              "i18n/pt-BR/components/scripts/execution-flow/README.md",
+              "i18n/pt-BR/components/scripts/workbranch/README.md",
+              "i18n/pt-BR/components/scripts/workbranch/tests/README.md"
+            ],
+            "id": "C-1",
+            "reason": null,
+            "recordedAt": "2026-12-31T04:50:50Z",
+            "repo": "claude-cli-agents-workspace",
+            "situation": "merge",
+            "suggested": {
+              "lowerCommits": [],
+              "reason": "refs/remotes/origin/qa changed none of its files since the fix base (their common commit 435e7beab2f5)",
+              "situation": "merge"
+            },
+            "summary": "a test of a flow that uses docker runs, or is asked about, and counts"
+          },
+          "event": "record C-1"
         }
       ],
       "lower": "qa",
