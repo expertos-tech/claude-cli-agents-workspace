@@ -18,9 +18,17 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - In a request the errors run last, out of the 15 minutes after which you are asked; a test you went on without is left
   out of them, and a tool that broke in a step is said at the merge.
 
-### Ways back in the flow of /request and /merge (minor)
+### Changelog update (patch)
 
 #### Changed
+
+- Changelog last version updated to: 0.48.0.
+
+## [0.48.0] - 2026-12-31
+
+**Ways back in the flow of /request and /merge**.
+
+### Changed
 
 - A wrong answer to a step of `/request` or `/merge` is corrected in the flow itself, with no release: a line that
   says how a project runs its tests or tools and needs a shell (`$PWD`, `$(id -u)`, `~/`, `&&`) is refused with how to
@@ -30,22 +38,24 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - A test barred by a protection no longer holds the ones that wait for it: you see their names, and going on without
   it leaves them out too.
 
-#### Fixed
+### Fixed
 
 - The record of a step is no longer refused for files another session left open in `custom/`.
 - A failed test that the correction renamed or removed no longer holds the flow: the list is made again.
 - The second run of the errors put in the code, in the same clone, no longer fails on the copies of read-only files;
   a failure of the flow itself is said as such and never sent to be corrected in your project.
 
-### The GitHub release of a production (minor)
+## [0.47.0] - 2026-12-31
 
-#### Added
+**The GitHub release of a production**.
+
+### Added
 
 - `/promote main` creates the GitHub release of each final tag it published, its notes the changelog sections of that
   publication; a repository not on GitHub, or a `gh` that fails, is named with the command to create it later, and the
   promotion stands.
 
-#### Fixed
+### Fixed
 
 - `/request` publishes or deploys what the request asks for, of any kind (a package, an image, a site, an application),
   at the end and after its tests, and closes the step only when it was read back from where it went, or when you say so.
@@ -64,9 +74,11 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - A test a protection still refuses is brought to you as a question at its step; with your yes, the flow itself runs it
   and counts the result.
 
-### Fixes inside a promotion (minor)
+## [0.46.0] - 2026-12-31
 
-#### Changed
+**Fixes inside a promotion**.
+
+### Changed
 
 - A defect found by `/promote qa` or `/promote main` before anything is published is fixed inside the promotion, on the
   person's answer to one question (fix there, or cancel), and published in the same version; every fix needs its own

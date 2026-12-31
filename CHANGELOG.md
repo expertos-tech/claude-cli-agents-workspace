@@ -26,24 +26,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Maintenance: `/caw-request` puts no errors in the code at a step's end; its qa reads whether the tests protect the
   changed rules.
 
-### Ways back in the flow of /request and /merge (minor)
+### Changelog update (patch)
+
+#### Changed
+
+- Changelog last version updated to: 0.50.0.
+
+## [0.50.0] - 2026-12-31
+
+**Ways back in the flow of /request and /merge**.
 
 - Product: a wrong answer to a step of `/request` or `/merge` is corrected in the flow, with no release; a barred test
   no longer holds those waiting for it; several lines in one value. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-#### Fixed
+### Fixed
 
 - Product: the record of a step ignores other sessions' files, and the second run of the errors put in the code in a
   clone works. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-### The GitHub release of a production (minor)
+## [0.49.0] - 2026-12-31
+
+**The GitHub release of a production**.
 
 - Product: `/promote main` creates the GitHub release of the tag it published. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-promote main` creates the release of the product version `vX.Y.Z` only; the maintenance's `vmX.Y.Z`
   gets none.
 
-#### Fixed
+### Fixed
 
 - Product v0.45.6 released: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Product: `/request` publishes or deploys what the request or the person asks for, with the proof that it arrived.
@@ -60,7 +70,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-request` and `/caw-merge` run Docker commands in a work clone by the same rules.
 
-### Fixes inside a promotion (minor)
+## [0.48.0] - 2026-12-31
+
+**Fixes inside a promotion**.
 
 - Product: a defect a promotion finds is fixed inside it, with its own changelog entry. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).

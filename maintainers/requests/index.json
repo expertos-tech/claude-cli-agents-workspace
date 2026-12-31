@@ -2809,6 +2809,52 @@
     },
     {
       "kind": "request",
+      "name": "changelog-update-2026-12-31",
+      "path": "maintainers/requests/dev/changelog-update-2026-12-31.md",
+      "status": "dev",
+      "summary": "both changelogs numbered into dated versions",
+      "keywords": [
+        "changelog",
+        "versions",
+        "changelog-update"
+      ],
+      "created": "2026-12-31",
+      "since": "2026-12-31",
+      "history": [
+        {
+          "at": "2026-12-31T16:16:17Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-31T16:16:20Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        },
+        {
+          "at": "2026-12-31T16:20:50Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
+        }
+      ],
+      "criticality": "low",
+      "criticalityInferred": true,
+      "priority": "low",
+      "target": "both",
+      "ready": true,
+      "type": "docs",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "a1e9873079af46c04275885022a0eef04d5c6756"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "changelog-version-groups",
       "path": "maintainers/requests/main/changelog-version-groups.md",
       "status": "main",
