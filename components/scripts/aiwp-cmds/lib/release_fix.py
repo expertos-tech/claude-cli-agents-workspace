@@ -73,19 +73,23 @@ def slug(path):
 
 
 def spent(ctx, target, path, entry):
-    """Whether a release path is of a version published already: its last commit is on the target of the remote, and
-    its version commit is not the newest one the log of the repository holds. It waits only for its close."""
+    """Whether a release path is of a version published already: its last commit is on a branch of the remote (the
+    target, or one below it, where a squash merge into a protected target leaves it only), and its
+    version commit is not the newest one the log of the repository holds. It waits only for its close."""
     src = os.path.realpath(ctx.profile.path(path))
-    head, tip = rev(entry['path'], 'HEAD'), remote_tip(src, ctx.remote, target)
+    head = rev(entry['path'], 'HEAD')
+    tips = [remote_tip(src, ctx.remote, name) for name in ('main', 'qa', 'developer')]
     last = newest_version(ctx.log(src, target))
-    if not tip or last is None or git(src, 'merge-base', '--is-ancestor', head, tip).returncode != 0:
+    held = any(tip and git(src, 'merge-base', '--is-ancestor', head, tip).returncode == 0 for tip in tips)
+    if last is None or not held:
         return False
     return version_under(src, head) != version_under(src, last['sha'])
 
 
-def fix_entry(ctx, target, path):
+def fix_entry(ctx, target, path, opening=False):
     """The status entry of the release path open for the fixes of a repository in the promotion to target, or None;
-    one left open by a version published already is not it."""
+    one left open by a version published already is not it. opening: the one just opened, still at the commit its
+    version commit was made on, which a branch of the remote holds."""
     pattern = os.path.join(glob.escape(ctx.profile.works), f'????-??-??-promote-{target}-{slug(path)}')
     for folder in sorted(glob.glob(pattern), reverse=True):
         code, out, err = captured(ctx.workbranch('status', os.path.basename(folder), '--json'))
@@ -93,7 +97,7 @@ def fix_entry(ctx, target, path):
             sys.stderr.write(err)
             refuse(f'the release path {ctx.shown(folder)} cannot be read (above); nothing moved')
         entries = [item for item in json.loads(out) if item.get('release')]
-        if entries and not spent(ctx, target, path, entries[0]):
+        if entries and (opening or not spent(ctx, target, path, entries[0])):
             return entries[0]
     return None
 
@@ -169,7 +173,7 @@ def fix_open(ctx, target, path):
             refuse(f'the release path of {path} could not be opened (above); nothing changed', code)
         if ctx.dry_run:
             return 0
-        there = fix_entry(ctx, target, path)
+        there = fix_entry(ctx, target, path, opening=True)
         if there is None or not at_version(src, there['path'], made):
             captured(ctx.workbranch('discard', work))
             refuse(f'the version commit {made[:12]} of {path} could not be taken to its release path; nothing created')

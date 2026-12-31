@@ -509,6 +509,26 @@ class RootFixes(unittest.TestCase):
                 self.judged(**wrong)
 
 
+class SpentPaths(unittest.TestCase):
+    """Which release path left open is of a version published already (release_fix.spent)."""
+
+    def test_the_branch_that_holds_it(self):
+        """Held by any branch of the remote (a squash into main leaves it only below), under another version commit."""
+        for holds, newest, spent in ((('main',), 'v2', True), (('qa',), 'v2', True), ((), 'v2', False),
+                                     (('qa', 'main'), 'v1', False)):  # fmt: skip
+            ctx = mock.Mock(remote='origin')
+            ctx.profile.path = lambda path: path
+            with (
+                mock.patch.object(release_fix, 'rev', lambda _src, _name: 'head'),
+                mock.patch.object(release_fix, 'remote_tip', lambda _src, _remote, name: name),
+                mock.patch.object(release_fix, 'newest_version', lambda _log, at=newest: {'sha': at}),
+                mock.patch.object(release_fix, 'version_under', lambda _src, sha: 'v1' if sha == 'head' else sha),
+                mock.patch.object(release_fix, 'git', lambda _src, *words, on=holds: mock.Mock(
+                    returncode=0 if words[-1] in on else 1)),
+            ):  # fmt: skip
+                self.assertEqual(release_fix.spent(ctx, 'main', '/a', {'path': '/w'}), spent, (holds, newest))
+
+
 class ReleaseNotes(unittest.TestCase):
     """The notes of a GitHub release and the changelog of its tag (github_release)."""
 
