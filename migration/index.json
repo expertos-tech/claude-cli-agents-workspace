@@ -648,7 +648,12 @@
             "i18n/pt-BR/docs/releases.md"
           ],
           "id": "C-1",
-          "outcomes": {},
+          "outcomes": {
+            "developer": {
+              "at": "2026-12-31T19:34:21Z",
+              "outcome": "merged"
+            }
+          },
           "reason": null,
           "recordedAt": "2026-12-31T19:18:29Z",
           "repo": "claude-cli-agents-workspace",
@@ -699,6 +704,18 @@
             "summary": "the notes of a GitHub release hold every version since the previous one"
           },
           "event": "record C-1"
+        },
+        {
+          "at": "2026-12-31T19:34:21Z",
+          "event": "status published"
+        },
+        {
+          "at": "2026-12-31T19:34:21Z",
+          "event": "outcome C-1 developer merged"
+        },
+        {
+          "at": "2026-12-31T19:34:21Z",
+          "event": "status done"
         }
       ],
       "lower": "developer",
@@ -709,7 +726,7 @@
           "guide": "2026-12-31-release-notes.md"
         }
       },
-      "status": "open",
+      "status": "done",
       "target": "qa"
     }
   },
