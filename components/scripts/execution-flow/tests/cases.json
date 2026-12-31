@@ -447,6 +447,10 @@
     [null, [["index", "add"], ["merged", "w/billing-api"]]],
     [{"item": {}}, [["merged", "w/billing-api"]]]
   ],
+  "a_long_list_runs_whole_or_stops": {
+    "results": {"run": "test", "stop": "say-stopped"},
+    "says": ["(tests)", "(time)"]
+  },
   "a_contradiction_goes_to_the_person": [
     ["request", "check-rules", "contradictions"],
     ["new-request", "identify", "against-rules"],

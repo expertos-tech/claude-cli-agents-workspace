@@ -227,6 +227,17 @@ class Flows(unittest.TestCase):
                 for state, results in case['onlyResults'].items():
                     self.assertEqual(sorted(states[state]['results']), results, state)
 
+    def test_a_long_list_runs_whole_or_stops(self):
+        """At a merge the person is told what is left and how long it takes: all of it runs, or nothing enters."""
+        states = flow.load(os.path.join(HERE, '..', 'flows', 'merge.json'))['states']
+        case, asked = cases('a_long_list_runs_whole_or_stops'), states['ask-tests']
+        self.assertEqual(states['list-tests']['results']['too-long'], 'ask-tests')
+        self.assertEqual(asked['results'], case['results'])
+        self.assertNotIn('needs', asked)
+        for word in case['says']:
+            self.assertIn(word, asked['do'])
+        self.assertEqual(states['say-stopped']['results'], {'said': 'end'})
+
     def test_a_contradiction_goes_to_the_person(self):
         """Wherever it is found, the flow leads to a question, never to a step of the session."""
         for name, state, result in cases('a_contradiction_goes_to_the_person'):
