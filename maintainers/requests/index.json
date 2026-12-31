@@ -905,8 +905,8 @@
     {
       "kind": "request",
       "name": "2026-12-31-flow-no-dead-ends",
-      "path": "maintainers/requests/doing/2026-12-31-flow-no-dead-ends.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/2026-12-31-flow-no-dead-ends.md",
+      "status": "dev",
       "summary": "The flows leave no wrong answer without a way back, so nobody has to release them",
       "keywords": [
         "flow",
@@ -941,11 +941,23 @@
           "from": "doing",
           "to": "done",
           "step": "step1"
+        },
+        {
+          "at": "2026-12-31T15:33:21Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "target": "product",
       "ready": true,
       "type": "fix",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "71fb7ae40909e691bc266e1c438a3f6e389f040b"
+        }
+      ],
       "steps": [
         {
           "id": "step1",

@@ -253,3 +253,42 @@ In `components/scripts/execution-flow/`:
 
 Why: the flows are used every day, and each dead end stops a session until the person releases it.
 Covers: BR-1 to BR-19, AC-1 to AC-22.
+
+## Execution
+
+**Done:** step1, in `fix/flow-no-dead-ends`. 9044ea60: a runner line that needs a shell is refused with how to write it
+(the patterns and texts in `config.json`, `shell`); `fix` has the result `runner-wrong`, proven only when a saved line
+of a folder or a tool made a failed test, and the program step `find-wrong-line` (at most 2 visits, reset at `commit`
+of `/request` and at each work of `/merge`) names those lines for `find-runner`, whose new line must give another
+command and takes the old one's place; `save-runner` clears the failures. A test waiting for a barred one, by the
+`after` of the last list, need not pass, is shown to the person, and leaves the list with it at `go-on`. A failed
+test out of the last list, or whose files are gone, leads to a new list. The record of a step looks only at the file
+of its request (not committed, not pushed), and brings the checkout of the requests to its remote first, naming why
+when it cannot. Several lines in one value for `proofs`, `runner`, `answers`, `asked`, `delivered`
+(`execution_flow/several.py`); `test.<extension>` is a test command. Found during the work and added (BR-17 to BR-19):
+the checkout behind its remote at the record; the second run of the errors put in the code, whose copies of read-only
+files refused the copy, now removed first; a preparation that fails is a tool that broke, and an error of the flow's
+own program is said as the flow's, never sent to be corrected in the project. 8ec321f7 and 38cdfcac: the request in
+the format of the index, its new rules, its step done. 71fb7ae4: both changelogs.
+
+**Decisions:** the owner approved the analysis and its items, target product, and asked for real situations to be
+simulated, copying the code of the installed workspace without its remote; then reported the second run of the errors
+put in the code, which joined the work. Assumed: 2 visits of `find-wrong-line`; the module of the lists named
+`several.py`.
+
+**Acceptance:** AC-1, AC-2, AC-4 to AC-7, AC-9, AC-11 to AC-15, AC-17, AC-18, AC-20 (its unit part) to AC-22 proven by
+the unit tests of `test_tests.py` (`Runners`, `Own`, `List`), `test_workspace.py` (`Hooks`, `Flows`, `Correction`,
+`Behind`, `WrongLine`, `Barred`, `Pushed`), `test_asks.py` and `test_machine.py`; the test of AC-21 was seen failing
+with the code before. AC-8, AC-10, AC-16 and AC-20 by `tests/simulation/dead-ends.py` on a throwaway workspace whose
+scripts are only read: `/request` to its commit and `/merge` to the reading of the tests, with no release asked.
+AC-3 and AC-19 by reading. Not proven with the real tool: the second run of the errors put in a .NET project
+(Stryker), proven by the unit test of the preparation.
+
+**Checks:** the tests named by `execute-before-commit.sh` with the base `origin/developer`, at level 3: the classes
+above run by the session; the tests of `test_tests.List` that make commits on a `developer` of their own, which the
+git facade refuses in a session, run by the owner in a terminal through a fixed runner; ruff and the Markdown lint of
+the changed files; the validations of the merge on the sha `/caw-merge` judges.
+
+**Left:** out of scope, with recommendations in the request: a test answer that is wrong is only added to; fields the
+index refuses at `write-record`; no time limit for a test; a result that overrides kept data. The work on the errors
+put in the code changes the same lines of `mutation.py`: a small conflict at the second merge.
