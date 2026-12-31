@@ -5781,8 +5781,8 @@
     {
       "kind": "request",
       "name": "mutation-during-development",
-      "path": "maintainers/requests/to-do/mutation-during-development.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/mutation-during-development.md",
+      "status": "doing",
       "summary": "mutation testing runs at the end of each step of a request, its result kept per file, so the merge mutates only what has no valid result; each error stops at the first test that sees it, and the merge no longer offers to choose tests",
       "keywords": [
         "mutation",
@@ -5804,6 +5804,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-31T04:49:04Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "subject": "quality",
