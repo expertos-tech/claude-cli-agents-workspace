@@ -168,9 +168,12 @@ class LedgerTest(ContainersCase):
             self.assertEqual(self.judge('docker rmi acme-api:test').outcome, place.RUN)
 
     def test_what_was_there_never_becomes_the_works(self):
-        """A build over the tag of another, a container of a name taken."""
-        for line in ('docker build -t acme-api:dev .', 'docker run -d --name acme-db alpine ls'):
-            self.assertEqual(self.judge(line).containers.creates, [], line)
+        """A container of a name taken; compose with an image that is there, which it does not build again."""
+        for line, creates in (
+            ('docker run -d --name acme-db alpine ls', []),
+            ('docker compose run --rm old ls', [('network', 'billing-api_default')]),
+        ):
+            self.assertEqual(self.judge(line).containers.creates, creates, line)
 
     def test_a_ledger_that_cannot_be_read_holds_nothing(self):
         """It is read as empty, never as a yes."""

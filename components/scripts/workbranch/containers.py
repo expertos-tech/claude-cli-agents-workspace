@@ -23,8 +23,8 @@ what it prints may hold secrets and is never shown. Docker is only asked, never 
 answer is a reason to ask the person.
 
 A guard against mistakes, not against a hostile program: what a script inside the container does to the network, what
-is piped into a shell there and an image tag a build moves are not seen. What a container writes in the .git of the
-path is seen after it ran (kept_git.py).
+is piped into a shell there are not seen. What a container writes in the .git of the path is seen after it ran
+(kept_git.py).
 """
 
 import csv
@@ -464,7 +464,7 @@ class Judge:
         elif sub == 'pull':
             options(words, LISTS['pull'])
         elif sub == 'tag':
-            self._new('image', options(words, LISTS['tag'])[1][1:])
+            self._tags(options(words, LISTS['tag'])[1][1:])
         elif sub in ('volume create', 'network create'):
             found, operands = options(words, LISTS[sub])
             self._new(sub.partition(' ')[0], [*operands, *values(found, 'name')])
@@ -478,6 +478,15 @@ class Judge:
         for name in names:
             if not self._makes(kind, name):
                 raise Asks(f'the {kind} {name} was not made by this work')
+
+    def _tags(self, names):
+        """The names a line gives to an image: one that is there loses the image it had, which has to be the work's."""
+        for name in names:
+            if '$' in name or '`' in name:
+                raise Asks(f'the image {name!r} cannot be told')
+            if not self._makes('image', name):
+                raise Asks(f'the image {name} was there before this work and would lose its name: use a name of this '
+                           f'work')  # fmt: skip
 
     def _paths(self, found, folder):
         """The files the options read or write."""
@@ -498,8 +507,7 @@ class Judge:
             self._makes('container', name)
 
     def _build(self, words, folder):
-        """docker build: its context and the files it writes in the path; the tags it makes are the work's when
-        nothing had them."""
+        """docker build: its context and the files it writes in the path, and its tags."""
         found, operands = options(words, LISTS['build'])
         self._paths([one for one in found if one[2] != '-'], folder)
         for context in operands:
@@ -517,8 +525,8 @@ class Judge:
             for key in ('dest', 'src', 'source'):
                 if given.get(key, '-') != '-':
                     self._written(self._place(given[key], folder))
-        for tag in values(found, 'tag'):
-            self._makes('image', tag)
+            self._tags([given['name']] if given.get('name') else [])
+        self._tags(values(found, 'tag'))
 
     def _copy(self, operands, folder):
         """docker cp: a container of the work, and a path of the machine in the path."""
@@ -558,7 +566,7 @@ class Judge:
             raise Asks('its files cannot be read')
         self._project(config['name'])
         if starts is not None:
-            self._services(config, named, folder, sub)
+            self._services(config, named, folder, sub, sub == 'build' or any(one[1] == '--build' for one in opts))
         if sub == 'run':
             self._paths(opts, folder)
             self._mounts(opts, folder)
@@ -597,8 +605,9 @@ class Judge:
                 raise Asks(f'the compose project {name} is running from {folder or "another folder"}: '
                            f'give this one a name of its own (-p <name>)')  # fmt: skip
 
-    def _services(self, config, named, folder, sub):
-        """The services a command starts, with the ones they wait for: each one's mounts and rights."""
+    def _services(self, config, named, folder, sub, builds):
+        """The services a command starts, with the ones they wait for: each one's mounts and rights. builds: whether
+        the command builds an image that is there too; else compose builds only the ones that are not."""
         services, left, seen = config.get('services') or {}, list(named or config.get('services') or {}), []
         while left:
             name = left.pop()
@@ -617,7 +626,9 @@ class Judge:
                     if file:
                         self._place(file, folder)
             if services[name].get('build') and sub != 'pull':
-                self._makes('image', services[name].get('image') or f'{config["name"]}-{name}')
+                image = services[name].get('image') or f'{config["name"]}-{name}'
+                if builds or services[name].get('pull_policy') == 'build' or self._makes('image', image):
+                    self._tags([image, *(services[name]['build'].get('tags') or [])])
         for one in (config.get('networks') or {}).values():
             if sub not in ('build', 'pull') and one and not one.get('external') and one.get('name'):
                 self._makes('network', one['name'])

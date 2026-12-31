@@ -92,7 +92,7 @@
     "down": { "flags": ["-v", "--volumes", "--remove-orphans"], "any": ["-t", "--timeout"], "rmi": ["--rmi"] },
     "service": ["annotations", "attach", "blkio_config", "cap_drop", "command", "container_name", "cpu_count", "cpu_percent", "cpu_period", "cpu_quota", "cpu_rt_period", "cpu_rt_runtime", "cpu_shares", "cpus", "cpuset", "depends_on", "deploy", "develop", "dns", "dns_opt", "dns_search", "domainname", "entrypoint", "env_file", "environment", "expose", "external_links", "extra_hosts", "gpus", "group_add", "healthcheck", "hostname", "image", "init", "isolation", "label_file", "labels", "links", "logging", "mac_address", "mem_limit", "mem_reservation", "mem_swappiness", "memswap_limit", "network_mode", "networks", "oom_kill_disable", "oom_score_adj", "pids_limit", "platform", "ports", "profiles", "pull_policy", "read_only", "restart", "scale", "shm_size", "stdin_open", "stop_grace_period", "stop_signal", "storage_opt", "tmpfs", "tty", "ulimits", "user", "working_dir"],
     "private": ["cgroup", "ipc", "pid", "userns_mode", "uts"],
-    "build_keys": ["args", "cache_from", "cache_to", "context", "dockerfile", "dockerfile_inline", "extra_hosts", "isolation", "labels", "network", "no_cache", "platforms", "pull", "shm_size", "tags", "target", "ulimits"]
+    "build_keys": ["args", "cache_from", "context", "dockerfile", "dockerfile_inline", "extra_hosts", "isolation", "labels", "network", "no_cache", "platforms", "pull", "shm_size", "tags", "target", "ulimits"]
   },
   "mountKeys": ["target", "destination", "dst", "readonly", "ro", "consistency", "tmpfs-size", "tmpfs-mode", "volume-nocopy", "volume-subpath", "volume-label", "bind-nonrecursive", "bind-recursive"],
   "publishes": {

@@ -3,7 +3,7 @@
     "container": { "acme-db": "c1", "mine-by-mount": "c2", "mine-by-project": "c3" },
     "volume": { "acme-data": "v1" },
     "network": { "acme-net": "n1" },
-    "image": { "acme-api:dev": "i1" }
+    "image": { "acme-api:dev": "i1", "billing-api-old": "i2" }
   },
   "said": {
     "mine-by-mount": { "mounts": [{ "Type": "bind", "Source": "{path}/src" }], "labels": {} },
@@ -29,6 +29,11 @@
     ["docker ps -a", ""],
     ["docker build -t acme-api:test -f docker/Dockerfile .", ""],
     ["docker build -o dist .", ""],
+    ["docker build -t acme-api:test . && docker tag acme-api:test acme-api:next", ""],
+    ["docker build -t acme-api:dev .", "the image acme-api:dev was there before this work"],
+    ["docker build -t acme-api:$TAG .", "cannot be told"],
+    ["docker build -o type=docker,name=acme-api:dev .", "the image acme-api:dev was there before this work"],
+    ["docker tag alpine acme-api:dev", "the image acme-api:dev was there before this work"],
     ["docker cp mine-by-mount:/out/report.xml reports/", ""],
     ["cd src && docker run --rm -v ../:/r alpine ls", ""],
     ["docker run --rm -v /etc:/r alpine ls", "/etc is outside the work branch path"],
@@ -86,6 +91,10 @@
       "opts": { "image": "alpine", "volumes": [{ "type": "volume", "source": "opts", "target": "/d" }] },
       "needs-root": { "image": "alpine", "depends_on": { "root": {} } },
       "far": { "build": { "context": "/srv/acme" } },
+      "old": { "build": { "context": "{path}" } },
+      "z-always": { "build": { "context": "{path}" }, "image": "acme-api:dev", "pull_policy": "build" },
+      "tagged": { "build": { "context": "{path}", "tags": ["acme-api:dev"] } },
+      "z-cached": { "build": { "context": "{path}", "cache_to": ["type=registry,ref=example.com/x"] } },
       "later": { "image": "alpine", "a_new_key": "x" }
     }
   },
@@ -95,6 +104,13 @@
     ["docker compose up -d api && docker compose exec -T api npm test && docker compose down -v", ""],
     ["docker-compose run --rm api npm test", ""],
     ["docker compose build api", ""],
+    ["docker compose up -d --build api", ""],
+    ["docker compose run --rm old ls", ""],
+    ["docker compose build old", "the image billing-api-old was there before this work"],
+    ["docker compose up -d --build old", "the image billing-api-old was there before this work"],
+    ["docker compose run --rm z-always ls", "the image acme-api:dev was there before this work"],
+    ["docker compose build tagged", "the image acme-api:dev was there before this work"],
+    ["docker compose build z-cached", "cache_to of the build of z-cached may reach outside"],
     ["docker compose logs api", ""],
     ["docker compose down", ""],
     ["docker compose run --rm root ls", "privileged of the service root may reach outside"],

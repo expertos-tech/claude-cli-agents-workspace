@@ -873,7 +873,7 @@ through. What is judged is what a container adds (`docker`, `docker-compose` and
 | Mounts the path or a folder of it, read or write; runs, builds, starts a compose service | It runs |
 | Makes a container, a volume, a network or an image, and later changes or removes it | It runs: what the work made is kept in a file of the path's `.git`, with the identity docker gave it |
 | Mounts a folder outside the path, the socket of docker, or the path's `.git` to write | `refused:`, naming the folder |
-| Writes in a volume, or removes a container, a volume, a network or an image, that was there before the work | `refused:`, naming it; a volume mounted read only runs |
+| Writes in a volume, removes a container, a volume, a network or an image, or builds an image over the name of one, that was there before the work | `refused:`, naming it; a volume mounted read only runs |
 | Asks for more rights (`--privileged`, `--cap-add`, `--device`, `--pid=host`), or goes to another engine (`-H`, `DOCKER_HOST`, a remote context) | `refused:` |
 | Publishes from inside (`npm publish`, `terraform apply`, `git push`), pushes an image, prunes | `refused:` |
 | Has an option, a subcommand or a compose key `./workbranch/containers.json` does not name | `refused:`: what is not known is asked about |
@@ -885,7 +885,7 @@ through. What is judged is what a container adds (`docker`, `docker-compose` and
 - When a container may write in the path's `.git`, its hooks and its configuration are taken before and put back after:
   a change there fails the run, `error: the container changed the .git of <path>: <what>`, exit `1`.
 - It is a guard against mistakes, not against a hostile program: what a script does on the network from inside a
-  container, and an image tag that a build moves, are not seen.
+  container is not seen.
 
 ## What it prints
 
