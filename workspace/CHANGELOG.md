@@ -4,6 +4,22 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### The GitHub release of a production (minor)
+
+#### Added
+
+- `/promote main` creates the GitHub release of each final tag it published, its notes the changelog sections of that
+  publication; a repository not on GitHub, or a `gh` that fails, is named with the command to create it later, and the
+  promotion stands.
+
+### Fixes inside a promotion (minor)
+
+#### Changed
+
+- A defect found by `/promote qa` or `/promote main` before anything is published is fixed inside the promotion, on the
+  person's answer to one question (fix there, or cancel), and published in the same version; every fix needs its own
+  entry in the version's changelog section, which the command checks.
+
 ## [0.45.5] - 2026-12-30
 
 **The proofs of a request's step, and what the gate runs**.

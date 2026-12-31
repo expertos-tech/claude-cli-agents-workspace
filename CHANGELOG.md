@@ -19,6 +19,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### The GitHub release of a production (minor)
+
+- Product: `/promote main` creates the GitHub release of the tag it published. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-promote main` creates the release of the product version `vX.Y.Z` only; the maintenance's `vmX.Y.Z`
+  gets none.
+
+### Fixes inside a promotion (minor)
+
+- Product: a defect a promotion finds is fixed inside it, with its own changelog entry. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-promote qa|main` asks to fix or cancel and fixes in its release path, the same changelog rule for
+  the maintenance's own version.
+
 ## [0.47.6] - 2026-12-30
 
 **The proofs of a request's step, and what the gate runs**.
