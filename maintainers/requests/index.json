@@ -2809,6 +2809,40 @@
     },
     {
       "kind": "request",
+      "name": "changelog-update-2026-12-31",
+      "path": "maintainers/requests/doing/changelog-update-2026-12-31.md",
+      "status": "doing",
+      "summary": "both changelogs numbered into dated versions",
+      "keywords": [
+        "changelog",
+        "versions",
+        "changelog-update"
+      ],
+      "created": "2026-12-31",
+      "since": "2026-12-31",
+      "history": [
+        {
+          "at": "2026-12-31T16:16:17Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-31T16:16:20Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        }
+      ],
+      "criticality": "low",
+      "criticalityInferred": true,
+      "priority": "low",
+      "target": "both",
+      "ready": true,
+      "type": "docs"
+    },
+    {
+      "kind": "request",
       "name": "changelog-version-groups",
       "path": "maintainers/requests/main/changelog-version-groups.md",
       "status": "main",
