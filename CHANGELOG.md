@@ -19,11 +19,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [0.51.3-rc.1] - 2026-12-31
+## [0.51.3] - 2026-12-31
 
 ### Product
 
 - Product v0.49.3-rc.1 published in qa: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Product v0.49.3 released: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
 ### Fixed
 
@@ -32,9 +33,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Maintenance: the versions numbered this cycle no longer repeat the fixes v0.45.6, v0.45.7, vm0.47.7 and vm0.47.8,
   already published.
 
-## [0.51.2-rc.1] - 2026-12-31
+## [0.51.2] - 2026-12-31
 
 **Changelog update**.
+
+Published within vm0.51.3.
 
 ### Changed
 
