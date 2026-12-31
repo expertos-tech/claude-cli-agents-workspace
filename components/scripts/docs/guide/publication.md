@@ -938,6 +938,7 @@ the same lines and keep the same exit rules, `Refused` for `1` and `Usage` for `
 
 ```sh
 bash ./publication/test-publication.sh --tmp <folder>  # <folder>: an existing folder outside this one
+bash ./publication/test-publication.sh --tmp <folder> --only ref --only order  # the cases of ./publication/tests/<group>.sh alone
 ```
 
 The runner builds the repository and its bare remote once, then sources the cases of `./publication/tests/`, one file

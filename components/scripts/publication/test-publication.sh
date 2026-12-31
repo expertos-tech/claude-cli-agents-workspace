@@ -4,10 +4,12 @@
 # (../repo-marks/pair.sh), each case starts from them brought back by git, runs the script and checks what it printed,
 # its exit code, and what the remote and the repository hold after it.
 # The cases are in ./tests/, one file per group sourced in order below, their helpers in ./tests/helpers.sh.
-# Usage: bash publication/test-publication.sh --tmp <folder>
+# Usage: bash publication/test-publication.sh --tmp <folder> [--only <group>]...
 # --tmp <folder>: an existing folder outside the components' folder (the folder above ./publication/), required, with
 # no fallback. Everything the run writes stays in a folder of its own made there: its repositories, the store of their
 # mark, and the temporary folders of the tool, through TMPDIR. It removes that folder when it ends.
+# --only <group>: the cases of ./tests/<group>.sh alone (ref, pull-requests...), repeatable; groups given to runs apart
+# run side by side, each run in its own folder.
 # Exit: 0 every case passed; 1 a case failed; 2 a usage error.
 # shellcheck source-path=SCRIPTDIR
 set -uo pipefail
@@ -15,10 +17,10 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOL="$HERE/publication.py"
 usage() {
-  echo "usage: test-publication.sh --tmp <folder>" >&2
+  echo "usage: test-publication.sh --tmp <folder> [--only <group>]..." >&2
   exit 2
 }
-tmp=""
+tmp="" only=" "
 while [ $# -gt 0 ]; do
   case "$1" in
     --tmp)
@@ -26,8 +28,15 @@ while [ $# -gt 0 ]; do
       tmp="$2"
       shift 2
       ;;
+    --only)
+      [ $# -ge 2 ] || usage
+      case "$2" in helpers | */*) usage ;; esac
+      [ -f "$HERE/tests/$2.sh" ] || usage
+      only="$only$2 "
+      shift 2
+      ;;
     --help | -h)
-      sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *) usage ;;
@@ -76,28 +85,30 @@ passes=0
 
 # shellcheck source=tests/helpers.sh
 . "$HERE/tests/helpers.sh"
+# Whether a group of cases runs: every one, or those --only names.
+runs() { [ "$only" = " " ] || case "$only" in *" $1 "*) ;; *) return 1 ;; esac; }
 # shellcheck source=tests/basics.sh
-. "$HERE/tests/basics.sh"
+! runs basics || . "$HERE/tests/basics.sh"
 # shellcheck source=tests/atomic.sh
-. "$HERE/tests/atomic.sh"
+! runs atomic || . "$HERE/tests/atomic.sh"
 # shellcheck source=tests/check-lock-log.sh
-. "$HERE/tests/check-lock-log.sh"
+! runs check-lock-log || . "$HERE/tests/check-lock-log.sh"
 # shellcheck source=tests/order.sh
-. "$HERE/tests/order.sh"
+! runs order || . "$HERE/tests/order.sh"
 # shellcheck source=tests/tags-merges.sh
-. "$HERE/tests/tags-merges.sh"
+! runs tags-merges || . "$HERE/tests/tags-merges.sh"
 # shellcheck source=tests/ref.sh
-. "$HERE/tests/ref.sh"
+! runs ref || . "$HERE/tests/ref.sh"
 # shellcheck source=tests/pull-requests.sh
-. "$HERE/tests/pull-requests.sh"
+! runs pull-requests || . "$HERE/tests/pull-requests.sh"
 # shellcheck source=tests/adopt-follow-local.sh
-. "$HERE/tests/adopt-follow-local.sh"
+! runs adopt-follow-local || . "$HERE/tests/adopt-follow-local.sh"
 # shellcheck source=tests/close-join.sh
-. "$HERE/tests/close-join.sh"
+! runs close-join || . "$HERE/tests/close-join.sh"
 # shellcheck source=tests/local.sh
-. "$HERE/tests/local.sh"
+! runs local || . "$HERE/tests/local.sh"
 # shellcheck source=tests/descent-down-program.sh
-. "$HERE/tests/descent-down-program.sh"
+! runs descent-down-program || . "$HERE/tests/descent-down-program.sh"
 
 echo "passed: $passes  failed: $fails"
 [ "$fails" -eq 0 ]
