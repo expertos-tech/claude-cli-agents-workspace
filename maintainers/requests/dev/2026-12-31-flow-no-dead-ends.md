@@ -284,10 +284,11 @@ scripts are only read: `/request` to its commit and `/merge` to the reading of t
 AC-3 and AC-19 by reading. Not proven with the real tool: the second run of the errors put in a .NET project
 (Stryker), proven by the unit test of the preparation.
 
-**Checks:** the tests named by `execute-before-commit.sh` with the base `origin/developer`, at level 3: the classes
-above run by the session; the tests of `test_tests.List` that make commits on a `developer` of their own, which the
-git facade refuses in a session, run by the owner in a terminal through a fixed runner; ruff and the Markdown lint of
-the changed files; the validations of the merge on the sha `/caw-merge` judges.
+**Checks:** the tests named by `execute-before-commit.sh` with the base `origin/developer`, at level 3, all by the
+session: `test_tests.py` (`List` whole, `Runners`, `KindsOfProject`, `Config`, `Own`, `Judge`), `test_workspace.py`,
+`test_asks.py` (`Words`, `Delivery`) and `test_machine.py`; ruff, shellcheck and the Markdown lint of the changed
+files; the validations of the merge on the sha `/caw-merge` judges. The repository of `test_tests.List` is now on a
+work branch, so the git facade of a session allows its commits; before, a terminal ran them.
 
 **Left:** out of scope, with recommendations in the request: a test answer that is wrong is only added to; fields the
 index refuses at `write-record`; no time limit for a test; a result that overrides kept data. The work on the errors
