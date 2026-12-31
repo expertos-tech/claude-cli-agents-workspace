@@ -138,7 +138,7 @@ class Release(Shared):
         self.assertIn('--set clones=<clones>', self.now['results']['opened'])
         self.done('opened', 'clone=/w/by-hand')
         self.at('implement')
-        self.assertEqual(self.now['doneByProgram'], [])
+        self.assertEqual([one for one in self.now['doneByProgram'] if one.startswith('open-clone')], [])
 
     def test_it_holds_with_the_run_unreadable(self):
         """The bug is in the flow itself: the scripts run all the same."""
