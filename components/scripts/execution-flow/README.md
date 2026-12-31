@@ -177,7 +177,8 @@ a command works in the background: Claude Code calls the session back when it en
 - jest, run by Stryker, cannot stop at the first test that fails: each error runs every test that reaches its line. Nor
   can `ng test` with Karma: each error runs every test of the file.
 - A test that starts the code in another process is known by its own text and by that of the files it imports by a
-  relative path, one level only (`apart`): one that does it further away leaves errors that no test seems to see.
+  relative path, one level only (`apart`): one that does it further away, or a file that starts itself there and is the
+  only one that changed, leaves errors that no test seems to see.
 - Test files that run at the same time as the one that fails may end before the stop reaches them.
 - Nothing proves that the runner given for a project is right, only that it names one file: a wrong one shows in what the
   test prints.
