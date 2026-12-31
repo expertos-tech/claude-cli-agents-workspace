@@ -554,6 +554,45 @@ class KindsOfProject(unittest.TestCase):
                 self.assertEqual({key: given.get(key) for key in options}, options)
                 self.assertEqual(said, left)
 
+    @unittest.skipUnless(shutil.which('node'), 'no node on this machine')
+    def test_an_error_in_code_that_runs_as_its_file_loads(self):
+        """It needs every test: it is on before the file loads, with the tests by their names, as Stryker does with no
+        test files given; an error that some tests reach, and one that gets no run, stay as they are."""
+        core = 'node_modules/@stryker-mutator/core'
+        planner = (
+            'export class MutantTestPlanner {\n'
+            "  globalTestFilter = ['src/price.test.ts'];\n"
+            "  testCoverage = { testsById: new Map([['a price', {}], ['a fee', {}]]) };\n"
+            '  planMutant({ tests, status }) {\n'
+            "    const runOptions = { testFilter: tests ?? this.globalTestFilter, mutantActivation: 'runtime' };\n"
+            '    return status ? {} : { runOptions };\n'
+            '  }\n'
+            '}\n'
+        )
+        starts = (
+            "import { MutantTestPlanner } from '../dist/src/mutants/mutant-test-planner.js';\n"
+            "const given = [{}, { tests: ['a fee'] }, { status: 'Ignored' }];\n"
+            'const plans = given.map((mutant) => new MutantTestPlanner().planMutant(mutant));\n'
+            'console.log(JSON.stringify(plans.map((plan) => plan.runOptions ?? null)));\n'
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            shutil.copy(os.path.join(HERE, '..', 'mutation-run.mjs'), os.path.join(folder, 'run.mjs'))
+            for name, text in (
+                ('package.json', '{ "type": "module" }'),
+                ('dist/src/mutants/mutant-test-planner.js', planner),
+                ('bin/stryker.js', starts),
+            ):
+                path = os.path.join(folder, core, name)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, 'w', encoding='utf-8') as file:
+                    file.write(text)
+            line = ['node', os.path.join(folder, 'run.mjs')]
+            done = subprocess.run(line, capture_output=True, text=True, check=False)
+        self.assertEqual((done.returncode, done.stderr), (0, ''))
+        every = {'testFilter': ['a price', 'a fee'], 'mutantActivation': 'static'}
+        some = {'testFilter': ['a fee'], 'mutantActivation': 'runtime'}
+        self.assertEqual(json.loads(done.stdout), [every, some, None])
+
     def test_two_tools_in_one_folder_are_installed_in_turn(self):
         """The tests of a project by the runner of Node and by vitest: each install adds to the same folder."""
         texts = {'package.json': '{ "vitest": "5" }', 'a.test.js': "import test from 'node:test';", 'b.test.js': ''}
