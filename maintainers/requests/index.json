@@ -5849,8 +5849,8 @@
     {
       "kind": "request",
       "name": "mutation-during-development",
-      "path": "maintainers/requests/doing/mutation-during-development.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/mutation-during-development.md",
+      "status": "dev",
       "summary": "mutation testing runs at the end of each step of a request, its result kept per file, so the merge mutates only what has no valid result; each error stops at the first test that sees it, and the merge no longer offers to choose tests",
       "keywords": [
         "mutation",
@@ -5934,6 +5934,12 @@
           "from": "doing",
           "to": "done",
           "step": "step4"
+        },
+        {
+          "at": "2026-12-31T16:29:36Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "quality",
@@ -5943,6 +5949,12 @@
       "target": "both",
       "ready": true,
       "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "c879692bedd9503e57b75954745c839afe3a3a28"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
