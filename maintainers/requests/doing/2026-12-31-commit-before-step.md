@@ -1,0 +1,102 @@
+# A change left uncommitted no longer holds the start of a step
+
+**Session:** rq-commit-antes-passo | rq-mudanca-solta
+
+This prompt is a development environment; our only concern is the security of the data.
+
+## Requested
+
+The owner, from a real session of an installed workspace (names replaced by invented ones):
+
+> The release arrived, the flow is unlocked. I was starting step 2 (accounts and transactions). Before the code, the
+> flow runs an automatic step, start-step: it brings developer into the work branch and marks step 2 as started.
+> It stopped there, by two locks that contradict each other:
+>
+> 1. start-step runs only with everything committed in the clone, so the merge is not mixed with a loose change. There
+>    was a file not committed, and it said "commit them first".
+> 2. When I went to commit it, the hook refused: at that step the flow only authorizes starting the step.
+>
+> The uncommitted file was mine: with step 1 closed, you asked for the address to see it; to bring the Docker copy up I
+> removed the line network_mode: none from local/compose.yaml, which `aiwp-cmds.sh up` refuses. Since the flow had
+> ended, I left the commit for step 2.
+>
+> The workspace's fault: the flow asks for a commit it forbids. It holds in the new version and can happen to any
+> request resumed with a file not committed. The fix is in the product: allow the commit at that step, or offer it when
+> the request is resumed.
+
+The owner's order: fix it in the flow (`/caw-request fix no flow`, with the report above).
+
+## Where
+
+`components/scripts/execution-flow/`: the program step `start-step` of `flows/request.json` (`start_step` in
+`execution_flow/request_actions.py`, which calls `step start`, refused by `workbranch/steps.py` "N file(s) not
+committed: commit them first"), and the same kind of program step in `flows/merge.json` (`bring-base`, a merge of the
+base into a clone that may hold uncommitted changes). A program step that raises leaves the run at that step with no
+result and no action allowed: only the person's release gets it out.
+
+## 1. Objective
+
+Three program steps of the flows need every clone committed, `start-step` and `finish-step` of `/request` and
+`bring-base` of `/merge`, and none of them leaves a way to commit: only the person's release gets the run out. The flow
+itself must lead the session to settle the clone and then go on, as it already does for a conflict
+(`resolve-conflict`), with no protection weakened.
+
+## 3. Business rules
+
+- BR-1: `start-step` whose `step start` is refused, and `bring-base` before it merges, look at every clone of the work;
+  files not committed, commits not pushed, or HEAD on no branch give the result `unsettled`, never a failure with no
+  result. On it nothing is merged and no step is recorded. A step already started is resumed as today, with its work
+  still open: `step start` answers for it and brings nothing in.
+- BR-2: `unsettled` of those two leads to an AI step, `settle-clone`, that allows only writing in the clones and the
+  commit. `settled` goes back to the program step that sent it, only once every clone is committed and pushed (the proof
+  `clone-clean`, as `resolve-conflict` has); `need-person` goes to the person and comes back.
+- BR-3: `settle-clone` shows, for each clone, why it is held, each file not committed as `git status` gives it, and
+  each commit not pushed with its short sha and title.
+- BR-4: The change left in a clone is the session's: it commits what is of the work, or writes the file back as the last
+  commit holds it. The program never commits, stashes, restores or deletes it. A change the session cannot judge, a new
+  file that would have to be deleted, a push that is refused, or HEAD on no branch: `need-person`.
+- BR-5: What is committed before the base of a step and after the last step done belongs to the step: its tests are
+  listed, its commits are in what the reviewer reads and in the summary, and it counts as a change of the step.
+- BR-6: `finish-step` refused with a clone not settled gives `unsettled` too, which goes to `list-tests`: that change is
+  tested, committed and reviewed before the step is recorded, never committed straight at the end.
+- BR-7: No protection gets weaker: `step start` and `step done` still refuse a clone with files not committed, `/merge`
+  still takes no release, and `settle-clone` authorizes nothing besides writing in the clones and the commit.
+
+## 4. Acceptance criteria
+
+- AC-1: Given `/request` at `start-step`, its `step start` refused and a file not committed in the clone, then the
+  result is `unsettled` naming the file; with the clone committed and pushed, the refusal is still an error said as it
+  is; a conflict still gives `conflict`.
+- AC-2: Given a step already started and a file not committed, when `/request` is resumed, then the step goes on
+  (`started`), with no commit asked.
+- AC-3: Given `/merge` at `bring-base` with a file not committed, then the result is `unsettled` and nothing is merged,
+  even when no file of the merge touches it.
+- AC-4: Given a commit not pushed, then `unsettled` names its short sha and title.
+- AC-5: Given a run at `settle-clone`, then a write in the clone and the commit are authorized, and `prove`, `run-test`
+  and any other action are refused; `settled` with a file still loose is refused, naming the clone.
+- AC-6: Given `settle-clone` answered `need-person`, when the person answers, then the run is back at `settle-clone`.
+- AC-7: Given a step whose base comes after a commit made at `settle-clone`, then its tests are listed from the branch it
+  goes into (less the ones already proven), and that commit is in its summary; with no such commit, the tests are listed
+  from the base of the step, as today; the commits of the steps done and of the branch it goes into are none of these.
+- AC-8: Given `finish-step` with a file not committed, then the run goes to `list-tests`, and no step is recorded.
+- AC-9: Given a throwaway workspace where step 2 starts with a file changed and not committed, when the flow runs with no
+  release, then it reaches `settle-clone`, the session commits, step 2 is recorded as started, and the test of that file
+  is in its list; and `/merge` started with a loose file reaches `changelog` the same way.
+
+## 7. Out of scope
+
+- The other refusals of `step start` and `bring-base` (a branch type with no steps, a remote that could not be fetched,
+  HEAD on another branch): they still fail as an error said as it is. Recommendation: a result `refused` leading to
+  `say-refused`.
+- The tests of the commit that resolves a conflict at `start-step`, which is a merge commit and sits before the base of
+  the step: older than this request; its review covers it already (`step range`, a resolution).
+- Any change to `step start` or `step done`, or the program committing or stashing for the session.
+- The maintenance of this repository: it runs no flow.
+
+## Assumed decisions
+
+- The way out is a result of the program step and an AI step, as `resolve-conflict`, not words read from the refusal of
+  another component. `bring-base` looks before it merges, since `git merge` refuses only a loose change it would
+  overwrite; `start-step` looks after the refusal, since a step already started must stay resumable with its work open.
+- The tests of a commit made before the base are listed from the branch the work goes into: what earlier steps proved on
+  the same content does not run again.
