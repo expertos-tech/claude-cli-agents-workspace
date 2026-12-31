@@ -128,7 +128,9 @@ remote before the request, its next step, what is left and the merge are read (`
 file of another session open there made the next step read as the one done, and `/merge` refuse a finished request.
 42546291: the request with its step and that rule. dc93dc53: both changelogs. 59013fc8: the release test, failing on
 `developer` since `find-asks` came after `open-clone`, now checks only that the step passed by hand is not told as the
-program's.
+program's. fd0a24c6, what the qa of the merge found: the commit that settled a clone was left out of the summary of its
+step once the step was recorded as done; and tests for the merge that starts a step, why the folder of the requests
+could not follow, a clone on no branch, and what was settled not told again, each seen failing with its error put in.
 
 **Decisions:** the owner asked for the fix in the product from the report of a real session, target product. Assumed:
 the way out is a result of the program step, as `resolve-conflict`, never words read from the refusal of another
@@ -143,6 +145,6 @@ end of the step with a loose file back to the tests, `/merge` from a loose file 
 inside the clone, its workspace commits on `developer`, which the git facade refuses (two failed runs, classified).
 
 **Checks:** the tests `execute-before-commit.sh` named with the base `origin/developer`, recorded at level 3:
-`test_workspace` in three parts, `test_machine` and `test_release`, passed on 59013fc8 after the fix of the release
-test, which failed the same way on `origin/developer`. The validations of `/caw-merge` and its review are in its closing
+`test_workspace` in three parts, `test_machine` and `test_release`, passed on fd0a24c6; the release test had failed the
+same way on `origin/developer` before its fix. The validations of `/caw-merge` and its review are in its closing
 board.
