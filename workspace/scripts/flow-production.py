@@ -362,12 +362,18 @@ def close_text(text, published, version):
     """The changelog of qa or developer once version is in production: its candidate sections of version become the
     final section of published (exactly its entries); their other entries go back to Unreleased, after its own.
     A grouped cycle (several final sections of the cycle published, or a final whose title is in bold) closes as a
-    whole (close_groups). Already closed (a final section of version): the text as it is."""
+    whole (close_groups). The final sections it already holds (numbered by a changelog update) take the "Published
+    within" line published gives them. Already closed (a final section of version): the text as it is."""
     parsed = fv.parse_version(version)
     log = fv.Changelog(text)
     if log.find('final', version=parsed):
         return text
-    pub = fv.Changelog(published)
+    return fv.with_within(close_cycle(log, fv.Changelog(published), version), fv.within_lines(published))
+
+
+def close_cycle(log, pub, version):
+    """close_text of the cycle's own sections: those of log (the branch) made final as pub (main) has them."""
+    parsed = fv.parse_version(version)
     final = pub.find('final', version=parsed)
     if not final:
         raise Refused(f'the published changelog has no section [{version}]')

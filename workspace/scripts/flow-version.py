@@ -889,26 +889,44 @@ def with_released_as(text, version, line):
     return log.bom + ''.join(lines)
 
 
+def with_within(text, lines_of):
+    """The changelog with the "Published within" line of lines_of ({version: line}) in each final section of those
+    versions that says none: under its bold title in a grouped section, else under its heading."""
+    log = Changelog(text)
+    nl, lines = log.newline, list(log.lines)
+    for section in reversed(log.sections):
+        if section.kind != 'final' or section.version not in lines_of:
+            continue
+        body = lines[section.start + 1 : section.end]
+        if any(PUBLISHED_RE.fullmatch(line.rstrip('\r\n')) for line in body):
+            continue
+        within = lines_of[section.version] + nl
+        at = next((i for i, line in enumerate(body) if line.strip()), len(body))
+        at = at + 1 if grouped_title(body) is not None else 0
+        body[at:at] = [nl, within] if at < len(body) and not body[at].strip() else [nl, within, nl]
+        lines[section.start + 1 : section.end] = body
+    return log.bom + ''.join(lines)
+
+
 def within_since(text, version, since, prefix):
     """The changelog with "Published within <prefix><version>." in each final section between since and version (both
     left out) that says no "Published within": a version a changelog update numbered, with no tag of its own, that
     this release publishes; since None, the text as it is."""
     if since is None:
         return text
-    log = Changelog(text)
-    nl, lines = log.newline, list(log.lines)
-    within = f'Published within {prefix}{show_version(version)}.{nl}'
-    for section in reversed(log.sections):
-        if section.kind != 'final' or not since < section.version < version:
-            continue
-        body = lines[section.start + 1 : section.end]
-        if any(PUBLISHED_RE.fullmatch(line.rstrip('\r\n')) for line in body):
-            continue
-        at = next((i for i, line in enumerate(body) if line.strip()), len(body))
-        at = at + 1 if grouped_title(body) is not None else 0
-        body[at:at] = [nl, within] if at < len(body) and not body[at].strip() else [nl, within, nl]
-        lines[section.start + 1 : section.end] = body
-    return log.bom + ''.join(lines)
+    within = f'Published within {prefix}{show_version(version)}.'
+    between = [s.version for s in Changelog(text).sections if s.kind == 'final' and since < s.version < version]
+    return with_within(text, dict.fromkeys(between, within))
+
+
+def within_lines(text):
+    """{version: its "Published within" line} of the final sections of a changelog that say one."""
+    log, out = Changelog(text), {}
+    for section in (s for s in log.sections if s.kind == 'final'):
+        for line in (line.rstrip('\r\n') for line in log.body(section)):
+            if PUBLISHED_RE.fullmatch(line):
+                out[section.version] = line
+    return out
 
 
 def to_final(text, version, date, prefix='v', replaces=(), since=None):

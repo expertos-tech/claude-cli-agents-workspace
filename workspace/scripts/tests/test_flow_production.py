@@ -392,6 +392,23 @@ class TestTexts(unittest.TestCase):
         with self.assertRaises(fpr.Refused):
             fpr.close_text(self.GROUPS, published, '0.3.0')
 
+    def test_the_numbered_sections_say_what_main_says(self):
+        """The final sections a changelog update numbered on developer (one grouped, one plain), above the previous
+        final, take from main the "Published within" line of the production: every released section equal in both; the
+        work of developer stays in Unreleased; a cycle in groups, the same."""
+        numbered = (
+            '## [0.2.1] - 2026-12-08\n\n**Requests index**.\n\n### Fixed\n\n- The index sorts.\n\n'
+            '## [0.2.0] - 2026-12-07\n\n### Added\n\n- Groups.\n\n'
+            '## [0.1.0] - 2026-01-10\n\n### Added\n\n- First.\n'
+        )
+        head, work = '# Changelog\n\n## [Unreleased]\n\n', '### Added\n\n- Later work.\n\n'
+        for title in ('', '**Installer**.\n\n'):
+            cycle = f'## [0.3.0-rc.1] - 2026-12-09\n\n{title}### Added\n\n- The installer asks once.\n\n'
+            published, _ = fv.to_final(head + cycle + numbered, '0.3.0', '2026-12-20', 'v', (), (0, 1, 0))
+            self.assertEqual(published.count('Published within v0.3.0.'), 2)
+            closed = fpr.close_text(head + work + cycle + numbered, published, '0.3.0')
+            self.assertEqual(closed, published.replace(head, head + work))
+
     def test_what_was_not_published_goes_back_as_its_group(self):
         """An entry of a candidate section main lacks goes back to Unreleased: as the group of its section (title,
         size by its version) at the bottom, merged into a group of that title; into the categories of an Unreleased
