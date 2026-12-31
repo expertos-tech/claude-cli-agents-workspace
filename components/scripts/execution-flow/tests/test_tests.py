@@ -612,11 +612,26 @@ class KindsOfProject(unittest.TestCase):
         self.assertEqual(self.started(self.PLANNER, ('core/bin/stryker.js', starts)), plans)
 
     @unittest.skipUnless(shutil.which('node'), 'no node on this machine')
-    def test_an_error_in_jest_runs_only_the_test_files_given(self):
-        """By their paths, and with no name when it is on before they load: it may change the names of the tests."""
+    def test_a_jest_with_projects_is_left_to_the_command_of_the_tests(self):
+        """Stryker would run them all in one environment: its runner stops as it starts, with no report."""
+        starts = (
+            "import { JestTestRunner } from '../../jest-runner/dist/src/jest-test-runner.js';\n"
+            'const said = [];\n'
+            "for (const projects of [undefined, [], ['client', 'server']]) {\n"
+            '  const runner = new JestTestRunner({ projects });\n'
+            "  said.push(await runner.init().then(() => 'starts', () => 'stops'), runner.ready);\n"
+            '}\n'
+            'console.log(JSON.stringify(said));\n'
+        )
+        self.assertEqual(self.started(*self.jest(starts)), ['starts', True, 'starts', True, 'stops', True])
+
+    def jest(self, starts):
+        """The files of an invented Stryker with its runner of jest, started by this text."""
         runner = (
             "import { JestWrapper } from './utils/jest-wrapper.js';\n"
             'export class JestTestRunner {\n'
+            '  constructor(jestConfig) { this.jestConfig = jestConfig; }\n'
+            '  async init() { this.ready = true; }\n'
             '  run(settings) {\n'
             '    const { testFiles, fileNamesUnderTest: near } = settings;\n'
             '    const given = { _: testFiles ?? near, findRelatedTests: !testFiles };\n'
@@ -626,6 +641,18 @@ class KindsOfProject(unittest.TestCase):
             "  mutantRun({ testFilter }) { return this.run({ fileNamesUnderTest: ['a.js'], names: testFilter }); }\n"
             '}\n'
         )
+        wrapper = 'export class JestWrapper { runCLI(argv) { return argv; } }'
+        return (
+            self.PLANNER,
+            ('core/bin/stryker.js', starts),
+            ('jest-runner/package.json', '{ "type": "module" }'),
+            ('jest-runner/dist/src/jest-test-runner.js', runner),
+            ('jest-runner/dist/src/utils/jest-wrapper.js', wrapper),
+        )
+
+    @unittest.skipUnless(shutil.which('node'), 'no node on this machine')
+    def test_an_error_in_jest_runs_only_the_test_files_given(self):
+        """By their paths, and with no name when it is on before they load: it may change the names of the tests."""
         starts = (
             "import { JestTestRunner } from '../../jest-runner/dist/src/jest-test-runner.js';\n"
             "const files = ['a.test.js'];\n"
@@ -635,17 +662,9 @@ class KindsOfProject(unittest.TestCase):
             "const others = [{ testFiles: ['first run'] }, { fileNamesUnderTest: ['none given'] }];\n"
             'console.log(JSON.stringify([...runs, ...others.map((one) => new JestTestRunner().run(one))]));\n'
         )
-        wrapper = 'export class JestWrapper { runCLI(argv) { return argv; } }'
-        files = (
-            self.PLANNER,
-            ('core/bin/stryker.js', starts),
-            ('jest-runner/package.json', '{ "type": "module" }'),
-            ('jest-runner/dist/src/jest-test-runner.js', runner),
-            ('jest-runner/dist/src/utils/jest-wrapper.js', wrapper),
-        )
         each = {'fileNamesUnderTest': ['a.js'], 'testFiles': ['a.test.js'], 'runTestsByPath': True}
         others = [{'testFiles': ['first run'], 'runTestsByPath': True}, {'fileNamesUnderTest': ['none given']}]
-        self.assertEqual(self.started(*files), [each, {**each, 'names': ['a fee']}, *others])
+        self.assertEqual(self.started(*self.jest(starts)), [each, {**each, 'names': ['a fee']}, *others])
 
     def test_two_tools_in_one_folder_are_installed_in_turn(self):
         """The tests of a project by the runner of Node and by vitest: each install adds to the same folder."""

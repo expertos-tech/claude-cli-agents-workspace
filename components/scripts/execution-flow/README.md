@@ -110,7 +110,7 @@ a command works in the background: Claude Code calls the session back when it en
   runs the tests of those files. With vitest, jest and .NET, each error runs only the tests that reach its line; with
   the runner of Node, `ng test`, or a test that starts the code in another process, nothing tells which ones do, and all
   the tests of the file run. So do they when the runner Stryker has for vitest or jest gives no report, as with a jest
-  test that has an environment of its own. Either way it stops at the first test that fails, but in jest and Karma (see
+  test that has an environment of its own, or a jest that has `projects`. Either way it stops at the first test that fails, but in jest and Karma (see
   below). Each
   line of test says how (`tests-config.json`, its `mutation`). `config.json` says who asks for it (`mutation`, `by`),
   never the session. An error no test fails with survived, and nothing enters while one has no answer: a better test,

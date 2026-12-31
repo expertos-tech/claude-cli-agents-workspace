@@ -4,7 +4,13 @@
 import { JestTestRunner } from './node_modules/@stryker-mutator/jest-runner/dist/src/jest-test-runner.js';
 import { JestWrapper } from './node_modules/@stryker-mutator/jest-runner/dist/src/utils/jest-wrapper.js';
 
-const { mutantRun, run } = JestTestRunner.prototype;
+const { init, mutantRun, run } = JestTestRunner.prototype;
+JestTestRunner.prototype.init = async function () {
+  await init.call(this);
+  // Stryker would run the tests of every project in one environment, its own. With no report, the command of the tests
+  // puts the errors again, each project in the environment it has (by_command of execution_flow/mutation.py).
+  if (this.jestConfig.projects?.length) throw new Error('jest has projects: each has an environment of its own');
+};
 JestTestRunner.prototype.mutantRun = function (options) {
   this.given = options.testFiles;
   // an error on before the tests load may change their names: all of them, by no name (see run.mjs)
