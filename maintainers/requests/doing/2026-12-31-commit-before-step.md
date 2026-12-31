@@ -115,3 +115,34 @@ itself must lead the session to settle the clone and then go on, as it already d
 
 Why: the same few program steps, checked by the same tests and the same replay on a throwaway workspace.
 Covers: BR-1 to BR-8, AC-1 to AC-10.
+
+## Execution
+
+**Done:** step1, in `fix/commit-before-step`. f60a2375: `start-step` refused by `step start`, `finish-step` refused by
+`step done`, and `bring-base` before it merges answer `unsettled` when a clone holds files not committed or commits not
+pushed, each named (`side.unsettled`); `unsettled` of the first and the last leads to the AI step `settle-clone`, which
+allows only a write in the clones and the commit and goes back once the clone is clean and pushed; of `finish-step`,
+to `list-tests`. A commit made before the base of a step and after the last step done lists the tests of the step from
+the branch the work goes into, and is in its summary (`request_actions.starts`). The folder of the requests follows its
+remote before the request, its next step, what is left and the merge are read (`catch_up`), which the replay found: a
+file of another session open there made the next step read as the one done, and `/merge` refuse a finished request.
+42546291: the request with its step and that rule. dc93dc53: both changelogs. 59013fc8: the release test, failing on
+`developer` since `find-asks` came after `open-clone`, now checks only that the step passed by hand is not told as the
+program's.
+
+**Decisions:** the owner asked for the fix in the product from the report of a real session, target product. Assumed:
+the way out is a result of the program step, as `resolve-conflict`, never words read from the refusal of another
+component; `bring-base` looks before it merges, `start-step` after the refusal, so a step already started stays
+resumable with its work open.
+
+**Acceptance:** AC-1 to AC-8 and AC-10 (its unit part) proven by `test_workspace.py` (`Settle`, `Behind`, `Pushed`,
+`Flows`) and `test_machine.py`. AC-9 and AC-10 by `tests/simulation/dead-ends.py loose` on a throwaway workspace whose
+scripts are only read, with no release asked: step 2 started with a loose file, its test in the list of the step, the
+end of the step with a loose file back to the tests, `/merge` from a loose file to `changelog`; the replays `lines`,
+`left` and `record` passed too. The replay runs from the session in a scratch folder, out of the execution record: built
+inside the clone, its workspace commits on `developer`, which the git facade refuses (two failed runs, classified).
+
+**Checks:** the tests `execute-before-commit.sh` named with the base `origin/developer`, recorded at level 3:
+`test_workspace` in three parts, `test_machine` and `test_release`, passed on 59013fc8 after the fix of the release
+test, which failed the same way on `origin/developer`. The validations of `/caw-merge` and its review are in its closing
+board.
