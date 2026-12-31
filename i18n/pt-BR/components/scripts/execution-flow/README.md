@@ -1,4 +1,4 @@
-<!-- source: components/scripts/execution-flow/README.md sha256:ce891f0f15c42df66fe0c51a19185e066d825fda5c1aba2e1d0f49289c210ab3 -->
+<!-- source: components/scripts/execution-flow/README.md sha256:72b5deeebaa6874b63f835f38e11adb5ad4297c22a97b5c44fcd02db7b16eca8 -->
 
 # execution-flow
 
@@ -53,6 +53,7 @@ Como rodar: [./docs/guide/execution-flow.md](../../../../../components/scripts/d
 | `./execution-flow/execution_flow/request_actions.py`, `merge_actions.py`, `new_request_actions.py` | O que o programa faz sozinho, e o que um resultado tem de provar, em cada fluxo |
 | `./execution-flow/execution_flow/tests_of.py` | Os testes dos clones de um trabalho |
 | `./execution-flow/execution_flow/commit_message.py` | A mensagem de um commit contra o formato do workspace, antes de rodar |
+| `./execution-flow/execution_flow/asks.py` | O que as palavras de um trabalho pedem além da mudança: testes, e algo para publicar ou fazer deploy, com a sua prova |
 | `./execution-flow/execution_flow/contradictions.py` | As instruções de um pedido contra uma regra do workspace |
 | `./execution-flow/execution_flow/next_request.py` | O próximo pedido: do mesmo projeto, senão do grupo dele |
 | `./execution-flow/execution_flow/ending.py`, `./execution-flow/boards.json` | O fim de um fluxo: o nome da sessão, a telemetria e o closing board |
@@ -119,6 +120,23 @@ sessão de volta quando termina. Um hook que falha não tem opinião: nunca trav
   uma regra de uma pasta inteira (`paths`, uma linha que termina em `/`; um comando que recebe os arquivos, `{files}`,
   prova cada um, como um check no navegador dos exemplos que mudaram), uma linguagem própria, e o que não precisa de
   teste (`none`).
+- Um teste que monta o nome de um arquivo (`identity-${id}.css`, `styles/*.css`) é achado pelas partes que ele escreve.
+  Um arquivo alterado de uma linguagem que pode ter teste e não precisa de nenhum (uma folha de estilo), que nenhum
+  teste nomeia, é dito na lista: um teste que só lê o que o build faz dele não nomeia nada, e é pedido, ou ganha uma
+  linha do projeto.
+- O que as palavras da pessoa pedem além da mudança é achado pelo programa e nomeado pela sessão, cada um com as
+  palavras dela: um teste, ou algo para publicar ou fazer deploy. É procurado no passo do pedido (no último passo dele,
+  também no que não está em passo nenhum), nas instruções depois do nome dele, num texto digitado e no que a pessoa
+  digita enquanto o fluxo está aberto (`./execution_flow/asks.py`, os padrões em `./config.json`, `asks`).
+- Um teste pedido entra na lista mesmo sem código alterado, inteiro, e roda de novo depois de qualquer mudança no
+  repositório. É um arquivo que existe, ou um comando que só roda testes: nada além disso roda sem pedir permissão.
+- Uma publicação ou um deploy pedido, de qualquer tipo, vem no fim, a partir do commit que os testes provaram, nunca
+  como um tipo de passo. A sessão roda o comando do projeto, sob a permissão da pessoa, como sempre. A prova é a
+  leitura de volta: um comando do registro de execução, rodado depois que o passo começou, naquele commit, que imprimiu
+  o que o mostra lá. Sem ela, o passo nunca é registrado como concluído: a pessoa tenta de novo, diz que viu lá, desiste
+  com as próprias palavras, ou deixa o passo aberto para outro dia.
+- Um passo só fecha quando a sua seção diz que cada critério que ele cobre está provado; um que não está vai para a
+  pessoa.
 - Um arquivo alterado que nada disso alcança é `not_tested`, e para a prova: a única coisa sobre testes que a sessão
   decide. Ela escreve o teste, nomeia um que existe (nunca um comando) ou diz por que o arquivo não precisa de nenhum. A
   resposta vale para o trabalho na hora, entra em `custom/tests-config.json` pelo merge e nunca é perguntada de novo.
@@ -141,8 +159,9 @@ sessão de volta quando termina. Um hook que falha não tem opinião: nunca trav
   (`procedure.md`, ao lado de cada skill) à mão.
 - O relatório de operação do log de uso não é escrito por um fluxo. Vários trabalhos entram um depois do outro, nunca ao
   mesmo tempo.
-- Uma frase mantida de propósito que pede mais testes está registrada, mas a lista de testes não cresce com ela: a pessoa
-  libera o fluxo para isso. Um pedido dado pelo caminho não é comparado com as regras.
+- O que um texto pede é achado pelas suas palavras: um teste ou uma publicação ditos com outras palavras que não as de
+  `config.json` são de quem lê o pedido, que os acrescenta na implementação. Se a linha lida de volta é a certa ninguém
+  julga, só que um comando a imprimiu.
 - A manutenção não tem arquivo de lado: o comando dela muda com `aiwp-cmds-switch`.
 - `/promote`, `/bugfix` e as outras skills não têm fluxo.
 - `/merge` pega os trabalhos um depois do outro, sem subagente por trabalho; um fix de `qa` ou `main` não é dele.
