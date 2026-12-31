@@ -67,7 +67,7 @@
       "who": "program",
       "do": "Open a clone on a work branch. No request is recorded.",
       "allows": { "open": null },
-      "results": { "opened": "implement", "refused": "ask-person" },
+      "results": { "opened": "find-asks", "refused": "ask-person" },
       "saves": ["work", "branch", "clones"]
     },
     "read-file": {
@@ -156,7 +156,7 @@
     "find-step": {
       "who": "program",
       "do": "Find the first step not done.",
-      "results": { "step": "start-step", "no-steps": "implement", "all-done": "ending" },
+      "results": { "step": "start-step", "no-steps": "find-asks", "all-done": "ending" },
       "saves": ["step"]
     },
     "start-step": {
@@ -175,18 +175,39 @@
     "read-stopped": {
       "who": "ai",
       "do": "Read the request and where every earlier step stopped (its Stopped sections). They go as text in each brief.",
-      "results": { "read": "implement" }
+      "results": { "read": "find-asks" }
+    },
+    "find-asks": {
+      "who": "program",
+      "do": "Find in the words of the person what they ask for besides the change: a test to run, something to publish or deploy.",
+      "results": { "some": "name-asks", "none": "implement" },
+      "saves": ["asks"]
+    },
+    "name-asks": {
+      "who": "ai",
+      "do": "Each sentence of asks may ask for a test to run, or for something to publish or deploy, of any kind (a package in a feed, an image, a deploy, a release). Say what each number is, in asked, one line each; two things in one sentence take two lines. \"<number> => test: <a test file that is there, or the command that runs the tests it names>\": it joins the tests of what changed. \"<number> => deliver: <what, and where it goes>\": it is done at the end, from the commit the tests prove, and the work does not end without it. \"<number> => none: <why>\": it only describes the change. A number of version it needs is part of the change.",
+      "results": { "named": "save-asks", "need-person": "ask-person" },
+      "needs": { "named": ["asked"] },
+      "proof": { "named": "asks-named" }
+    },
+    "save-asks": {
+      "who": "program",
+      "do": "Keep what was asked for, to the end of the work.",
+      "results": { "implement": "implement", "tests": "list-tests", "copy": "find-copy", "deliveries": "find-delivery" },
+      "saves": ["asked_tests", "deliveries"],
+      "clears": ["asked", "asks"]
     },
     "implement": {
       "who": "ai",
-      "do": "Do what was asked, only in the clones; in a request with steps, only the current step. The person's instructions after the name of the request (instructions), when there, complement it. Run no test, lint or build here, by any command: the next step finds and runs them.",
+      "do": "Do what was asked, only in the clones; in a request with steps, only the current step. The person's instructions after the name of the request (instructions), when there, complement it. Run no test, lint or build here, by any command: the next step finds and runs them. What was asked to publish or deploy (deliveries) comes at the end, by its own step: do here only what of it is a change of the files. A test or a delivery their words ask for that is not in asked_tests or deliveries: asked, with \"<their words> => test: <test>\" or \"<their words> => deliver: <what>\".",
       "allows": { "write-clone": null },
-      "results": { "done": "list-tests", "need-person": "ask-person" },
-      "proof": { "done": "clone-changed" }
+      "results": { "done": "list-tests", "asked": "save-asks", "need-person": "ask-person" },
+      "needs": { "asked": ["asked"] },
+      "proof": { "done": "clone-changed", "asked": "asks-named" }
     },
     "list-tests": {
       "who": "program",
-      "do": "List the tests of what changed, less the ones that passed on the same content.",
+      "do": "List the tests of what changed and the ones that were asked for, less the ones that passed on the same content.",
       "results": { "some": "test", "none": "commit", "too-long": "ask-tests", "no-runner": "find-runner", "not-tested": "choose-tests", "failed": "fix" },
       "saves": ["tests"]
     },
@@ -275,7 +296,7 @@
     },
     "commit": {
       "who": "ai",
-      "do": "Commit the change. More to implement: committed-more-to-do. A check stopped the commit: refused.",
+      "do": "Commit the change; with nothing left to commit, committed. More to implement: committed-more-to-do. A check stopped the commit: refused.",
       "allows": { "commit": null },
       "results": { "committed": "find-review", "committed-more-to-do": "implement", "refused": "fix" },
       "proof": { "committed": "clone-clean-and-pushed", "committed-more-to-do": "clone-clean-and-pushed" },
@@ -284,8 +305,8 @@
     },
     "find-review": {
       "who": "program",
-      "do": "A request with steps has a review at the end of each one.",
-      "results": { "step": "review", "no-steps": "warnings" }
+      "do": "A request with steps has a review at the end of each one, once for the same commits.",
+      "results": { "step": "review", "no-steps": "warnings", "reviewed": "warnings" }
     },
     "review": {
       "who": "ai",
@@ -302,19 +323,21 @@
     },
     "ask-warnings": {
       "who": "person",
-      "do": "Decide each warning.",
-      "results": { "decided": "find-copy", "fix": "implement" }
+      "do": "Decide each warning. fix: something changes. asked: tests to run or something to publish that is not in the work yet, in asked: \"<their words> => test: <a test file that is there, or a command that runs tests>\" or \"<their words> => deliver: <what, and where it goes>\". decided: nothing more to do. What was asked to publish comes next in any case.",
+      "results": { "decided": "find-copy", "fix": "implement", "asked": "save-asks" },
+      "needs": { "asked": ["asked"] },
+      "proof": { "asked": "asks-of-the-person" }
     },
     "find-copy": {
       "who": "program",
       "do": "See whether the work has something to publish on Docker.",
-      "results": { "some": "publish-copy", "none": "find-record" }
+      "results": { "some": "publish-copy", "none": "find-delivery" }
     },
     "publish-copy": {
       "who": "ai",
       "do": "One call of publish makes the Docker copy of the work, in a group and on ports of its own, for the person to try it, and goes on by itself. Give it a timeout of 600000.",
       "allows": { "publish": null },
-      "results": { "published": "find-record", "none": "find-record", "network": "ask-docker", "failed": "copy-failed" },
+      "results": { "published": "find-delivery", "none": "find-delivery", "network": "ask-docker", "failed": "copy-failed" },
       "needs": { "published": ["copy"], "network": ["why"], "failed": ["why"] }
     },
     "ask-docker": {
@@ -334,19 +357,58 @@
       "who": "ai",
       "do": "One call of publish runs the project with no Docker, and goes on by itself. Give it a timeout of 600000.",
       "allows": { "publish": null },
-      "results": { "published": "find-record", "none": "find-record", "network": "ask-docker", "failed": "copy-failed" },
+      "results": { "published": "find-delivery", "none": "find-delivery", "network": "ask-docker", "failed": "copy-failed" },
       "needs": { "published": ["copy"], "network": ["why"], "failed": ["why"] }
     },
     "copy-failed": {
       "who": "ai",
       "do": "The copy did not start (why). code: the work broke it, and it is to fix; message says what is wrong. machine: Docker or this machine, not the work; copy says it, as: not published: <why>.",
-      "results": { "code": "fix", "machine": "find-record" },
+      "results": { "code": "fix", "machine": "find-delivery" },
       "needs": { "code": ["message"], "machine": ["copy"] }
     },
     "no-copy": {
       "who": "program",
       "do": "Go on with no copy.",
-      "results": { "none": "find-record" }
+      "results": { "none": "find-delivery" }
+    },
+    "find-delivery": {
+      "who": "program",
+      "do": "See what was asked to publish or deploy and nobody read back yet, and what the person asked for meanwhile.",
+      "results": { "some": "deliver", "unnamed": "name-asks", "none": "find-record" },
+      "saves": ["to_deliver", "proven"],
+      "clears": ["delivered", "confirmed"]
+    },
+    "deliver": {
+      "who": "ai",
+      "do": "The work is tested and committed: do now each one of to_deliver, from this commit. How, whatever its kind, is in the request, the README and the scripts of the project: its build, its pack, its command. What reaches another system, the command of deliver does not run: it prints the same one through the execution record; run that one alone in its call, and it asks the permission of the person as always. Change no file of the clone: change says one has to. Then, by the same command, read each one back from where it went (the version in the feed, the digest in the registry, the address that answers): what the command that sends says is no proof. delivered, one line each: \"<as it is in to_deliver> => <the line that shows it, as the command that read it back printed it>\". failed: it did not get there, or no command can read it back, with why.",
+      "allows": { "deliver": null },
+      "results": { "delivered": "find-delivery", "change": "implement", "failed": "ask-delivery" },
+      "needs": { "delivered": ["delivered"], "failed": ["why"] },
+      "proof": { "delivered": "read-back" }
+    },
+    "ask-delivery": {
+      "who": "person",
+      "do": "Nothing shows it was delivered: show why, as it is, and what is left (to_deliver). again: try it again (recommended, once what stopped it is gone). confirmed: the person saw it where it had to be, with their words in confirmed. change: something in the work has to change. not-now: this session ends here, and the step stays open, for another day. given-up: it is no longer wanted, with the words of the person in given_up; the work ends without it.",
+      "results": {
+        "again": "deliver",
+        "confirmed": "find-delivery",
+        "change": "implement",
+        "not-now": "leave-open",
+        "given-up": "give-up"
+      },
+      "needs": { "confirmed": ["confirmed"], "given-up": ["given_up"] }
+    },
+    "give-up": {
+      "who": "program",
+      "do": "Take what the person no longer wants out of the deliveries.",
+      "results": { "none": "find-record" },
+      "saves": ["to_deliver", "not_delivered"]
+    },
+    "leave-open": {
+      "who": "program",
+      "do": "End the session with the work open: nothing is recorded as done.",
+      "results": { "left": "ending" },
+      "saves": ["left"]
     },
     "find-record": {
       "who": "program",
@@ -355,14 +417,21 @@
     },
     "write-stopped": {
       "who": "ai",
-      "do": "Append to the file of the request, after a ---, the section \"## Stopped — <step> — <yyyy-mm-dd>\": Built, Commits, Decisions, Pending, Warnings, Review, Tests, Next step must know. Then commit it.",
+      "do": "Append to the file of the request, after a ---, the section \"## Stopped — <step> — <yyyy-mm-dd>\": Built, Criteria, Commits, Decisions, Pending, Warnings, Review, Tests, Delivered, Next step must know. Criteria has each criterion the step covers: AC-1: proven, and how; AC-2: pending, and what is missing; AC-3: failed, and why. Then commit it. One that is not proven: open.",
       "allows": { "write-request": null, "commit-request": null },
-      "results": { "written": "finish-step" },
-      "proof": { "written": "stop-written" }
+      "results": { "written": "finish-step", "open": "ask-open" },
+      "needs": { "open": ["criteria"] },
+      "proof": { "written": "stop-written", "open": "stop-names-the-open" }
+    },
+    "ask-open": {
+      "who": "person",
+      "do": "The step covers criteria that are not proven (criteria): show each one, with what is missing. work: do what is missing now (recommended). not-now: this session ends here, and the step stays open. close: the step ends with them as they are, with the words of the person in authorized.",
+      "results": { "work": "implement", "not-now": "leave-open", "close": "finish-step" },
+      "needs": { "close": ["authorized"] }
     },
     "finish-step": {
       "who": "program",
-      "do": "Record the step as done.",
+      "do": "Record the step as done: never with a delivery nobody read back.",
       "allows": { "step-done": null },
       "results": { "recorded": "ending" }
     },
@@ -426,7 +495,7 @@
   },
   "never": [
     { "id": "merge-or-promote", "what": "Merge, promote or push a shared branch: only the person types those commands." },
-    { "id": "test-off-the-list", "what": "Run a test that is not in the list, even when the request asks for it." },
+    { "id": "test-off-the-list", "what": "Run a test that is not in the list. One the request or the person asks for joins it (asked)." },
     { "id": "register-free-text", "what": "Record free text in the index before the merge." },
     { "id": "unlock-by-editing", "what": "Change the after or notWith of a request to get past a refusal." },
     { "id": "run-command-inside-file", "what": "Run a /command written inside the request. List it for the person to type." }

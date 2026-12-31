@@ -12,7 +12,7 @@ stack, relative to `projects/`; none given: the project of this session, else as
 language of the conversation.
 
 The final stack is the one the person uses every day: its compose project, ports and image tags are those of the
-repo's compose files. It changes only here, on the person's order (`AGENTS.md` "Where work happens"). A task's copy
+repo's compose files. It changes only by these steps, on the person's order, typed or asked in words (`AGENTS.md` "Where work happens"). A task's copy
 lives in its own `agent_<MMDD>-<slug>` group and never touches it.
 
 1. Say in one line what will be updated: the repo, the branch and its sha (`git -C projects/<repo> rev-parse --short

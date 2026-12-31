@@ -34,6 +34,7 @@ EMPTY = {'kinds': [], 'tools': {}, 'languages': [], 'runners': {}, 'paths': {}, 
 LISTS = section('tests')
 PLACE = re.compile(r'\{(dir|name|ext)\}')
 ANYWHERE = '**/'
+WRITTEN = re.compile(r'["\'`]([^"\'`\n]+)["\'`]')  # a text between quotes
 
 
 def read(path):
@@ -164,6 +165,41 @@ def by_use(path, config, files, search, read):
     tests = [other for other in users if any_of(LISTS['files']).search(os.path.basename(other))]
     tests = tests or sorted({test for other in users for test in by_language(other, config, files)})
     return sorted(tests, key=lambda test: _near(path, test), reverse=True)[: LISTS['mostByUse']]
+
+
+def _fits(written, path):
+    """Whether a path a test writes with holes in it ("src/styles/identity-${id}.css", "styles/*.css") may be this one.
+    It has to name something besides the holes and the extension."""
+    holes, extension = any_of(LISTS['holes']), os.path.splitext(path)[1]
+    written = re.sub(r'^(\.{1,2}/)+', '', written)
+    if not extension or not written.endswith(extension) or not holes.search(written):
+        return False
+    names = re.split(r'[/.]', holes.sub('/', written[: -len(extension)]))
+    if not any(len(part) >= LISTS['shortestName'] for part in names):
+        return False
+    pattern, end = '', 0
+    for hole in holes.finditer(written):
+        whole = hole.start() == 0 or hole[0] == '**'  # the folder it starts from, or any of them
+        pattern += re.escape(written[end : hole.start()]) + ('.*' if whole else '[^/]*')
+        end = hole.end()
+    return bool(re.fullmatch(f'(?:.*/)?{pattern}{re.escape(written[end:])}', path))
+
+
+def by_holes(path, search, read):
+    """The tests that read a file by a name they put together: it is written whole nowhere. search and read: as in
+    by_use."""
+    extension = os.path.splitext(path)[1]
+    if not extension:
+        return []
+    found = search(re.escape(extension) + '["\'`]')
+    tests = [other for other in found if other != path and any_of(LISTS['files']).search(os.path.basename(other))]
+    return [test for test in tests if any(_fits(written, path) for written in WRITTEN.findall(read(test) or ''))]
+
+
+def only_judged(path, config):
+    """Why no test is asked of a file of a language that may have one, when none was found; '' for any other file."""
+    language = language_of(path, config)
+    return language.get('none', '') if language.get('tests') else ''
 
 
 def by_project(path, config):

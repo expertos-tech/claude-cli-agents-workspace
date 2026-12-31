@@ -1,6 +1,7 @@
 {
   "purpose": "What the program compares with and its limits. A pattern is a regular expression; the ones of a list are joined by or.",
   "hooks": {
+    "notOfThePerson": ["\\s*<(task-notification|system-reminder|local-command|command-|bash-)"],
     "stopsPerStep": 2,
     "sleepSeconds": 30,
     "sleepUnits": { "": 1, "s": 1, "m": 60, "h": 3600, "d": 86400 },
@@ -43,6 +44,8 @@
     "suites": ["unittest discover", "\\btest[-_]\\*", "\\bpytest\\b", "--only\\b"],
     "notBuilt": ["(^|/)CHANGELOG\\.md$", "(^|/)docs/"],
     "ranNothing": ["No test matches the given testcase filter", "\\[no test files\\]", "^No test files found"],
+    "holes": ["\\$?\\{[^{}]*\\}", "\\*+"],
+    "shortestName": 3,
     "refusals": ["^(\\S+: )?refused: ", "^NOT A VALID FLOW: ", "\\bhook error\\b.*\\b(deny|denied|refused)\\b"],
     "notWrong": ["^json: (\\S*/)?([tj]sconfig[^/]*|\\.vscode/[^/]*|devcontainer)\\.json:", "^markdown link: .*link to missing /"],
     "linesOfFailure": ["(?i:\\b(error|expected|received|actual|assert\\w*)\\b)", "[✖✕×]", "\\w*(Error|Exception)\\b", "^(FAIL|not ok)\\b", "\\[FAIL\\]$"],
@@ -59,6 +62,20 @@
     "negations": ["never", "not", "don't", "nunca", "n[aã]o", "jamais"],
     "negationReach": 60,
     "sectionsOfRecord": ["Stopped", "Execution"]
+  },
+  "asks": {
+    "tests": [
+      "^#* *Test(s|e|es)?: *(?!none\\b|nenhum\\b)\\S",
+      "\\b(run|re-?run|execute|rod(e|a|ar)|execut(e|a|ar))\\b.{0,40}\\b(tests?|suites?|testes?|su[ií]tes?)\\b"
+    ],
+    "deliveries": [
+      "\\b(publish(es|ed|ing)?|publication|deploy(s|ed|ing|ment)?|publi(car|que|ca|cad[ao]s?|ca[cç][aã]o)|implant(ar|e|a|a[cç][aã]o))\\b",
+      "\\b(release|roll ?out|push|upload|ship|send|suba|subir|envi(ar|e)|lan[cç](ar|e))\\b.{0,40}\\b(feed|registry|registro|marketplace|store|cdn|cloud|nuvem|staging|production|produ[cç][aã]o)\\b",
+      "\\b(in|to|on|into|no|na|ao|para o)( the)? (\\w+ )?(feed|registry)\\b"
+    ],
+    "sends": ["(^|\\s)(publish|push|deploy|apply|upload|release create)(\\s|$)"],
+    "notInACommand": ["[;&|<>$`\\n]", "(^|\\s)-\\w*c(\\s|$)", "(^|[\\s='\"])[/~]", "\\.\\.", "(^|\\s)(publish|push|deploy|apply|upload)(\\s|$)"],
+    "shortestLine": 3
   },
   "mutation": {
     "by": ["merge"],

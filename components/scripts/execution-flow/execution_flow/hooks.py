@@ -1,7 +1,8 @@
 """What the hooks of a session do with the flow: each function takes the side and the payload of the hook, and gives
 what the hook prints, or None for no opinion.
 
-    prompt   a typed /<skill> with a flow starts it; any other text brings the open flow back to the session
+    prompt   a typed /<skill> with a flow starts it; any other text is kept in the open flow, as words of the
+             person, and brings it back to the session
     session  after a compaction or a resume, the open flow again
     stop     the turn does not end at a step the session has to do, but while a task of it works in the background
     write    a file is written only where the step authorizes
@@ -60,8 +61,16 @@ def deny(why):
     return {'hookSpecificOutput': decision}
 
 
+def keep(side, run, text):
+    """What the person typed while the flow is open: what it asks for counts as much as the request."""
+    store = Store(side.data)
+    with store.locked(run['id']):
+        now = store.read(run['id'])
+        store.write({**now, 'said': [*now.get('said', []), text]})
+
+
 def prompt(side, given):
-    """A typed command starts its flow; any other text finds the open one."""
+    """A typed command starts its flow; any other text is kept in the open one, which comes back."""
     session, text = given.get('session_id', ''), given.get('prompt', '').strip()
     typed = re.fullmatch(r'/(?P<skill>[a-z][a-z-]*)(?:\s+(?P<rest>.*))?', text, re.DOTALL)
     if typed and typed['skill'] in side.config['flows']:
@@ -74,6 +83,8 @@ def prompt(side, given):
     run = current(side, session)
     if run is None or typed:
         return None
+    if text and not any_of(LISTS['notOfThePerson']).match(text):
+        keep(side, run, text)
     said = shown(side, 'where', run['token'])
     return context('UserPromptSubmit', f'The flow of this session, for the answer of the person:\n\n{said}')
 

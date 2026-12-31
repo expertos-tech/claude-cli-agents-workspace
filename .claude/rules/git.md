@@ -11,8 +11,8 @@ The sections below win where they differ; its `paths:` do not limit it here.
 - Repos, "The flow": the table holds here as it is, for this repository (`developer`, `qa`, `main`); its adoption is
   `docs/releases.md` "Adoption", not `/normalize-projects`.
 - Authorization: the bullets of `projects/` and of the custom layer; the clone bullet's amend, rebase and reset of a
-  pushed commit (CAW rules); the checkpoint tags of `/normalize-projects`, and "only the person completes a
-  publication (the deploy)": nothing deploys here.
+  pushed commit (CAW rules); and the checkpoint tags of `/normalize-projects`.
+- Publications and deploys, its lines on Terraform and on the final local stack: none here.
 - Work area: a promotion "opens no clone": here `bash scripts/caw-work.sh promote qa|main --open` opens a release path
   (a promotion clone) where the session completes the version commit, and its publication pushes from the root; a
   defect found before the publication is fixed in that same clone (`promote ... --fix <repo>` does not exist here).

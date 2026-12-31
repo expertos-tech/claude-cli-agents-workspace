@@ -10,6 +10,7 @@
     "Commits:    {commits}",
     "Verified:   <what was checked, with its result; what was not, with why>",
     "Copy:       {copy}",
+    "Delivered:  {delivered}",
     "Test:       <one item for each thing asked: what to do, and what to see>",
     "Left:       {left}",
     "Pending:    <what the person has to act on>",

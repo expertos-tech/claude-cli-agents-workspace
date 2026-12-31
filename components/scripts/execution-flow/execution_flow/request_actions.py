@@ -4,7 +4,7 @@
 import os
 import re
 
-from . import commit_message, contradictions, ending, next_request
+from . import asks, commit_message, contradictions, ending, next_request
 from .commit_message import sample
 from .config import any_of, section
 from .machine import as_list
@@ -225,9 +225,29 @@ def bases(side, run):
     return given
 
 
+def find_asks(side, run):
+    """What the words of the person ask for besides the change, not answered yet."""
+    found = asks.left(side, run)
+    return result('some' if found else 'none', asks=[f'{number}. {one}' for number, one in enumerate(found, 1)])
+
+
+def save_asks(_side, run):
+    """Keeps what was asked for, and goes on where the work was: a test asked for after the change runs at once."""
+    kept = asks.kept(run)
+    states = [past['state'] for past in run['history']]
+    came = next((one for one in reversed(states) if one not in ('name-asks', 'ask-person')), '')
+    if came in ('find-asks', 'implement'):
+        return result('implement', **kept)
+    if set(kept['asked_tests']) - set(run['data'].get('asked_tests', [])):
+        return result('tests', **kept)
+    return result('copy' if came == 'ask-warnings' else 'deliveries', **kept)
+
+
 def list_tests(side, run):
-    """The tests of what changed, less the ones a protection barred and the person went on without."""
-    verdict, data = list_all(side, run['data']['clones'], bases(side, run), run['skill'])
+    """The tests of what changed and the ones that were asked for, less the ones a protection barred and the person
+    went on without."""
+    asked = run['data'].get('asked_tests', [])
+    verdict, data = list_all(side, run['data']['clones'], bases(side, run), run['skill'], asked)
     without = [name for name in data['tests'] if name in run['data'].get('unproven', [])]
     if without:
         data['tests'] = [name for name in data['tests'] if name not in without]
@@ -272,8 +292,12 @@ def find_review(side, run):
     """The range of the review of a step."""
     if not has_life(side, run):
         return result('no-steps')
+    heads = [git(clone, 'rev-parse', 'HEAD') for clone in run['data']['clones']]
+    reviews = [past['result'] for past in run['history'] if past['state'] == 'review']
+    if reviews[-1:] == ['approved'] and heads == run['data'].get('reviewed'):
+        return result('reviewed')
     ranges = [side.must('step', 'range', side.name_of(clone)) for clone in run['data']['clones']]
-    return result('step', range='\n'.join(ranges).strip())
+    return result('step', range='\n'.join(ranges).strip(), reviewed=heads)
 
 
 def next_of(side, run):
@@ -309,6 +333,44 @@ def publish(side, run):
     return ('published' if lines else 'none'), {'copy': '; '.join(lines)}
 
 
+def find_delivery(side, run):
+    """What was asked to publish or deploy and nobody read back yet. What the last delivery proved is kept, with its
+    commit, and what the person saw there by themselves; what they asked for meanwhile is named first."""
+    data = run['data']
+    heads = ', '.join(git(clone, 'rev-parse', '--short=12', 'HEAD') for clone in data['clones'])
+    proven = [*as_list(data.get('proven', [])), *(f'{one} ({heads})' for one in as_list(data.get('delivered', [])))]
+    if data.get('confirmed'):
+        seen = f'{asks.ARROW}confirmed by the person: {data["confirmed"]}'
+        proven += [one + seen for one in asks.waiting({**data, 'proven': proven})]
+    found = asks.left(side, run)
+    if found:
+        return result('unnamed', proven=proven, asks=[f'{number}. {one}' for number, one in enumerate(found, 1)])
+    to_deliver = asks.waiting({**data, 'proven': proven})
+    return result('some' if to_deliver else 'none', proven=proven, to_deliver=to_deliver)
+
+
+def give_up(_side, run):
+    """The deliveries the person no longer wants, with their words."""
+    data, gone = run['data'], asks.waiting(run['data'])
+    kept = [one for one in as_list(data.get('deliveries', [])) if one not in gone]
+    said_so = [f'{one}: given up by the person: {data["given_up"]}' for one in gone]
+    return result('none', deliveries=kept, to_deliver=[], not_delivered=said_so)
+
+
+def leave_open(_side, run):
+    """The end of the session with the work open: what is left of it, for its board."""
+    data = run['data']
+    left = [f'not delivered: {one}' for one in asks.waiting(data)] or as_list(data.get('criteria', []))
+    return result('left', left=f'{data.get("step") or "the work"} stays open: {"; ".join(left)}')
+
+
+def delivered_all(run):
+    """SideError with a delivery nobody read back: such a work is never recorded as done."""
+    left = asks.waiting(run['data'])
+    if left:
+        raise SideError(f'not recorded as done, nobody read back: {"; ".join(left)}')
+
+
 def ending_of(side, run):
     """The end of the work: the name of the session, the prompts kept, and the board with its telemetry."""
     data = run['data']
@@ -326,9 +388,10 @@ def ending_of(side, run):
         'title': ' — '.join(filter(None, [name or data['branch'], data.get('step', '')])),
         'commits': '; '.join(commits),
         'copy': data.get('copy', ''),
+        'delivered': '; '.join([*as_list(data.get('proven', [])), *data.get('not_delivered', [])]),
         'left': left or '<what was asked and not done, with why>',
         'request': path,
-        'next': f'Next step: /request {name}' if left else 'Approved: /merge',
+        'next': f'Next step: /request {name}' if left and name else 'Approved: /merge',
         'discard': f'{quoted(*side.config["command"])} close {data["work"]} --discard',
         'then': data.get('next') or next_of(side, run),
     }
@@ -342,6 +405,7 @@ def ending_of(side, run):
 
 def find_record(side, run):
     """Where what was done is written."""
+    delivered_all(run)
     if has_life(side, run):
         return result('step', request=side.item('request', run['data']['name'])['item']['path'])
     if run['data'].get('step'):
@@ -350,7 +414,8 @@ def find_record(side, run):
 
 
 def finish_step(side, run):
-    """The step recorded as done; what is left of the request."""
+    """The step recorded as done; what is left of the request. Never with a delivery nobody read back."""
+    delivered_all(run)
     side.must('step', 'done', run['data']['work'])
     left = side.ask('index', 'steps-left', run['data']['name'])
     return result('recorded', left=said(left) if left.returncode == 1 else '', next=next_of(side, run))
@@ -393,8 +458,28 @@ def draft_updated(side, run):
     return '' if os.path.getmtime(path) >= last else 'the draft was not changed after the last commit'
 
 
+def asks_named(side, run):
+    """What each sentence asks for, in the words of the person, with a test that can run."""
+    return asks.wrong(side, run)
+
+
+def asks_of_the_person(side, run):
+    """The same, from the answer of the person to a question, which is in no text."""
+    return asks.wrong(side, run, of_the_person=True)
+
+
+def read_back(side, run):
+    """Each delivery was read back from where it went, by a command of the execution record."""
+    try:
+        return asks.not_read_back(side, run)
+    except ValueError as error:
+        return str(error)
+
+
 def clone_changed(side, run):
-    """Something changed since the start."""
+    """Something changed since the start, or there is something to test or to deliver as it is."""
+    if run['data'].get('asked_tests') or run['data'].get('deliveries'):
+        return ''
     for clone, base in bases(side, run).items():
         start = git(clone, 'merge-base', 'HEAD', base)
         if git(clone, 'diff', '--name-only', start) or git(clone, 'ls-files', '--others', '--exclude-standard'):
@@ -439,15 +524,38 @@ def clone_clean(_side, run):
     return '\n'.join(filter(None, map(not_clean, run['data']['clones'])))
 
 
-def stop_written(side, run):
-    """The section of the step is on the remote of the requests, where the record of the step reads it."""
+def section_of_stop(side, run):
+    """(why the section of the step is not on the remote of the requests, where the record of the step reads it; its
+    text; the text of the request)."""
     custom, heading = side.path(side.config['custom']), f'## Stopped — {run["data"]["step"]} — '
     if not_clean(custom):
-        return not_clean(custom)
+        return not_clean(custom), '', ''
     path = os.path.relpath(side.path(run['data']['request']), custom)
     branch = git(custom, 'symbolic-ref', '-q', '--short', 'HEAD', check=False)
     text = git(custom, 'show', f'refs/remotes/origin/{branch}:{path}', check=False)
-    return '' if heading in text else f'{run["data"]["request"]} has no section "{heading}<yyyy-mm-dd>"'
+    if heading not in text:
+        return f'{run["data"]["request"]} has no section "{heading}<yyyy-mm-dd>"', '', text
+    return '', re.split(r'^## |^---\s*$', text.rpartition(heading)[2], flags=re.MULTILINE)[0], text
+
+
+def stop_written(side, run):
+    """The section of the step is there, and says that each criterion the step covers is proven."""
+    why, section, text = section_of_stop(side, run)
+    if why:
+        return why
+    silent, still_open = asks.criteria_open(asks.step_of(text, run['data']['step']), section)
+    if silent:
+        return f'the section does not say of {", ".join(silent)}: "<criterion>: proven|pending|failed, <how or why>"'
+    if still_open:
+        return f'{", ".join(still_open)}: not proven, by the section: the result is open, and the person decides'
+    return ''
+
+
+def stop_names_the_open(side, run):
+    """The section of the step is there, with every criterion it covers, proven or not."""
+    why, section, text = section_of_stop(side, run)
+    silent = [] if why else asks.criteria_open(asks.step_of(text, run['data']['step']), section)[0]
+    return why or (f'the section does not say of {", ".join(silent)}' if silent else '')
 
 
 def instructions_quoted(side, run):
@@ -476,6 +584,8 @@ ACTS = {
     'start-over': start_over,
     'find-step': find_step,
     'start-step': start_step,
+    'find-asks': find_asks,
+    'save-asks': save_asks,
     'list-tests': list_tests,
     'save-runner': save_runner,
     'save-proofs': save_proofs,
@@ -484,6 +594,9 @@ ACTS = {
     'find-review': find_review,
     'find-copy': find_copy,
     'no-copy': no_copy,
+    'find-delivery': find_delivery,
+    'give-up': give_up,
+    'leave-open': leave_open,
     'find-record': find_record,
     'ending': ending_of,
     'finish-step': finish_step,
@@ -495,6 +608,9 @@ PROOFS = {
     'repos-exist': repos_exist,
     'draft-updated': draft_updated,
     'clone-changed': clone_changed,
+    'asks-named': asks_named,
+    'asks-of-the-person': asks_of_the_person,
+    'read-back': read_back,
     'tests-recorded': tests_recorded,
     'tests-barred': tests_barred,
     'runner-valid': runner_valid,
@@ -502,6 +618,7 @@ PROOFS = {
     'clone-clean': clone_clean,
     'clone-clean-and-pushed': clone_clean,
     'stop-written': stop_written,
+    'stop-names-the-open': stop_names_the_open,
 }
 
 
@@ -518,6 +635,7 @@ def commands(side):
         'prove': f'{side.entry} prove {{token}}',
         'run-test': f'{side.entry} test {{token}} "<test>"',
         'publish': f'{side.entry} copy {{token}}',
+        'deliver': f'{quoted(*side.config["command"])} run <work>/<clone> -- <command>',
         'fix-docker': side.config.get('dockerFix', ''),
         'record-agent': ending.agent_lines(side),
         'commit': commit_message.commands(side.entry, side.config['commit']),

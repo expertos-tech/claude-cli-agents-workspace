@@ -99,6 +99,38 @@ class FreeText(Case):
         self.assertTrue(self.now['mayEndTurn'])
         self.call('done', self.now['token'], 'ready', code=3)
 
+    def test_a_publication_waits_for_its_tests_and_its_proof(self):
+        """A failure of the test asked for goes to the correction, where nothing is published; the end waits for what
+        shows it was delivered."""
+        self.answers(
+            {**FREE_TEXT, **cases('the_actions_of_a_publication')},
+            **{'proof read-back': [{'ok': False, 'why': 'nothing shows it'}, {'ok': True}]},
+        )
+        self.start('publish the candidate')
+        self.done('work')
+        self.done('named', 'words=publish-candidate')
+        self.done('written', *DRAFT)
+        self.at('name-asks')
+        self.done('named', 'asked=1 => test: npm test', 'asked=2 => deliver: the candidate')
+        self.done('done')
+        self.at('test')
+        self.assertEqual(self.now['data']['tests'], ['npm test'])
+        self.done('failed', 'failures=npm test', 'message=x')
+        self.at('fix')
+        self.call('check', self.now['token'], 'deliver', code=3)
+        self.done('fixed')
+        self.done('passed')
+        for result in ('passed', 'committed', 'none'):
+            self.call('check', self.now['token'], 'deliver', code=3)
+            self.done(result)
+        self.at('deliver')
+        self.call('check', self.now['token'], 'deliver')
+        self.assertFalse(self.now['mayEndTurn'])
+        refused = self.call('done', self.now['token'], 'delivered', '--set', 'delivered=the candidate => 1.4.0', code=3)
+        self.assertIn('nothing shows it', refused.stderr)
+        self.done('delivered', 'delivered=the candidate => 1.4.0')
+        self.at('update-draft')
+
     def test_an_analysis_needs_a_sentence_of_the_person(self):
         self.start('only explain how the freight works')
         self.call('done', self.now['token'], 'analysis', code=3)

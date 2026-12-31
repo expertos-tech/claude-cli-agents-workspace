@@ -12,6 +12,17 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   publication; a repository not on GitHub, or a `gh` that fails, is named with the command to create it later, and the
   promotion stands.
 
+#### Fixed
+
+- `/request` publishes or deploys what the request asks for, of any kind (a package, an image, a site, an application),
+  at the end and after its tests, and closes the step only when it was read back from where it went, or when you say so.
+- Asked in a message, a publication or a deploy is done at once, with or without a request, from any branch; with files
+  not committed, Claude warns and asks what goes. A deploy from the tag of a version is no longer only yours to run.
+- The tests a request or you ask for run even when no code changed.
+- A step of `/request` closes with an acceptance criterion open only by your decision.
+- A changed file, as a stylesheet, whose name a test puts together from parts has that test run, and the list of tests
+  names the ones no test mentions.
+
 ### Fixes inside a promotion (minor)
 
 #### Changed
@@ -19,6 +30,19 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - A defect found by `/promote qa` or `/promote main` before anything is published is fixed inside the promotion, on the
   person's answer to one question (fix there, or cancel), and published in the same version; every fix needs its own
   entry in the version's changelog section, which the command checks.
+
+## [0.45.6] - 2026-12-30
+
+### Fixed
+
+- `/request` publishes or deploys what the request asks for, of any kind (a package, an image, a site, an application),
+  at the end and after its tests, and closes the step only when it was read back from where it went, or when you say so.
+- Asked in a message, a publication or a deploy is done at once, with or without a request, from any branch; with files
+  not committed, Claude warns and asks what goes. A deploy from the tag of a version is no longer only yours to run.
+- The tests a request or you ask for run even when no code changed.
+- A step of `/request` closes with an acceptance criterion open only by your decision.
+- A changed file, as a stylesheet, whose name a test puts together from parts has that test run, and the list of tests
+  names the ones no test mentions.
 
 ## [0.45.5] - 2026-12-30
 

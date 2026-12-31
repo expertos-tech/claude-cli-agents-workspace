@@ -1,0 +1,375 @@
+{
+  "fixes": {
+    "2026-12-30-publicacao-pedida": {
+      "branch": "fix-main/publicacao-pedida",
+      "corrections": [
+        {
+          "commits": [
+            "4d78d2d56a889fef5b039b3a61cdef997fe72e69"
+          ],
+          "files": [
+            "components/scripts/execution-flow/config.json",
+            "components/scripts/execution-flow/execution_flow/tests_config.py",
+            "components/scripts/execution-flow/execution_flow/tests_of.py",
+            "components/scripts/execution-flow/flow-tests.py",
+            "components/scripts/execution-flow/tests/cases.json",
+            "components/scripts/execution-flow/tests/test_tests.py"
+          ],
+          "id": "C-1",
+          "outcomes": {
+            "developer": {
+              "at": "2026-12-31T02:20:43Z",
+              "outcome": "merged"
+            },
+            "qa": {
+              "at": "2026-12-31T02:20:43Z",
+              "outcome": "merged"
+            }
+          },
+          "reason": null,
+          "recordedAt": "2026-12-31T01:44:17Z",
+          "repo": "claude-cli-agents-workspace",
+          "situation": "merge",
+          "suggested": {
+            "lowerCommits": [],
+            "reason": "refs/remotes/origin/qa changed none of its files since the fix base (their common commit 5a43469bb26c)",
+            "situation": "merge"
+          },
+          "summary": "a test that puts the name of a changed file together is found"
+        },
+        {
+          "commits": [
+            "e06dc52e55c8bb8a781ce4bb4153753b28d88a55",
+            "609f944beab274d748c6a25936d0139dedcf6f17",
+            "01a9f2b5c94fe32f1c6bb7d0aa8f889d5adf1485",
+            "e152cbbf1f993952fbb86c2650809a99fbab8765",
+            "46ca69d65499ca893302b8f489dd91bf403ba34c"
+          ],
+          "files": [
+            ".claude/rules/git.md",
+            ".claude/rules/process.md",
+            ".claude/skills/caw-request/SKILL.md",
+            "components/scripts/docs/guide/execution-flow.md",
+            "components/scripts/execution-flow/README.md",
+            "components/scripts/execution-flow/boards.json",
+            "components/scripts/execution-flow/config.json",
+            "components/scripts/execution-flow/execution_flow/asks.py",
+            "components/scripts/execution-flow/execution_flow/hooks.py",
+            "components/scripts/execution-flow/execution_flow/request_actions.py",
+            "components/scripts/execution-flow/execution_flow/tests_of.py",
+            "components/scripts/execution-flow/flow-tests.py",
+            "components/scripts/execution-flow/flows/merge.json",
+            "components/scripts/execution-flow/flows/request.json",
+            "components/scripts/execution-flow/flows/rules.json",
+            "components/scripts/execution-flow/test-execution-flow.sh",
+            "components/scripts/execution-flow/tests/cases.json",
+            "components/scripts/execution-flow/tests/simulation/actions.py",
+            "components/scripts/execution-flow/tests/test_asks.py",
+            "components/scripts/execution-flow/tests/test_machine.py",
+            "components/scripts/execution-flow/tests/test_tests.py",
+            "i18n/es/components/scripts/execution-flow/README.md",
+            "i18n/es/workspace/README.md",
+            "i18n/es/workspace/docs/usage.md",
+            "i18n/pt-BR/components/scripts/execution-flow/README.md",
+            "i18n/pt-BR/workspace/README.md",
+            "i18n/pt-BR/workspace/docs/usage.md",
+            "workspace/AGENTS.md",
+            "workspace/README.md",
+            "workspace/docs/decisions/0004-autonomous-work-in-the-clone.md",
+            "workspace/docs/decisions/0006-git-flow.md",
+            "workspace/docs/usage.md",
+            "workspace/rules/git.md",
+            "workspace/rules/quality.md",
+            "workspace/rules/request-writing.md",
+            "workspace/rules/skills/bugfix/SKILL.md",
+            "workspace/rules/skills/docker-deploy/SKILL.md",
+            "workspace/rules/skills/promote/SKILL.md",
+            "workspace/rules/skills/request/procedure.md",
+            "workspace/scripts/execute-before-commit.sh",
+            "workspace/templates/request.md"
+          ],
+          "id": "C-2",
+          "outcomes": {
+            "developer": {
+              "at": "2026-12-31T02:20:43Z",
+              "outcome": "merged"
+            },
+            "qa": {
+              "at": "2026-12-31T02:20:43Z",
+              "outcome": "merged"
+            }
+          },
+          "reason": null,
+          "recordedAt": "2026-12-31T02:19:53Z",
+          "repo": "claude-cli-agents-workspace",
+          "situation": "merge",
+          "suggested": {
+            "lowerCommits": [],
+            "reason": "refs/remotes/origin/qa changed none of its files since the fix base (their common commit 5a43469bb26c)",
+            "situation": "merge"
+          },
+          "summary": "/request tests and delivers what the request or the person asks for"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T01:24:04Z",
+          "event": "create"
+        },
+        {
+          "at": "2026-12-31T01:44:17Z",
+          "correction": {
+            "commits": [
+              "4d78d2d56a889fef5b039b3a61cdef997fe72e69"
+            ],
+            "files": [
+              "components/scripts/execution-flow/config.json",
+              "components/scripts/execution-flow/execution_flow/tests_config.py",
+              "components/scripts/execution-flow/execution_flow/tests_of.py",
+              "components/scripts/execution-flow/flow-tests.py",
+              "components/scripts/execution-flow/tests/cases.json",
+              "components/scripts/execution-flow/tests/test_tests.py"
+            ],
+            "id": "C-1",
+            "reason": null,
+            "recordedAt": "2026-12-31T01:44:17Z",
+            "repo": "claude-cli-agents-workspace",
+            "situation": "merge",
+            "suggested": {
+              "lowerCommits": [],
+              "reason": "refs/remotes/origin/qa changed none of its files since the fix base (their common commit 5a43469bb26c)",
+              "situation": "merge"
+            },
+            "summary": "a test that puts the name of a changed file together is found"
+          },
+          "event": "record C-1"
+        },
+        {
+          "at": "2026-12-31T01:44:33Z",
+          "correction": {
+            "commits": [
+              "e06dc52e55c8bb8a781ce4bb4153753b28d88a55",
+              "609f944beab274d748c6a25936d0139dedcf6f17"
+            ],
+            "files": [
+              ".claude/rules/git.md",
+              ".claude/rules/process.md",
+              ".claude/skills/caw-request/SKILL.md",
+              "components/scripts/docs/guide/execution-flow.md",
+              "components/scripts/execution-flow/README.md",
+              "components/scripts/execution-flow/boards.json",
+              "components/scripts/execution-flow/config.json",
+              "components/scripts/execution-flow/execution_flow/asks.py",
+              "components/scripts/execution-flow/execution_flow/hooks.py",
+              "components/scripts/execution-flow/execution_flow/request_actions.py",
+              "components/scripts/execution-flow/execution_flow/tests_of.py",
+              "components/scripts/execution-flow/flow-tests.py",
+              "components/scripts/execution-flow/flows/merge.json",
+              "components/scripts/execution-flow/flows/request.json",
+              "components/scripts/execution-flow/flows/rules.json",
+              "components/scripts/execution-flow/test-execution-flow.sh",
+              "components/scripts/execution-flow/tests/cases.json",
+              "components/scripts/execution-flow/tests/simulation/actions.py",
+              "components/scripts/execution-flow/tests/test_asks.py",
+              "components/scripts/execution-flow/tests/test_machine.py",
+              "components/scripts/execution-flow/tests/test_tests.py",
+              "workspace/AGENTS.md",
+              "workspace/README.md",
+              "workspace/docs/decisions/0006-git-flow.md",
+              "workspace/docs/usage.md",
+              "workspace/rules/git.md",
+              "workspace/rules/quality.md",
+              "workspace/rules/request-writing.md",
+              "workspace/rules/skills/bugfix/SKILL.md",
+              "workspace/rules/skills/docker-deploy/SKILL.md",
+              "workspace/rules/skills/promote/SKILL.md",
+              "workspace/rules/skills/request/procedure.md",
+              "workspace/scripts/execute-before-commit.sh",
+              "workspace/templates/request.md"
+            ],
+            "id": "C-2",
+            "reason": null,
+            "recordedAt": "2026-12-31T01:44:33Z",
+            "repo": "claude-cli-agents-workspace",
+            "situation": "merge",
+            "suggested": {
+              "lowerCommits": [],
+              "reason": "refs/remotes/origin/qa changed none of its files since the fix base (their common commit 5a43469bb26c)",
+              "situation": "merge"
+            },
+            "summary": "/request tests and delivers what the request or the person asks for"
+          },
+          "event": "record C-2"
+        },
+        {
+          "at": "2026-12-31T01:46:07Z",
+          "correction": {
+            "commits": [
+              "e06dc52e55c8bb8a781ce4bb4153753b28d88a55",
+              "609f944beab274d748c6a25936d0139dedcf6f17",
+              "01a9f2b5c94fe32f1c6bb7d0aa8f889d5adf1485",
+              "e152cbbf1f993952fbb86c2650809a99fbab8765"
+            ],
+            "files": [
+              ".claude/rules/git.md",
+              ".claude/rules/process.md",
+              ".claude/skills/caw-request/SKILL.md",
+              "components/scripts/docs/guide/execution-flow.md",
+              "components/scripts/execution-flow/README.md",
+              "components/scripts/execution-flow/boards.json",
+              "components/scripts/execution-flow/config.json",
+              "components/scripts/execution-flow/execution_flow/asks.py",
+              "components/scripts/execution-flow/execution_flow/hooks.py",
+              "components/scripts/execution-flow/execution_flow/request_actions.py",
+              "components/scripts/execution-flow/execution_flow/tests_of.py",
+              "components/scripts/execution-flow/flow-tests.py",
+              "components/scripts/execution-flow/flows/merge.json",
+              "components/scripts/execution-flow/flows/request.json",
+              "components/scripts/execution-flow/flows/rules.json",
+              "components/scripts/execution-flow/test-execution-flow.sh",
+              "components/scripts/execution-flow/tests/cases.json",
+              "components/scripts/execution-flow/tests/simulation/actions.py",
+              "components/scripts/execution-flow/tests/test_asks.py",
+              "components/scripts/execution-flow/tests/test_machine.py",
+              "components/scripts/execution-flow/tests/test_tests.py",
+              "i18n/es/components/scripts/execution-flow/README.md",
+              "i18n/es/workspace/README.md",
+              "i18n/es/workspace/docs/usage.md",
+              "i18n/pt-BR/components/scripts/execution-flow/README.md",
+              "i18n/pt-BR/workspace/README.md",
+              "i18n/pt-BR/workspace/docs/usage.md",
+              "workspace/AGENTS.md",
+              "workspace/README.md",
+              "workspace/docs/decisions/0004-autonomous-work-in-the-clone.md",
+              "workspace/docs/decisions/0006-git-flow.md",
+              "workspace/docs/usage.md",
+              "workspace/rules/git.md",
+              "workspace/rules/quality.md",
+              "workspace/rules/request-writing.md",
+              "workspace/rules/skills/bugfix/SKILL.md",
+              "workspace/rules/skills/docker-deploy/SKILL.md",
+              "workspace/rules/skills/promote/SKILL.md",
+              "workspace/rules/skills/request/procedure.md",
+              "workspace/scripts/execute-before-commit.sh",
+              "workspace/templates/request.md"
+            ],
+            "id": "C-2",
+            "reason": null,
+            "recordedAt": "2026-12-31T01:46:07Z",
+            "repo": "claude-cli-agents-workspace",
+            "situation": "merge",
+            "suggested": {
+              "lowerCommits": [],
+              "reason": "refs/remotes/origin/qa changed none of its files since the fix base (their common commit 5a43469bb26c)",
+              "situation": "merge"
+            },
+            "summary": "/request tests and delivers what the request or the person asks for"
+          },
+          "event": "record C-2"
+        },
+        {
+          "at": "2026-12-31T02:19:53Z",
+          "correction": {
+            "commits": [
+              "e06dc52e55c8bb8a781ce4bb4153753b28d88a55",
+              "609f944beab274d748c6a25936d0139dedcf6f17",
+              "01a9f2b5c94fe32f1c6bb7d0aa8f889d5adf1485",
+              "e152cbbf1f993952fbb86c2650809a99fbab8765",
+              "46ca69d65499ca893302b8f489dd91bf403ba34c"
+            ],
+            "files": [
+              ".claude/rules/git.md",
+              ".claude/rules/process.md",
+              ".claude/skills/caw-request/SKILL.md",
+              "components/scripts/docs/guide/execution-flow.md",
+              "components/scripts/execution-flow/README.md",
+              "components/scripts/execution-flow/boards.json",
+              "components/scripts/execution-flow/config.json",
+              "components/scripts/execution-flow/execution_flow/asks.py",
+              "components/scripts/execution-flow/execution_flow/hooks.py",
+              "components/scripts/execution-flow/execution_flow/request_actions.py",
+              "components/scripts/execution-flow/execution_flow/tests_of.py",
+              "components/scripts/execution-flow/flow-tests.py",
+              "components/scripts/execution-flow/flows/merge.json",
+              "components/scripts/execution-flow/flows/request.json",
+              "components/scripts/execution-flow/flows/rules.json",
+              "components/scripts/execution-flow/test-execution-flow.sh",
+              "components/scripts/execution-flow/tests/cases.json",
+              "components/scripts/execution-flow/tests/simulation/actions.py",
+              "components/scripts/execution-flow/tests/test_asks.py",
+              "components/scripts/execution-flow/tests/test_machine.py",
+              "components/scripts/execution-flow/tests/test_tests.py",
+              "i18n/es/components/scripts/execution-flow/README.md",
+              "i18n/es/workspace/README.md",
+              "i18n/es/workspace/docs/usage.md",
+              "i18n/pt-BR/components/scripts/execution-flow/README.md",
+              "i18n/pt-BR/workspace/README.md",
+              "i18n/pt-BR/workspace/docs/usage.md",
+              "workspace/AGENTS.md",
+              "workspace/README.md",
+              "workspace/docs/decisions/0004-autonomous-work-in-the-clone.md",
+              "workspace/docs/decisions/0006-git-flow.md",
+              "workspace/docs/usage.md",
+              "workspace/rules/git.md",
+              "workspace/rules/quality.md",
+              "workspace/rules/request-writing.md",
+              "workspace/rules/skills/bugfix/SKILL.md",
+              "workspace/rules/skills/docker-deploy/SKILL.md",
+              "workspace/rules/skills/promote/SKILL.md",
+              "workspace/rules/skills/request/procedure.md",
+              "workspace/scripts/execute-before-commit.sh",
+              "workspace/templates/request.md"
+            ],
+            "id": "C-2",
+            "reason": null,
+            "recordedAt": "2026-12-31T02:19:53Z",
+            "repo": "claude-cli-agents-workspace",
+            "situation": "merge",
+            "suggested": {
+              "lowerCommits": [],
+              "reason": "refs/remotes/origin/qa changed none of its files since the fix base (their common commit 5a43469bb26c)",
+              "situation": "merge"
+            },
+            "summary": "/request tests and delivers what the request or the person asks for"
+          },
+          "event": "record C-2"
+        },
+        {
+          "at": "2026-12-31T02:20:43Z",
+          "event": "status published"
+        },
+        {
+          "at": "2026-12-31T02:20:43Z",
+          "event": "outcome C-1 qa merged"
+        },
+        {
+          "at": "2026-12-31T02:20:43Z",
+          "event": "outcome C-2 qa merged"
+        },
+        {
+          "at": "2026-12-31T02:20:43Z",
+          "event": "outcome C-1 developer merged"
+        },
+        {
+          "at": "2026-12-31T02:20:43Z",
+          "event": "outcome C-2 developer merged"
+        },
+        {
+          "at": "2026-12-31T02:20:43Z",
+          "event": "status done"
+        }
+      ],
+      "lower": "qa",
+      "repos": {
+        "claude-cli-agents-workspace": {
+          "base": "5a43469bb26ccbaf4f3860eb81749806af665721",
+          "folder": "claude-cli-agents-workspace",
+          "guide": "2026-12-30-publicacao-pedida.md"
+        }
+      },
+      "status": "done",
+      "target": "main"
+    }
+  },
+  "schema": 1
+}

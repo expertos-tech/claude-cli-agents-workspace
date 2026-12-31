@@ -122,10 +122,11 @@ The flow probe, temporary, for every operation of its table this skill performs 
   commands by `bash scripts/caw-work.sh run <work> -- <command>`. A prompt shows one thing (`CLAUDE.md` "The trail and
   the prompts").
 - Prove each stage as `.claude/rules/process.md` step 4 says: the tests the output of `execute-before-commit.sh`
-  names, and a proof of an area only when that output names it (what the request lists never widens it), each from
-  the root through `bash scripts/caw-work.sh run <work> --level <n> -- <test>`. Never `scripts/check.sh` or
-  `/caw-check`, but a proof of `scripts/proofs.json` that is itself a `scripts/check.sh` command (the product gate's
-  area, `bash scripts/check.sh --list`), run as that area's proof when it is named.
+  names, and a proof of an area only when that output names it (what the request lists on its own never widens it; a
+  test the owner asks for does, `workspace/rules/quality.md` "Tests"), each from the root through
+  `bash scripts/caw-work.sh run <work> --level <n> -- <test>`. Never `scripts/check.sh` or `/caw-check`, but a
+  proof of `scripts/proofs.json` that is itself a `scripts/check.sh` command (the product gate's area,
+  `bash scripts/check.sh --list`), run as that area's proof when it is named.
 - A request not on `origin/developer` yet (`.claude/rules/process.md` step 3; `open --request` refuses it): say so,
   with `➜ Next: /caw-merge` from the clone that wrote it, and start nothing.
 - `open --request` refused: report its reasons and stop, but for a request held only by the owner's decision

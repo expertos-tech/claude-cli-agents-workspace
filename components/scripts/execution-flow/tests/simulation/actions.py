@@ -82,10 +82,12 @@ def prove(name, run):
 ACTS = {
     'identify': lambda run: {'result': 'text'},
     'open-clone': open_clone,
+    'find-asks': lambda run: {'result': 'none'},
     'list-tests': list_tests,
     'find-failed': lambda run: {'result': 'some' if run['data'].get('failures') else 'none'},
     'find-review': lambda run: {'result': 'no-steps'},
     'find-copy': lambda run: {'result': 'none'},
+    'find-delivery': lambda run: {'result': 'none'},
     'find-record': lambda run: {'result': 'draft'},
     'ending': lambda run: {'result': 'ready'},
 }

@@ -39,8 +39,8 @@ and image tags), and the hook asked before deleting any Docker volume, so a test
   change. Only `aiwp-cmds.sh up` starts a copy: it refuses a service that could reach the host (host networking, privileges, capabilities, devices, unsafe security options, host namespaces, a runtime socket, a bind outside the clone), and puts every network of the copy on an internal network with an isolated gateway (Docker Engine 28 or later); a service that publishes a port also joins the group's edge network. The task's own group is then approved with no prompt, volumes included, for `down [-v]`, `logs`, `ps`, `stop`, `restart` and the like, and for `exec` into a container whose networks are all internal to the group, which `guard-bash` confirms by `docker inspect`; `up`, `build`, `start`, `run`, `create` and `cp` follow the permission mode. A group is destroyed only by
   its compose label and only when its name matches `^agent_[0-9]{4}-[a-z0-9][a-z0-9-]*$`: at `/merge` into
   `developer` once phase 2 passed, and at `close --discard`.
-- **The final stack** changes only by `/docker-deploy [developer|main]`, which only the person runs: the replaced
-  images keep a `rollback` tag, and no volume is deleted. Grafana's data (`tools/observability/.data`) is never
+- **The final stack** changes only by the steps of `/docker-deploy [developer|main]`, on the person's order, typed or
+  asked in words: the replaced images keep a `rollback` tag, and no volume is deleted. Grafana's data (`tools/observability/.data`) is never
   deleted, moved or emptied without a question.
 - **The merge only by the person.** `/merge` cannot be invoked by the model; the `UserPromptSubmit` hook records each
   `/merge` the person types, with its target and an expiry, and `gate --merge` refuses with no record from the same session; `guard-bash` refuses a line that changes the session variables, writes the records or runs the hook's script, and the settings deny edits of `.history/merge-orders/`. A task ends with its
@@ -75,3 +75,4 @@ and image tags), and the hook asked before deleting any Docker volume, so a test
 
 2026-11-18 — the review effort by content and the review of a stage superseded by 0005 — validators block only hard rules — the owner
 2026-12-05 — the review into `main` (release, hotfix) replaced by the reviews of `/promote main` and `/bugfix` — the git flow, 0006 — the owner
+2026-12-30 — the final stack also changes when the person asks for it in words, by the same steps — a publication asked for is done, `rules/git.md` "Publications and deploys" — the owner
