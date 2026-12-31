@@ -238,3 +238,43 @@ Why: the change of when the mutation runs. Covers: BR-1, BR-5, AC-1, AC-6.
   `tests/fake-mutation.py`.
 - Next step must know: no step is left; the merge comes next, with both changelogs. The translations of the README of
   the component, when there are any, wait for the promotion.
+
+---
+
+## Execution
+
+**Done:** four steps in `feat/mutation-during-development`, in the component `components/scripts/execution-flow/`.
+step1 (7d9472b9, 7366a77e, fc0d4210): the question of `/merge` over 15 minutes takes only `run` or `stop`. step2
+(58d1f993 to 4e2680cb): each line of test of `tests-config.json` says how an error stops: Stryker's own runner of
+vitest and jest, only the tests that reach the line; the runner of Node and `ng test`, all the tests of the file up to
+the first that fails; a test in another process, the command with `--bail`. step3 (6309de4f to 367a87d3): the result
+of the errors kept per file in `<data>/tests/mutation.jsonl`, which holds for its lines while the file and its tests
+keep their content, so a merge puts errors only in the files with no result that holds; the fixes of vitest and jest
+that its real runs of Stryker found. step4 (4a4ff001, 47e67445, 918eef2b): each step of `/request` puts errors in the
+lines it changed after its tests, with the states `survivors` and `save-answers`, their time out of the 15 minutes; the
+answers reach the reviewer of the step, and of the merge for a request with no steps; a tool that broke in a step is
+said at the merge; a test the person went on without is out of the errors. At the merge, 69790055 brings `developer`
+in (the work of `flow-no-dead-ends` on the same files): the tests that wait for a barred one leave the list with it,
+but the errors, which wait for it no more; a preparation of the errors that breaks reads no output of a run that never
+was. 7bc3289c: both changelogs.
+
+**Decisions:** the owner accepted W-1 of step2 (jest and Karma do not stop at the first test that fails) and decided in
+step3 that a jest with `projects` goes by the command of the tests. Assumed: no rules specific to the maintenance
+(`/caw-request` runs no flow); the errors of `ng test` two at a time; a better test for a survivor committed with the
+step; when the person chooses only some tests of a request, the merge puts the errors.
+
+**Acceptance:** AC-1 by `test_tests.List.test_a_step_of_a_request_puts_errors_in_its_own_lines_out_of_its_time` and
+`test_workspace.Survivors`; AC-2 and AC-3 by `test_tests.List.test_only_the_file_that_changed_gets_its_errors_again`
+and `test_tests.Results.test_a_file_whose_result_holds_gets_no_error_again`, and by real Stryker with vitest 3 and jest
+30; AC-4 by real runs of Stryker 10.3.0 and `test_tests.KindsOfProject`, its times in step2, not met by jest and Karma
+(W-1); AC-5 by `test_workspace.Flows`; AC-6 by the test of AC-1 and
+`test_workspace.Barred.test_the_time_of_the_errors_is_said_apart`; AC-7 by
+`test_tests.List.test_a_file_changed_in_two_steps_gets_errors_on_all_its_lines`. BR-5's background is an instruction
+to the session, proven by no test. Not run as one whole flow; no real Stryker in step4.
+
+**Checks:** the tests named by `execute-before-commit.sh` with the base `origin/developer`, at level 3, all by the
+session, in four parts at the same time: `test_tests.py` whole, `test_workspace.py` (every class), `test_asks.py` and
+`test_machine.py`, 167 passed on 7bc3289c; ruff and the Markdown lint of the changed files.
+
+**Left:** an error ended by time counts as seen by a test (step2); a test that starts the code further than one import
+away leaves errors with no coverage; the results stay on the machine that ran them (out of scope).
