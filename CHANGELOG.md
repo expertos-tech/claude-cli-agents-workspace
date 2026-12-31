@@ -19,6 +19,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.51.4] - 2026-12-31
+
+### Product
+
+- Product v0.49.4 released: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
 ### Fixed
 
 - Product: a production right after a fix of qa closes developer in its first run, and the sections a changelog

@@ -638,7 +638,16 @@
             "components/scripts/publication/tests/descent-down-program.sh"
           ],
           "id": "C-1",
-          "outcomes": {},
+          "outcomes": {
+            "developer": {
+              "at": "2026-12-31T23:10:22Z",
+              "outcome": "merged"
+            },
+            "qa": {
+              "at": "2026-12-31T23:10:22Z",
+              "outcome": "merged"
+            }
+          },
           "reason": null,
           "recordedAt": "2026-12-31T21:56:05Z",
           "repo": "claude-cli-agents-workspace",
@@ -666,7 +675,16 @@
             "workspace/scripts/tests/test_flow_version.py"
           ],
           "id": "C-2",
-          "outcomes": {},
+          "outcomes": {
+            "developer": {
+              "at": "2026-12-31T23:10:22Z",
+              "outcome": "merged"
+            },
+            "qa": {
+              "at": "2026-12-31T23:10:22Z",
+              "outcome": "merged"
+            }
+          },
           "reason": null,
           "recordedAt": "2026-12-31T22:02:36Z",
           "repo": "claude-cli-agents-workspace",
@@ -688,7 +706,16 @@
             "workspace/scripts/tests/test_flow_production.py"
           ],
           "id": "C-3",
-          "outcomes": {},
+          "outcomes": {
+            "developer": {
+              "at": "2026-12-31T23:10:22Z",
+              "outcome": "merged"
+            },
+            "qa": {
+              "at": "2026-12-31T23:10:22Z",
+              "outcome": "merged"
+            }
+          },
           "reason": null,
           "recordedAt": "2026-12-31T23:07:02Z",
           "repo": "claude-cli-agents-workspace",
@@ -785,6 +812,38 @@
             "summary": "the close of a cycle takes the release each numbered section says on main"
           },
           "event": "record C-3"
+        },
+        {
+          "at": "2026-12-31T23:10:22Z",
+          "event": "status published"
+        },
+        {
+          "at": "2026-12-31T23:10:22Z",
+          "event": "outcome C-1 qa merged"
+        },
+        {
+          "at": "2026-12-31T23:10:22Z",
+          "event": "outcome C-2 qa merged"
+        },
+        {
+          "at": "2026-12-31T23:10:22Z",
+          "event": "outcome C-3 qa merged"
+        },
+        {
+          "at": "2026-12-31T23:10:22Z",
+          "event": "outcome C-1 developer merged"
+        },
+        {
+          "at": "2026-12-31T23:10:22Z",
+          "event": "outcome C-2 developer merged"
+        },
+        {
+          "at": "2026-12-31T23:10:22Z",
+          "event": "outcome C-3 developer merged"
+        },
+        {
+          "at": "2026-12-31T23:10:22Z",
+          "event": "status done"
         }
       ],
       "lower": "qa",
@@ -795,7 +854,7 @@
           "guide": "2026-12-31-production-close.md"
         }
       },
-      "status": "open",
+      "status": "done",
       "target": "main"
     },
     "2026-12-31-release-notes": {
