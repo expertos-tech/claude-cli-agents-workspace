@@ -134,7 +134,8 @@ Why: the change of when the mutation runs. Covers: BR-1, BR-5, AC-1, AC-6.
 - Pending: the owner's run, in a terminal, of three tests of `test_tests.List` that the git facade of a session refuses
   (they commit on a `developer` of their own): `test_an_error_no_test_sees_needs_an_answer`,
   `test_a_better_test_sees_the_error`, `test_a_tool_that_breaks_holds_no_work`. The step is not done before it.
-- Warnings: W-1, waiting for the owner: jest and Karma do not stop at the first test that fails.
+- Warnings: W-1, jest and Karma do not stop at the first test that fails: accept, by the owner. AC-4 stays not met by
+  these two, a limit of the tools.
 - Review: on fc0d4210, the resolution of 0022f7ea and 58d1f993..4e2680cb. The qa, in four rounds, found no stop in
   `ng test` and three cases seen before the step and lost by the new runners, each fixed; nothing left open. The
   reviewer approved with no finding.
