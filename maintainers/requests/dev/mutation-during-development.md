@@ -256,7 +256,8 @@ answers reach the reviewer of the step, and of the merge for a request with no s
 said at the merge; a test the person went on without is out of the errors. At the merge, 69790055 brings `developer`
 in (the work of `flow-no-dead-ends` on the same files): the tests that wait for a barred one leave the list with it,
 but the errors, which wait for it no more; a preparation of the errors that breaks reads no output of a run that never
-was. 7bc3289c: both changelogs.
+was. 7bc3289c: both changelogs. 7724da31, what the qa of the merge found: the question on a barred test says that
+the errors still run with the tests left, and the test of the errors without it checks the whole answer.
 
 **Decisions:** the owner accepted W-1 of step2 (jest and Karma do not stop at the first test that fails) and decided in
 step3 that a jest with `projects` goes by the command of the tests. Assumed: no rules specific to the maintenance
@@ -274,7 +275,8 @@ to the session, proven by no test. Not run as one whole flow; no real Stryker in
 
 **Checks:** the tests named by `execute-before-commit.sh` with the base `origin/developer`, at level 3, all by the
 session, in four parts at the same time: `test_tests.py` whole, `test_workspace.py` (every class), `test_asks.py` and
-`test_machine.py`, 167 passed on 7bc3289c; ruff and the Markdown lint of the changed files.
+`test_machine.py`, 167 passed on 7bc3289c, and the 17 of what 7724da31 changed, on it; ruff and the Markdown lint of
+the changed files; the validations of the merge.
 
 **Left:** an error ended by time counts as seen by a test (step2); a test that starts the code further than one import
 away leaves errors with no coverage; the results stay on the machine that ran them (out of scope).
