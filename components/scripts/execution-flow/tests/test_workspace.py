@@ -214,7 +214,8 @@ class Flows(unittest.TestCase):
     """What the real flows never have, whatever their steps become."""
 
     def test_what_each_flow_never_does(self):
-        """A merge takes no release and goes on past no barred test; a new request touches no code."""
+        """A merge takes no release, goes on past no barred test and never offers to run only some tests; a new request
+        touches no code."""
         for case in cases('what_each_flow_never_does'):
             real = flow.load(os.path.join(HERE, '..', 'flows', f'{case["flow"]}.json'))
             states = real['states']

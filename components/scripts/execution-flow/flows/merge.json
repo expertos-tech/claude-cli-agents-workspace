@@ -73,9 +73,8 @@
     },
     "ask-tests": {
       "who": "person",
-      "do": "The tests take more than 15 minutes. Run them, or only the ones you choose?",
-      "results": { "run": "test", "choose": "test" },
-      "needs": { "choose": ["tests"] }
+      "do": "The tests left (tests) take more than 15 minutes (time). The gate requires every one, so none is left out: run them all now, or stop the merge here?",
+      "results": { "run": "test", "stop": "say-stopped" }
     },
     "test": {
       "who": "ai",
@@ -225,6 +224,11 @@
     "say-none": {
       "who": "ai",
       "do": "Say this session has nothing ready to merge.",
+      "results": { "said": "end" }
+    },
+    "say-stopped": {
+      "who": "ai",
+      "do": "Say the merge stopped by the person's answer, with nothing entered: the tests left (tests) and how long they take (time). The work stays as it is, and /merge again runs them.",
       "results": { "said": "end" }
     },
     "say-refused": {

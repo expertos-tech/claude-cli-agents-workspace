@@ -46,7 +46,8 @@ changed. `run` takes only a test of the last list. What change-control names is 
 `--asked <test>` (repeated) adds a test the person asked for, a file or a command: it runs whole, with nothing of the
 code changed too, and again after any change of the repository.
 
-Over 15 minutes, by the time each one took last, the verdict is `too-long`: the person decides with both lists.
+Over 15 minutes, by the time each one took last, the verdict is `too-long`: the person decides with both lists. At
+`/merge` the choice is only to run them all or stop: the gate requires every test, so none is left out.
 
 ## The release
 
