@@ -1,0 +1,107 @@
+{
+  "programs": ["docker", "docker-compose", "podman"],
+  "environment": ["DOCKER_BUILDKIT", "DOCKER_CLI_HINTS", "DOCKER_DEFAULT_PLATFORM", "COMPOSE_PROJECT_NAME", "COMPOSE_PROFILES", "COMPOSE_ANSI", "COMPOSE_PROGRESS", "COMPOSE_BAKE", "COMPOSE_IGNORE_ORPHANS", "COMPOSE_REMOVE_ORPHANS", "COMPOSE_PARALLEL_LIMIT"],
+  "aliases": {
+    "container ls": "ps", "container list": "ps", "container ps": "ps", "image ls": "images", "image list": "images",
+    "image rm": "rmi", "image remove": "rmi", "image build": "build", "image pull": "pull", "image tag": "tag",
+    "image history": "history", "buildx build": "build", "builder build": "build", "volume remove": "volume rm",
+    "network remove": "network rm", "volume list": "volume ls", "network list": "network ls"
+  },
+  "groups": ["container", "image", "volume", "network", "buildx", "builder", "system", "context", "compose"],
+  "reads": ["ps", "images", "version", "info", "history", "image inspect", "volume ls", "network ls", "buildx ls", "buildx version", "context ls", "context show", "system df", "system info"],
+  "global": { "flags": ["-D", "--debug"], "any": ["-l", "--log-level"] },
+  "run": {
+    "flags": ["--rm", "-i", "--interactive", "-t", "--tty", "-d", "--detach", "--init", "--read-only", "-q", "--quiet", "--no-healthcheck", "-P", "--publish-all", "--sig-proxy", "--oom-kill-disable"],
+    "any": ["-e", "--env", "-w", "--workdir", "-u", "--user", "-l", "--label", "--platform", "-m", "--memory", "--memory-swap", "--memory-reservation", "--cpus", "-c", "--cpu-shares", "--cpuset-cpus", "--shm-size", "--tmpfs", "--network", "--net", "--network-alias", "--net-alias", "-p", "--publish", "--expose", "--pull", "--add-host", "-h", "--hostname", "--domainname", "--dns", "--dns-search", "--dns-option", "--ip", "--ip6", "--ulimit", "--pids-limit", "--stop-signal", "--stop-timeout", "--restart", "--gpus", "--group-add", "--cap-drop", "-a", "--attach", "--log-driver", "--log-opt", "--health-cmd", "--health-interval", "--health-retries", "--health-start-period", "--health-start-interval", "--health-timeout", "--annotation"],
+    "path": ["--env-file", "--label-file", "--cidfile"],
+    "volume": ["-v", "--volume"],
+    "mount": ["--mount"],
+    "private": ["--ipc", "--pid", "--uts", "--userns", "--cgroupns"],
+    "name": ["--name"],
+    "entrypoint": ["--entrypoint"]
+  },
+  "build": {
+    "flags": ["--no-cache", "--pull", "--rm", "--force-rm", "-q", "--quiet", "--load", "--squash", "--compress", "--check"],
+    "any": ["--build-arg", "--target", "--platform", "--progress", "--label", "--annotation", "--network", "--add-host", "--shm-size", "--ulimit", "-m", "--memory", "--memory-swap", "-c", "--cpu-shares", "--cpuset-cpus", "--no-cache-filter", "--provenance", "--sbom", "--isolation", "--call"],
+    "path": ["-f", "--file", "--iidfile", "--metadata-file"],
+    "output": ["-o", "--output", "--cache-from", "--cache-to", "--secret"],
+    "tag": ["-t", "--tag"]
+  },
+  "pull": { "flags": ["-a", "--all-tags", "-q", "--quiet", "--disable-content-trust"], "any": ["--platform"] },
+  "tag": {},
+  "exec": {
+    "flags": ["-i", "--interactive", "-t", "--tty", "-d", "--detach"],
+    "any": ["-e", "--env", "-w", "--workdir", "-u", "--user", "--detach-keys"],
+    "path": ["--env-file"]
+  },
+  "cp": { "flags": ["-a", "--archive", "-L", "--follow-link", "-q", "--quiet"] },
+  "volume create": { "any": ["--label"], "name": ["--name"] },
+  "network create": {
+    "flags": ["--attachable", "--internal", "--ipv6", "--ipv4"],
+    "any": ["-d", "--driver", "--label", "--subnet", "--gateway", "--ip-range", "--scope"]
+  },
+  "network connect": { "any": ["--alias", "--ip", "--ip6", "--link"] },
+  "network disconnect": { "flags": ["-f", "--force"] },
+  "removes": {
+    "rm": ["container", { "flags": ["-f", "--force", "-v", "--volumes"] }],
+    "rmi": ["image", { "flags": ["-f", "--force", "--no-prune"] }],
+    "volume rm": ["volume", { "flags": ["-f", "--force"] }],
+    "network rm": ["network", { "flags": ["-f", "--force"] }]
+  },
+  "containers": {
+    "logs": { "flags": ["-f", "--follow", "-t", "--timestamps", "--details"], "any": ["-n", "--tail", "--since", "--until"] },
+    "inspect": { "flags": ["-s", "--size"], "any": ["-f", "--format", "--type"] },
+    "top": {}, "port": {}, "diff": {}, "pause": {}, "unpause": {}, "wait": {},
+    "stats": { "flags": ["-a", "--all", "--no-stream", "--no-trunc"], "any": ["--format"] },
+    "start": { "flags": ["-a", "--attach", "-i", "--interactive"] },
+    "stop": { "any": ["-t", "--time", "--timeout", "-s", "--signal"] },
+    "restart": { "any": ["-t", "--time", "--timeout", "-s", "--signal"] },
+    "kill": { "any": ["-s", "--signal"] }
+  },
+  "firstOnly": ["top", "port"],
+  "compose": {
+    "global": {
+      "flags": ["--compatibility", "--dry-run", "--all-resources"],
+      "any": ["-p", "--project-name", "--profile", "--ansi", "--progress", "--parallel"],
+      "path": ["--env-file", "--project-directory"],
+      "file": ["-f", "--file"]
+    },
+    "reads": ["version", "ls"],
+    "own": ["ps", "images", "logs", "port", "top", "stats", "events", "wait", "pause", "unpause", "stop", "kill"],
+    "start": {
+      "up": {
+        "flags": ["-d", "--detach", "--build", "--no-build", "--force-recreate", "--no-recreate", "--always-recreate-deps", "--no-deps", "--no-start", "--abort-on-container-exit", "--abort-on-container-failure", "--attach-dependencies", "--quiet-pull", "--quiet-build", "--no-color", "--no-log-prefix", "--remove-orphans", "-V", "--renew-anon-volumes", "--timestamps", "--wait", "-y", "--yes", "--menu"],
+        "any": ["--exit-code-from", "--scale", "-t", "--timeout", "--wait-timeout", "--pull", "--attach", "--no-attach"]
+      },
+      "create": { "flags": ["--build", "--no-build", "--force-recreate", "--no-recreate", "--quiet-pull", "--remove-orphans", "-y", "--yes"], "any": ["--scale", "--pull"] },
+      "start": { "flags": ["--wait"], "any": ["--wait-timeout"] },
+      "restart": { "flags": ["--no-deps"], "any": ["-t", "--timeout"] },
+      "pull": { "flags": ["--ignore-buildable", "--ignore-pull-failures", "--include-deps", "-q", "--quiet"], "any": ["--policy"] },
+      "build": { "flags": ["--no-cache", "--pull", "-q", "--quiet", "--with-dependencies", "--check"], "any": ["--build-arg", "-m", "--memory", "--builder", "--progress", "--provenance", "--sbom"] },
+      "run": {
+        "flags": ["--rm", "-d", "--detach", "-i", "--interactive", "-T", "--no-tty", "--no-TTY", "--build", "--no-deps", "--service-ports", "-P", "--use-aliases", "--quiet", "-q", "--quiet-pull", "--quiet-build", "--remove-orphans"],
+        "any": ["-e", "--env", "-w", "--workdir", "-u", "--user", "-l", "--label", "-p", "--publish", "--pull", "--cap-drop"],
+        "path": ["--env-from-file"],
+        "volume": ["-v", "--volume"],
+        "name": ["--name"],
+        "entrypoint": ["--entrypoint"]
+      }
+    },
+    "exec": { "flags": ["-d", "--detach", "-T", "--no-tty", "--no-TTY", "-i", "--interactive", "-t", "--tty"], "any": ["-e", "--env", "-w", "--workdir", "-u", "--user", "--index"] },
+    "rm": { "flags": ["-f", "--force", "-s", "--stop", "-v", "--volumes"] },
+    "down": { "flags": ["-v", "--volumes", "--remove-orphans"], "any": ["-t", "--timeout"], "rmi": ["--rmi"] },
+    "service": ["annotations", "attach", "blkio_config", "cap_drop", "command", "container_name", "cpu_count", "cpu_percent", "cpu_period", "cpu_quota", "cpu_rt_period", "cpu_rt_runtime", "cpu_shares", "cpus", "cpuset", "depends_on", "deploy", "develop", "dns", "dns_opt", "dns_search", "domainname", "entrypoint", "env_file", "environment", "expose", "external_links", "extra_hosts", "gpus", "group_add", "healthcheck", "hostname", "image", "init", "isolation", "label_file", "labels", "links", "logging", "mac_address", "mem_limit", "mem_reservation", "mem_swappiness", "memswap_limit", "network_mode", "networks", "oom_kill_disable", "oom_score_adj", "pids_limit", "platform", "ports", "profiles", "pull_policy", "read_only", "restart", "scale", "shm_size", "stdin_open", "stop_grace_period", "stop_signal", "storage_opt", "tmpfs", "tty", "ulimits", "user", "working_dir"],
+    "private": ["cgroup", "ipc", "pid", "userns_mode", "uts"],
+    "build_keys": ["args", "cache_from", "cache_to", "context", "dockerfile", "dockerfile_inline", "extra_hosts", "isolation", "labels", "network", "no_cache", "platforms", "pull", "shm_size", "tags", "target", "ulimits"]
+  },
+  "mountKeys": ["target", "destination", "dst", "readonly", "ro", "consistency", "tmpfs-size", "tmpfs-mode", "volume-nocopy", "volume-subpath", "volume-label", "bind-nonrecursive", "bind-recursive"],
+  "publishes": {
+    "git": ["push", "send-pack"], "npm": ["publish", "unpublish", "deprecate"], "pnpm": ["publish"], "yarn": ["publish"],
+    "bun": ["publish"], "npx": ["publish"], "cargo": ["publish", "yank"], "mvn": ["deploy"], "mvnw": ["deploy"], "gradle": ["publish"],
+    "gradlew": ["publish"], "poetry": ["publish"], "uv": ["publish"], "twine": ["upload"], "gem": ["push"],
+    "dotnet": ["push"], "docker": ["push"], "terraform": ["apply", "destroy", "import"],
+    "tofu": ["apply", "destroy", "import"], "kubectl": ["*"], "helm": ["*"], "aws": ["*"], "aws-cli": ["*"],
+    "az": ["*"], "azure-cli": ["*"], "gcloud": ["*"], "gsutil": ["*"], "cloud-sdk": ["*"], "google-cloud-cli": ["*"],
+    "gh": ["*"], "glab": ["*"], "ssh": ["*"], "scp": ["*"], "sftp": ["*"], "rclone": ["*"]
+  }
+}

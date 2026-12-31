@@ -99,8 +99,9 @@ def list_all(side, clones, bases, by, asked=()):
     return 'none' if not data['tests'] else 'too-long' if long else 'some', data
 
 
-def prove(side, clones, names, through):
-    """Runs the tests named; through(clone): what runs each. {passed, failed, barred, survived,
+def prove(side, clones, names, through, allowed=(), by_record=None):
+    """Runs the tests named; through(clone): what runs each; by_record(clone): what runs the allowed ones, which a
+    protection barred and the person said yes to. {passed, failed, barred, survived,
     waiting, suites, not-mutated}, as diff-proof.py."""
     found = {name: [] for name in ('passed', 'failed', 'barred', 'survived', 'waiting', 'suites', 'not-mutated')}
     for clone in clones:
@@ -108,6 +109,8 @@ def prove(side, clones, names, through):
         if not mine:
             continue
         line = [sys.executable, '-I', '-B', PROOF, '--repo', clone, '--data', side.data, '--through', through(clone)]
+        for test in of_clone(clones, clone, allowed):
+            line += ['--allowed', test, '--through-allowed', by_record(clone)]
         done = subprocess.run(
             [*line, '--json', '--only', *mine], cwd=side.root, capture_output=True, text=True, check=False
         )

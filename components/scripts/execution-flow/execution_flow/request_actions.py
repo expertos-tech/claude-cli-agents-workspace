@@ -277,6 +277,12 @@ def leave_barred(_side, run):
     return result('left', unproven=sorted(set(names)))
 
 
+def keep_allowed(_side, run):
+    """The barred tests the person said yes to, which run as they are from now on (workspace-flow.py, by_record)."""
+    names = [*run['data'].get('allowed', []), *as_list(run['data']['allow'])]
+    return result('kept', allowed=sorted(set(names)))
+
+
 def has_life(side, run):
     """Whether the request has more than one step: each one with its review, its stop and its record."""
     name = run['data'].get('name')
@@ -519,6 +525,13 @@ def tests_barred(side, run):
     return not_barred(side, clones, given, as_list(run['data']['refusal'])) or not_passed(side, clones, others)
 
 
+def allowed_barred(_side, run):
+    """Only a test this step shows as barred is one the person may allow."""
+    barred = as_list(run['data'].get('barred', []))
+    others = [name for name in as_list(run['data']['allow']) if name not in barred]
+    return f'not a barred test of this step: {", ".join(others)}' if others else ''
+
+
 def clone_clean(_side, run):
     """Everything committed and pushed."""
     return '\n'.join(filter(None, map(not_clean, run['data']['clones'])))
@@ -590,6 +603,7 @@ ACTS = {
     'save-runner': save_runner,
     'save-proofs': save_proofs,
     'leave-barred': leave_barred,
+    'keep-allowed': keep_allowed,
     'find-failed': find_failed,
     'find-review': find_review,
     'find-copy': find_copy,
@@ -613,6 +627,7 @@ PROOFS = {
     'read-back': read_back,
     'tests-recorded': tests_recorded,
     'tests-barred': tests_barred,
+    'allowed-barred': allowed_barred,
     'runner-valid': runner_valid,
     'proofs-valid': proofs_valid,
     'clone-clean': clone_clean,

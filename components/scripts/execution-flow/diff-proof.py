@@ -13,6 +13,8 @@ Usage: diff-proof.py --repo <dir> --data <dir> --change-control <file> [--base <
   the first form makes the list (flow-tests.py list, with the same options), then runs it; the second runs only these
   tests of the last list
   --long   runs a list of more than 15 minutes, which the person allowed
+  --allowed <test>, --through-allowed <command>
+           a test a protection barred and the person said yes to, and what runs it in place of --through
 
 Answer, as JSON with --json:
   passed      [{test, seconds}]
@@ -129,7 +131,8 @@ def prove(options):
         if 'suite' in item:
             found['suites'].append(test)
             continue
-        done = call('run', options, '--through', options.through, '--', *shlex.split(test))
+        through = options.through_allowed if test in options.allowed else options.through
+        done = call('run', options, '--through', through, '--', *shlex.split(test))
         kind, said = proof.judge(options.repo, options.data, test, done)
         found[kind].append({'test': test, **said})
         if kind != 'passed':
@@ -170,6 +173,8 @@ def main():
     parser.add_argument('--project', default='')
     parser.add_argument('--by', default='')
     parser.add_argument('--through', default='')
+    parser.add_argument('--allowed', action='append', default=[])
+    parser.add_argument('--through-allowed', default='')
     parser.add_argument('--only', nargs='+', default=[])
     for name in ('--long', '--json'):
         parser.add_argument(name, action='store_true')

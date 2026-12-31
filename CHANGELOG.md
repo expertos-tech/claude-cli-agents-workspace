@@ -19,6 +19,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- Product: a test that runs in Docker and stays in the clone runs in the test step of `/request` and `/merge`, and
+  counts.
+- Product: a test a protection refuses becomes a question to the person, and with their yes the flow runs it. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-request` and `/caw-merge` run Docker commands in a work clone by the same rules.
+
 ## [0.47.7] - 2026-12-30
 
 ### Product

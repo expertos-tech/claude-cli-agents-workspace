@@ -1,4 +1,4 @@
-<!-- source: components/scripts/execution-flow/README.md sha256:de492f9c72b82f467351e59c2e467c7f52262e4413311b1ec547fb83ba97c9f3 -->
+<!-- source: components/scripts/execution-flow/README.md sha256:ff13342327e2c5ade24068bdc839271438ecb3447b4a056138ae8f49ef251e44 -->
 
 # execution-flow
 
@@ -91,9 +91,10 @@ sessão de volta quando termina. Um hook que falha não tem opinião: nunca trav
   e recusa uma mensagem fora do formato do workspace antes de o commit existir: depois de enviado, ele fica no
   histórico.
 - Um teste que uma proteção impediu de rodar (um hook, um guard, uma permissão) é `barred`, nunca failed: a sessão o
-  nomeia com a linha que o diz, o programa confere essa linha no que o teste imprimiu, e a pessoa decide. Em `/request`
-  ela pode seguir sem prova dele; o merge pede de novo e não entra nada sem ela. Uma execução da pessoa num terminal só
-  conta por `test <token> "<the test>"`, que a registra.
+  nomeia com a linha que o diz, o programa confere essa linha no que o teste imprimiu, e a pessoa decide. Com o
+  sim dela (`allowed`, só para um teste mostrado como barred), o próprio fluxo roda esse teste só pelo registro de
+  execução, e ele conta como qualquer outro. Em `/request` ela pode seguir sem prova dele; o merge pede de novo e não
+  entra nada sem ela. Uma execução da pessoa num terminal só conta por `test <token> "<the test>"`, que a registra.
 - Uma chamada prova uma mudança: `prove <token>`, sobre `diff-proof.py`, que também roda sozinho. Ele acha os testes,
   roda cada um ainda não provado neste conteúdo, guarda o resultado e responde o passo sozinho: a sessão lê só o que
   falhou, e por quê.
