@@ -114,7 +114,9 @@ Commands:
         qa and its tag in one atomic push per repository; the requests reached move to qa; the order spent.
   promote main <project>... [--lock <repo>=<command>]...
         Every logged version commit of main with its proof, its documents proven, each checked first, then published
-        with the close of the cycle in the same atomic push (qa and developer onto the new tip of the branch above);
+        with the close of the cycle in the same atomic push (qa and developer onto the new tip of the branch above,
+        the code of a fix made in the promotion merged into a branch that went on; one that conflicts leaves that
+        branch to a person, the production standing);
         the requests reached move to qa and main; the release of each tag made on GitHub, its notes the changelog's
         sections published (a repository not there, or a gh that fails: an attention line with the command to make
         it, the promotion stands); the order spent after the closing check.

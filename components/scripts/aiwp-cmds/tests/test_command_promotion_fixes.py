@@ -34,7 +34,7 @@ FIXED = CHANGELOG + '\n### Fixed\n\n- The rate is rounded.\n'
 # version of qa; only projects/acme goes to main.
 VERSION = """import os, subprocess, sys
 root, words = sys.argv[1], sys.argv[2:]
-src = words[1] if words[0] == 'commit' else root + '/projects/acme'
+src = words[1] if words[0] in ('commit', 'close') else root + '/projects/acme'
 named = [name for name in ('acme', 'beta') if {name, 'projects/' + name} & set(words)]
 def git(*args, data=None):
     done = subprocess.run(['git', '-C', src, *args], input=data, capture_output=True, text=True, check=True)
@@ -52,9 +52,17 @@ def released(base, text, tag):
 if words[0] == 'repos':
     print('\\n'.join('projects/' + name for name in named))
 elif words[:2] == ['plan', 'main']:
-    act = 'reuse' if main == qa else 'promote'
-    print('\\t'.join(['projects/acme', 'acme', 'selected', act, 'v1.1.0', '1.1.0', qa, 'v1.1.0-rc.1', main, 'yes', '-',
+    held = subprocess.run(['git', '-C', src, 'merge-base', '--is-ancestor', qa, dev], check=False).returncode == 0
+    act = 'promote' if main != qa else 'reuse' if held else 'done'
+    print('\\t'.join(['projects/acme', 'acme', 'selected', act, 'v1.1.0', '1.1.0', qa, 'v1.1.0-rc.1', main,
+                     'yes' if act == 'promote' else '-', '-',
                      '-', 'why']))
+elif words[0] == 'close':
+    base, final = words[2:4]
+    text = git('show', final + ':CHANGELOG.md') + '\\n'
+    blob = git('hash-object', '-w', '--stdin', data=text)
+    rest = [line for line in git('ls-tree', base).splitlines() if not line.endswith('\\tCHANGELOG.md')]
+    print(git('mktree', data='\\n'.join([*rest, '100644 blob ' + blob + '\\tCHANGELOG.md']) + '\\n'))
 elif words[0] == 'final':
     released(qa, git('show', qa + ':CHANGELOG.md').replace('[1.1.0-rc.1]', '[1.1.0]') + '\\n', 'v1.1.0')
 elif words[0] == 'plan':
@@ -261,6 +269,68 @@ class PromotionFixes(unittest.TestCase):
         self.cmds(0, 'promote', 'qa', 'acme')
         self.assertEqual([self.at(name) for name in ('developer', 'qa', 'v1.1.0-rc.2')], [made] * 3)
 
+    def production_ahead(self, rate):
+        """rc.1 in qa, developer with a new file and its own rate, and a production fixed in its release path."""
+        made = re.search(r'\b[0-9a-f]{40}\b', self.cmds(0, 'promote', 'qa', '--open', 'acme')).group()
+        self.cmds(0, 'prove', 'acme', made, '--untested')
+        self.cmds(0, 'promote', 'qa', 'acme')
+        git(self.src, 'fetch', '-q', 'origin')
+        git(self.src, 'switch', '-q', '--detach', 'origin/developer')
+        self.write(self.src, 'notes.txt', 'more\n')
+        self.write(self.src, 'rates.txt', f'rate={rate}\n')
+        ahead = self.commit(self.src, 'feat: notes')
+        git(self.src, 'push', '-q', 'origin', 'HEAD:developer')
+        made = re.search(r'\b[0-9a-f]{40}\b', self.cmds(0, 'promote', 'main', '--open', 'acme')).group()
+        path = os.path.join(self.root, self.cmds(0, 'promote', 'main', '--fix', 'acme').split('path: ')[-1].strip())
+        self.write(path, 'rates.txt', 'rate=3\n')
+        self.write(path, 'CHANGELOG.md', FIXED.replace('[1.1.0-rc.1]', '[1.1.0]'))
+        last = self.commit(path, 'fix: the rate')
+        self.cmds(0, 'prove', os.path.basename(os.path.dirname(path)), last, '--untested')
+        return ahead, last
+
+    def test_a_fix_of_the_production_reaches_a_developer_ahead(self):
+        """developer went on after the candidate: the close brings it the code of the fix, its own work kept."""
+        ahead, last = self.production_ahead(2)
+        self.assertIn('promotion done', self.cmds(0, 'promote', 'main', 'acme'))
+        self.assertEqual([self.at(name) for name in ('main', 'qa', 'v1.1.0')], [last] * 3)
+        self.assertEqual(git(self.remote, 'log', '-1', '--format=%P', 'developer'), f'{ahead} {last}')
+        self.assertEqual(git(self.remote, 'show', 'developer:rates.txt'), 'rate=3')
+        self.assertEqual(git(self.remote, 'show', 'developer:notes.txt'), 'more')
+        self.assertIn('- The rate is rounded.', git(self.remote, 'show', 'developer:CHANGELOG.md'))
+
+    def test_a_fix_of_the_production_that_conflicts_below(self):
+        """developer changed the same line: main and the tag are published, developer waits for a person, who is told
+        how; brought down, the same promotion ends."""
+        ahead, last = self.production_ahead(7)
+        said = self.cmds(1, 'promote', 'main', 'acme')
+        self.assertIn('conflicts with the work of a branch below', said)
+        self.assertIn('without a person: conflict in', said)
+        self.assertEqual([self.at(name) for name in ('main', 'v1.1.0', 'developer')], [last, last, ahead])
+        self.assertIn('v1.1.0 on GitHub', said)
+        self.assertIn('the closing check found what is pending', said)
+        self.assertIn('conflict', self.cmds(1, 'promote', 'main', 'acme'))
+        tree = os.path.join(self.top, 'person')
+        git(self.src, 'worktree', 'add', '-q', '--detach', tree, ahead)
+        subprocess.run(['git', '-C', tree, 'merge', '-q', last], capture_output=True, check=False)
+        self.write(tree, 'rates.txt', 'rate=8\n')
+        self.write(tree, 'CHANGELOG.md', FIXED.replace('[1.1.0-rc.1]', '[1.1.0]'))
+        merged = self.commit(tree, 'Merge the production into developer')
+        git(tree, 'push', '-q', 'origin', 'HEAD:developer')
+        self.assertIn('promotion done', self.cmds(0, 'promote', 'main', 'acme'))
+        self.assertEqual(self.at('developer'), merged)
+
+    def test_a_release_path_on_an_earlier_version_commit(self):
+        """developer moved while a fix was open: the promotion, --fix and prove name the path to discard."""
+        _made, work, _path = self.opened()
+        git(self.src, 'switch', '-q', 'developer')
+        self.write(self.src, 'notes.txt', 'more\n')
+        self.commit(self.src, 'feat: notes')
+        git(self.src, 'push', '-q', 'origin', 'developer')
+        self.cmds(0, 'promote', 'qa', '--open', 'acme')
+        for words in (('promote', 'qa', 'acme'), ('promote', 'qa', '--fix', 'acme'),
+                      ('prove', work, 'HEAD', '--untested')):  # fmt: skip
+            self.assertIn(f'close {work} --discard, then', self.cmds(1, *words))
+
     def test_a_fix_of_the_production(self):
         """A defect the document proof of main finds: the fix goes to main with the final tag, and
         down by the cycle close."""
@@ -337,6 +407,8 @@ class RootPromotionFixes(PromotionFixes):
     """promote qa and promote main of the root, each with a defect its proof finds fixed in its release path."""
 
     test_a_fix_is_proven_and_published = test_a_cancelled_fix_is_never_published = test_a_merge_is_no_fix = None
+    test_a_fix_of_the_production_reaches_a_developer_ahead = test_a_release_path_on_an_earlier_version_commit = None
+    test_a_fix_of_the_production_that_conflicts_below = None
     test_a_fix_of_the_production = test_the_other_repository_and_the_next_promotion = None
 
     def data(self):

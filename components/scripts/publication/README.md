@@ -68,7 +68,8 @@ input) with their version tags, and never rewrites what is published.
   the same atomic push, onto the new tip of the branch right above it (the one right under the last onto the final
   commit), by a fast-forward, a close commit whose tree the program prints, or the merge of a way down; a branch
   lower down whose commits a join holds without their code (its tip an ancestor of the final, not of the branch above
-  it as it was) gets a close commit, its tree the program's or its own; a program that fails stops before any push; a
+  it as it was) gets a close commit, its tree the program's or its own; the fixes the final holds over its version
+  commit are merged into the tip the program gets, so none is lost; a program that fails stops before any push; a
   branch whose close conflicts is left to a person, the rest published, exit 1; run again, `already closed`.
 - A repository with no remote (`"remote": null` in the flow): its local branches and tags are the published ones,
   named `local`; each ref is moved by its own `git update-ref`, a branch with its old value, a tag only when absent,

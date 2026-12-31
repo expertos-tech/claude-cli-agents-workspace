@@ -301,7 +301,9 @@ Inputs, the paths absolute:
                       closed: ...", exit 0. Without it, nothing changes
   --close-program <p> with --close: an executable, an absolute path, run as <p> <repo> <branch tip> <final> within
                       --timeout before anything moves; it prints the tree id of the close commit (exit 0), its stderr
-                      shown
+                      shown. When the final holds fixes made on its version commit, <branch tip> is a commit on the
+                      tip that has them merged in, the changelog left to the program; a fix that conflicts leaves the
+                      branch to a person, as a close that conflicts (git 2.40 or newer, only with such fixes)
   --down-program <p>  fix and down: an executable, an absolute path, that decides the version of each step of the way
                       down (each branch that gets a new tip, a step resolved with down --into --ref among them): after
                       the step's fast-forward or merge is made (by the drivers of --merge-config too) and before

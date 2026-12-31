@@ -447,6 +447,11 @@ final. From the top of the chain down, each branch below:
 | Holds work of its own, no program | The merge of `<onto>` a way down makes (`git merge-tree`, the drivers of `--merge-config` applied) | `branch <b> <old>..<new> (merge of <last>)` |
 | The merge conflicts | The branch is left as it is; the publication and every other close go in the push all the same; then the commands for a person (below), exit `1` | `pending: <b> cannot take <last> (<sha>) without a person: conflict in <paths>` |
 
+The fixes the final holds over its version commit (made inside the promotion) reach every branch: a fast-forward and a
+merge take them with the final, and before a close commit they are merged into the branch tip, their changes to the
+changelog left to the program; `<branch tip>` is then that commit. A fix that conflicts with the work of the branch
+leaves the branch to a person, as a merge that conflicts. This merge needs git 2.40 or newer.
+
 The program is run as `<program> <repo> <branch tip> <final>`, within `--timeout`, before anything moves; it prints the
 id of a tree of the repository on stdout (its stderr shown), exit `0`. What a close needs is named before anything
 moves: a program that fails (a lockfile or a file it asks for is missing) is refused, exit `1`, its output shown and

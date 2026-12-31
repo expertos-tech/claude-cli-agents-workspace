@@ -9,7 +9,10 @@ import contextlib
 import importlib.util
 import io
 import shutil
+import subprocess
+import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -20,6 +23,8 @@ fpr = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(fpr)
 fv, frf = fpr.fv, fpr.frf
 REPO_MAIN = fpr.RepoMain
+# A copy of workspace/ alone (the container of the product's checks) holds no components: those tests skip there.
+COMPONENT_SCRIPTS = SCRIPTS.parent.parent / 'components' / 'scripts'
 VERSIONS = {'candidate': 'vX.Y.Z-rc.N', 'final': 'vX.Y.Z', 'not_versions': []}
 
 RC_LOG = """# Changelog
@@ -620,6 +625,75 @@ class TestFiles(unittest.TestCase):
             found = REPO_MAIN('/w', 'projects/acme', 'acme', 'selected', 'origin', VERSIONS)
         self.assertEqual((found.dev, found.qa, found.main, found.repo), ('D', 'Q', None, '/w/projects/acme'))
         self.assertEqual(found.state()['why'], 'no main (the repo has not adopted the git flow)')
+
+
+@unittest.skipUnless(shutil.which('git') and COMPONENT_SCRIPTS.is_dir(), 'git and the components beside workspace/')
+class TestCloseWithFixes(unittest.TestCase):
+    """The cycle close of a production fixed inside its promotion, by the real close program of the product
+    (components/scripts/aiwp-cmds/aiwp-version.sh, which runs this script) and the component publication."""
+
+    def git(self, *words):
+        """A git call in the repository that must pass; returns its output."""
+        who = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com']
+        done = subprocess.run(['git', *who, '-C', self.repo, *words], capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip()
+
+    def commit(self, message, **files):
+        """Writes files (their dots as _) and commits; returns the commit."""
+        for name, text in files.items():
+            Path(self.repo, name.replace('_', '.')).write_text(text, encoding='utf-8')
+        self.git('add', '-A')
+        self.git('commit', '-qm', message)
+        return self.git('rev-parse', 'HEAD')
+
+    def test_qa_and_developer_take_the_code_and_the_entry(self):
+        """qa and developer went on after the candidate: both get the code of the fix, the final section with its
+        entry, and keep their own work and entries."""
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        root = Path(holder.name).resolve()
+        self.repo = str(root / 'projects' / 'acme' / 'billing-api')
+        Path(self.repo).mkdir(parents=True)
+        self.git('init', '-q', '-b', 'main')
+        old = self.commit('feat: rates', rates_txt='rate=1\n', CHANGELOG_md='# Changelog\n\n## [Unreleased]\n')
+        log = '# Changelog\n\n## [Unreleased]\n{}\n## [1.1.0{}] - 2026-12-01\n\n### Added\n\n- Rates.\n'
+        candidate = self.commit('chore(release): v1.1.0-rc.1', rates_txt='rate=2\n',
+                                CHANGELOG_md=log.format('', '-rc.1'))  # fmt: skip
+        self.git('tag', 'v1.1.0-rc.1')
+        self.commit('chore(release): v1.1.0', CHANGELOG_md=log.format('', ''))
+        final = self.commit('fix: the rate', rates_txt='rate=3\n',
+                            CHANGELOG_md=log.format('', '') + '\n### Fixed\n\n- The rate is rounded.\n')  # fmt: skip
+        self.git('switch', '-q', '--detach', candidate)
+        entry = '\n### Added\n\n- Later work.\n'
+        qa = self.commit('feat: later', later_txt='l\n', CHANGELOG_md=log.format(entry, '-rc.1'))
+        developer = self.commit('feat: more', more_txt='m\n')
+        here = COMPONENT_SCRIPTS / 'aiwp-cmds' / 'aiwp-version.sh'
+        words = ['bash', here, '--root', root, '--remote', 'origin', '--repos-base', 'projects', '--release-tests',
+                 root / 'tests', '--release-plan', SCRIPTS / 'flow-promote.py', '--production',
+                 SCRIPTS / 'flow-production.py', '--projects', SCRIPTS / 'flow-projects.py', '--git-flow',
+                 SCRIPTS / 'git-flow.py', '--projects-lib', SCRIPTS / 'lib' / 'projects.sh', 'close']  # fmt: skip
+        program = root / 'close.sh'
+        program.write_text(f'#!/bin/sh\nexec {" ".join(map(str, words))} "$1" "$2" "$3" 1.1.0 2026-12-05 -\n')
+        program.chmod(0o755)
+        with mock.patch.object(sys, 'path', [str(COMPONENT_SCRIPTS), *sys.path]):
+            close = importlib.import_module('publication.close')
+        flow = {'branches': ['developer', 'qa', 'main'], 'changelog': 'CHANGELOG.md', 'tags': {}}
+        tips = {'developer': developer, 'qa': qa, 'main': final}
+        names = {f'GIT_{who}_{what}': value for who in ('AUTHOR', 'COMMITTER')
+                 for what, value in (('NAME', 'Test'), ('EMAIL', 'test@example.com'))}  # fmt: skip
+        args = types.SimpleNamespace(repo=self.repo, ref=final, close_program=str(program), timeout=60)
+        with mock.patch.dict('os.environ', names):
+            moves, conflicts = close.close_moves(args, flow, dict(tips, main=old), tips, final, None)
+        self.assertEqual((conflicts, [move[0] for move in moves]), ([], ['qa', 'developer']))
+        for _name, tip, new, _how in moves:
+            self.assertEqual(self.git('show', f'{new}:rates.txt'), 'rate=3')
+            self.assertEqual(self.git('show', f'{new}:later.txt'), 'l')
+            text = self.git('show', f'{new}:CHANGELOG.md')
+            self.assertIn('## [1.1.0] - 2026-12-01', text)
+            self.assertIn('- The rate is rounded.', text)
+            self.assertIn('- Later work.', text)
+            self.assertEqual(self.git('rev-parse', f'{new}^1'), tip)
 
 
 class TestPlanCommand(unittest.TestCase):

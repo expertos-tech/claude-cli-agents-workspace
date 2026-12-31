@@ -96,6 +96,90 @@ run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --clos
 rc_is 0
 has "already closed"
 
+CASE='close-commit-takes-the-fixes-of-the-version-commit'
+production_ready close-fixes
+change later.txt l "feat: developer moves on"
+g push -q origin developer
+dev_before="$(remote_sha developer)"
+g switch -q release
+printf 'rate=9\n' >"$R/rates.txt"
+printf '\n- The rate is rounded.\n' >>"$R/CHANGELOG.md"
+g add -A
+g commit -qm "fix: the rate"
+last="$(g rev-parse HEAD)"
+prove "$last" origin/main
+g switch -q developer
+CP="$D/close-tree.sh"
+printf '#!/bin/sh\ngit -C "$1" rev-parse "$2^{tree}"\n' >"$CP"
+chmod +x "$CP"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$last" --close --close-program "$CP"
+rc_is 0
+has "closing check: passed"
+dev="$(remote_sha developer)"
+same "$(git -C "$O" rev-parse "$dev^1") $(git -C "$O" rev-parse "$dev^2")" "$dev_before $last" "the close's parents"
+same "$(git -C "$O" show "$dev:rates.txt")" "rate=9" "the fix in developer"
+same "$(git -C "$O" show "$dev:later.txt")" "l" "developer's work kept"
+same "$(git -C "$O" rev-parse "$dev:CHANGELOG.md")" "$(git -C "$O" rev-parse "$dev_before:CHANGELOG.md")" \
+  "the changelog left to the program"
+
+CASE='close-commit-fixes-reach-qa-ahead'
+past_version close-fixes-past
+g switch -q --detach "$vc"
+change rates.txt rate=9 "fix: the rate"
+last="$(g rev-parse HEAD)"
+g switch -q developer
+prove "$last" origin/main
+CP="$D/close-tree.sh"
+printf '#!/bin/sh\ngit -C "$1" rev-parse "$2^{tree}"\n' >"$CP"
+chmod +x "$CP"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$last" --close --close-program "$CP"
+rc_is 0
+has "closing check: passed"
+for name in qa developer; do same "$(git -C "$O" show "$name:rates.txt")" "rate=9" "the fix in $name"; done
+
+CASE='close-commit-a-fix-that-conflicts-waits-for-a-person'
+production_ready close-fixes-conflict
+change rates.txt rate=5 "feat: developer moves the rate"
+g push -q origin developer
+dev_before="$(remote_sha developer)"
+g switch -q release
+change rates.txt rate=9 "fix: the rate"
+last="$(g rev-parse HEAD)"
+prove "$last" origin/main
+g switch -q developer
+CP="$D/close-tree.sh"
+printf '#!/bin/sh\ngit -C "$1" rev-parse "$2^{tree}"\n' >"$CP"
+chmod +x "$CP"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$last" --close --close-program "$CP"
+rc_is 1
+has "pending: developer cannot take main (${last:0:7}) without a person: conflict in rates.txt"
+has "next: the close of developer waits for a person"
+same "$(remote_sha main)" "$last" "main"
+same "$(remote_sha developer)" "$dev_before" "developer moved"
+
+CASE='close-commit-fixes-of-a-main-merged-by-a-squash'
+production_ready close-fixes-squash
+change later.txt l "feat: developer moves on"
+g push -q origin developer
+g switch -q release
+change rates.txt rate=9 "fix: the rate"
+last="$(g rev-parse HEAD)"
+prove "$last" origin/main
+g switch -q developer
+CP="$D/close-tree.sh"
+printf '#!/bin/sh\ngit -C "$1" rev-parse "$2^{tree}"\n' >"$CP"
+chmod +x "$CP"
+protect main
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$last" --close --close-program "$CP" --pull-request "$PR"
+rc_is 0
+squash promote-main/v1.1.0 main
+g fetch -q origin
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$last" --close --close-program "$CP" --pull-request "$PR"
+rc_is 0
+has "closing check: passed"
+for name in qa developer; do same "$(git -C "$O" show "$name:rates.txt")" "rate=9" "the fix in $name"; done
+same "$(git -C "$O" show developer:later.txt)" "l" "developer's work kept"
+
 CASE='close-merge-without-program'
 production_ready close-merge
 change later.txt l "feat: developer moves on"

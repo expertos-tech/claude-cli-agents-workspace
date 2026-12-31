@@ -11,19 +11,22 @@ Alone:
     left = close_pending('/srv/acme', flow, after, final)   # the ways down a close leaves
 """
 
+import os
 import re
 import sys
+import tempfile
 
 from .closing_check import closing
-from .common import Refused, ancestor, commits, count, git, network, short, tree_of
+from .common import Refused, ancestor, commits, count, git, network, resolve, short, tree_of
 from .descent import held_down
 from .ending import close_conflict_lines, steps, summary
 from .log import logged
-from .merges import Quarantine, merge, took
+from .merges import Quarantine, merge, merge_tree, took
 from .order import order_by, order_spend
 from .proofs import command
 from .publishing import PENDING, publish
 from .pull import route_of
+from .version_commit import release_chain
 from .waydown import ANY_EXIT, forced
 
 
@@ -94,11 +97,15 @@ def close_moves(args, flow, before, after, final, env):
     merge that conflicts leaves that branch as it is and the close goes on below it. A branch below the one right
     under the last whose tip is an ancestor of final but not of the branch above as it was before: a join holds its
     commits without their code (a merge that took the tip as a parent and kept another tree), so it gets the close
-    commit, its tree the program's, or with no program the tip's. Returns the updates (branch, old, new, how) and the
+    commit, its tree the program's, or with no program the tip's. The fixes a promotion made on the version commit of
+    final (of --ref) come into that tree first (with_fixes), so the program runs on them; a conflict there is one of
+    the close. Returns the updates (branch, old, new, how) and the
     conflicts, from the top, each {branch, tip, from, sha, paths}."""
     repo, chain = args.repo, flow['branches']
     last, updates, conflicts = chain[-1], [], []
     onto = final
+    # A pull request into the last branch leaves a commit of its own there (final): the fixes are read from --ref.
+    published = final if args.ref is None else resolve(repo, args.ref, '--ref')
     for i in range(len(chain) - 2, -1, -1):
         name = chain[i]
         tip = after[name]
@@ -114,7 +121,12 @@ def close_moves(args, flow, before, after, final, env):
         joined = not under_before and ancestor(repo, tip, final, env)
         message = f"Merge branch '{last}' into {name}"
         if args.close_program or joined:
-            tree = close_tree(args, name, tip, final, env) if args.close_program else tree_of(repo, tip, env)
+            fixed, paths = with_fixes(repo, flow, tip, published, env)
+            if fixed is None:
+                conflicts.append({'branch': name, 'tip': tip, 'from': last, 'sha': onto, 'paths': paths})
+                onto = final
+                continue
+            tree = close_tree(args, name, fixed, final, env) if args.close_program else tree_of(repo, fixed, env)
             new = git(repo, 'commit-tree', tree, '-p', tip, '-p', onto, '-m', message, env=env).stdout.strip()
             how = f'close of {last}: a join holds its commits without their code' if joined else f'close of {last}'
             updates.append((name, tip, new, how))
@@ -128,6 +140,37 @@ def close_moves(args, flow, before, after, final, env):
         updates.append((name, tip, new, f'merge of {last}'))
         onto = new
     return updates, conflicts
+
+
+def with_fixes(repo, flow, tip, final, env):
+    """The tip a close commit is made from, with the fixes final holds over its version commit (release_chain) and the
+    tip does not: their changes merged into it, but those of the changelog, which the close program writes. Returns
+    (a commit on the tip, the tip itself with no such fix; []), or (None, the conflicting paths)."""
+    made, fixes = release_chain(repo, final)
+    chain = [made, *fixes]
+    base = next((sha for sha in reversed(chain) if ancestor(repo, sha, tip, env)), made)
+    if base == chain[-1]:
+        return tip, []
+    ours = without_changelog(repo, base, final, flow['changelog'], env)
+    done = merge_tree(repo, tip, final, f'--merge-base={ours}', '--name-only', '--no-messages', env=env)
+    lines = done.stdout.splitlines()
+    if done.returncode == 1:
+        return None, sorted({line for line in lines[1:] if line})
+    message = f'The fixes of {short(final)}'
+    return git(repo, 'commit-tree', lines[0], '-p', tip, '-m', message, env=env).stdout.strip(), []
+
+
+def without_changelog(repo, base, final, changelog, env):
+    """A commit of the tree of base with the changelog of final, so a merge from it sees no change of the changelog."""
+    entry = git(repo, 'ls-tree', final, '--', changelog, env=env).stdout.split()
+    if not entry:
+        return base
+    with tempfile.TemporaryDirectory(prefix='publication-index-') as folder:
+        own = dict(os.environ if env is None else env, GIT_INDEX_FILE=os.path.join(folder, 'index'))
+        git(repo, 'read-tree', base, env=own)
+        git(repo, 'update-index', '--add', '--cacheinfo', f'{entry[0]},{entry[2]},{changelog}', env=own)
+        tree = git(repo, 'write-tree', env=own).stdout.strip()
+    return git(repo, 'commit-tree', tree, '-p', base, '-m', 'the changelog of the close', env=env).stdout.strip()
 
 
 def close_tree(args, name, tip, final, env):

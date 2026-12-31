@@ -98,6 +98,17 @@ def fix_entry(ctx, target, path):
     return None
 
 
+def on_version(ctx, target, path, entry, made):
+    """Refuses a release path whose commits are not on made, the version commit of this promotion (developer or the
+    candidate moved since it was opened, so --open made another): its fix is made again on the new one."""
+    if made and git(entry['path'], 'merge-base', '--is-ancestor', made, 'HEAD').returncode == 0:
+        return
+    work = os.path.basename(os.path.dirname(entry['path']))
+    refuse(f'the release path {work} of {path} is on an earlier version commit, not on {made[:12]}, the one of this '
+           f'promotion: {ctx.command} close {work} --discard, then {ctx.command} promote {target} --fix {path} and the '
+           'fix again there; nothing moved')  # fmt: skip
+
+
 def standing(ctx, src, path, target, commit):
     """The commit a promotion publishes for a repository, of the newest one its log holds: that commit, when its
     release path is open at it, or when it is the version commit alone; the version commit under it, when the release
@@ -106,6 +117,7 @@ def standing(ctx, src, path, target, commit):
     entry = fix_entry(ctx, target, path)
     if entry is None:
         return version_under(src, commit)
+    on_version(ctx, target, path, entry, version_under(src, commit))
     head = rev(entry['path'], 'HEAD')
     work = os.path.basename(os.path.dirname(entry['path']))
     if entry.get('uncommitted'):
@@ -141,6 +153,8 @@ def fix_open(ctx, target, path):
                    'nothing created')  # fmt: skip
     there = fix_entry(ctx, target, path)
     work = os.path.basename(os.path.dirname(there['path'])) if there else ''
+    if there:
+        on_version(ctx, target, path, there, made)
     if there is None:
         work = f'{today(ctx.clock)}-promote-{target}-{slug(path)}'
         if os.path.isdir(os.path.join(ctx.profile.works, work)):
@@ -208,7 +222,10 @@ def fix_ready(ctx, work, sha):
         refuse(f'the repository of {ctx.shown(path)} is not in its record; nothing proven')
     log, made = ctx.log(os.path.realpath(src), target), version_under(path, head)
     last = newest_version(log)
-    if last is None or version_under(os.path.realpath(src), last['sha']) != made:
+    asked = version_under(os.path.realpath(src), last['sha']) if last else ''
+    if asked:
+        on_version(ctx, target, os.path.relpath(src, ctx.root), entry, asked)
+    if asked != made:
         refuse(f'{head[:12]} is not fixes in one line (no merge) on the version commit of {work}; nothing proven')
     if head != made:
         changelog_entries(path, [ctx.publication['flow']['changelog']], made, head, 'proven')

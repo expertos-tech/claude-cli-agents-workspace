@@ -25,6 +25,9 @@ from release_log import DUE, main_version_logged, merged_ref, proven
 from release_programs import close_program, documents, lock_commands, merge_config
 from release_steps import left_pending, publish_step, release_requests, resumes
 
+# The line of a publication whose close of a branch conflicts: the branch is left to a person, the rest published.
+CLOSE_LEFT = 'next: the close of '
+
 
 def program_open_main(ctx, argv, projects, pins, given):
     """promote main --open <project>... [--rc <repo>=<tag>]... [--lock <repo>=<command>]...: the version commit of main
@@ -233,6 +236,11 @@ def production_dry_runs(ctx, publish, locks):
         code, out, err = captured(ctx.pub(*words[path], '--dry-run'))
         if code != 0 and resumes(out + err, words[path], 'main'):
             code = 0
+        if code == 1 and CLOSE_LEFT in out and 'error: ' not in err:
+            print(f'attention: {path}: a fix of this production conflicts with the work of a branch below: main and '
+                  f'{tag} are published, and the cycle close of that branch waits for a person (above, once published)',
+                  file=sys.stderr)  # fmt: skip
+            code = 0
         if code != 0 or ctx.dry_run:
             sys.stdout.write(out)
             sys.stderr.write(err)
@@ -243,10 +251,14 @@ def production_dry_runs(ctx, publish, locks):
 
 def production_publications(ctx, publish, words, held):
     """Each version commit published in order, the last one with the session's order (held, a list, notes it): None
-    when all are; 1 when one left pull requests open (left_pending); refused when one stops."""
+    when all are; 1 when one left pull requests open (left_pending); refused when one stops. One published but for the
+    close of a branch that conflicts goes on: its main and its tag stand, and the closing check names the branch."""
     for number, (path, *_rest) in enumerate(publish, 1):
+        said = []
         code, pending = publish_step(ctx, ctx.pub(*words[path], '--follow-local'), 'main', number == len(publish),
-                                     held=held)  # fmt: skip
+                                     held=held, seen=said)  # fmt: skip
+        if code != 0 and any(line.startswith(CLOSE_LEFT) for line in said):
+            continue
         if code == 0 and pending:
             return left_pending('promotion to main')
         if code != 0:
