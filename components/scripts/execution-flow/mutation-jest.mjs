@@ -1,7 +1,8 @@
 // A plugin of Stryker for jest (execution_flow/mutation.py copies this file beside run.mjs): each error runs only the
 // test files given, where Stryker runs every test file that reaches the code: one of them that cannot load would hide
-// what the tests given say.
+// what the tests given say. And jest takes them as paths, not as patterns: app/[id]/page.test.js is no pattern of itself.
 import { JestTestRunner } from './node_modules/@stryker-mutator/jest-runner/dist/src/jest-test-runner.js';
+import { JestWrapper } from './node_modules/@stryker-mutator/jest-runner/dist/src/utils/jest-wrapper.js';
 
 const { mutantRun, run } = JestTestRunner.prototype;
 JestTestRunner.prototype.mutantRun = function (options) {
@@ -11,6 +12,11 @@ JestTestRunner.prototype.mutantRun = function (options) {
 };
 JestTestRunner.prototype.run = function (settings) {
   return run.call(this, this.given ? { ...settings, testFiles: this.given } : settings);
+};
+
+const { runCLI } = JestWrapper.prototype;
+JestWrapper.prototype.runCLI = function (argv, ...others) {
+  return runCLI.call(this, argv.findRelatedTests ? argv : { ...argv, runTestsByPath: true }, ...others);
 };
 
 export const strykerPlugins = [];

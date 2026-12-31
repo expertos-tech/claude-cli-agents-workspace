@@ -237,14 +237,16 @@ class List(unittest.TestCase):
         """The program of what passed, or of another part of an answer."""
         return [(item['test'].split() + [''] * 3)[3] for item in found[kind]]
 
-    def errors(self, tool=ERRORS, each=False):
+    def errors(self, tool=ERRORS, each=False, own=None):
         """The options of a merge of that project, with a tool that puts errors in its code; each: an error runs every
-        test file of its run, one after the other."""
+        test file of its run, one after the other; own: the runner of tests of the tool itself."""
         self.shop()
         more = cases('errors_put_in_a_kind_of_project')
         more['mutation']['run'] = more['mutation']['run'].replace('{tool}', f'python3 {tool}')
         if each:
             more['test'][0]['mutation'] = {'stops': cases('every_test_of_a_run')}
+        if own:
+            more['test'][0]['mutation']['options'] = {'testRunner': own}
         kind = {**cases('a_kind_of_project'), 'lint': [], **more}
         return '--change-control', CONTROL, *self.config({'kinds': [kind], 'tools': {'shop': 'env -C {root}'}})
 
@@ -333,6 +335,14 @@ class List(unittest.TestCase):
         self.assertEqual(self.errors_in(*merge, '--base', first), [])
         files = ['freight/price.py', 'freight/tests/test_price.py']
         self.assertEqual(self.errors_in(*merge, '--base', base), [(files, ['price.py:2-2', 'price.py:5-6'])])
+
+    def test_a_runner_of_the_tool_that_breaks_gives_way_to_the_command(self):
+        """The invented tool has no runner of its own: the errors are put again, and the one no test sees is said."""
+        merge = (*self.errors(each=True, own='jest'), '--by', 'merge')
+        self.write('freight/price.py', 'def price(n):\n    n = n + 0\n    return 5 * n * 2\n')
+        found = self.prove(*merge, code=1)
+        self.assertEqual([one['say'][:18] for one in found['survived'][0]['survivors']], ['freight/price.py:2'])
+        self.assertEqual(found['not-mutated'], [])
 
     def test_a_tool_that_breaks_holds_no_work(self):
         """It says nothing of the tests: the files that got no error are said, as the ones over the limit are."""
@@ -551,6 +561,10 @@ class KindsOfProject(unittest.TestCase):
                     [item['test'][: len(one)] for item, one in zip(items, commands, strict=True)], commands
                 )
                 given = items[-1].get('options', {}) if items else {}
+                own = given.get('testRunner', 'command') != 'command'
+                again = items[-1].get('again', {}) if items else {}
+                self.assertEqual(again.get('testRunner'), 'command' if own else None)
+                self.assertEqual([again.get('mutate'), 'testFiles' in again], [given['mutate'] if own else None, False])
                 self.assertEqual({key: given.get(key) for key in options}, options)
                 self.assertEqual(said, left)
 
@@ -599,10 +613,16 @@ class KindsOfProject(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('node'), 'no node on this machine')
     def test_an_error_in_jest_runs_only_the_test_files_given(self):
-        """And no name when it is on before they load: it may change the names of the tests."""
+        """By their paths, and with no name when it is on before they load: it may change the names of the tests."""
         runner = (
+            "import { JestWrapper } from './utils/jest-wrapper.js';\n"
             'export class JestTestRunner {\n'
-            '  run(settings) { return settings; }\n'
+            '  run(settings) {\n'
+            '    const { testFiles, fileNamesUnderTest: near } = settings;\n'
+            '    const given = { _: testFiles ?? near, findRelatedTests: !testFiles };\n'
+            '    const { runTestsByPath } = new JestWrapper().runCLI(given);\n'
+            '    return { ...settings, runTestsByPath };\n'
+            '  }\n'
             "  mutantRun({ testFilter }) { return this.run({ fileNamesUnderTest: ['a.js'], names: testFilter }); }\n"
             '}\n'
         )
@@ -612,16 +632,20 @@ class KindsOfProject(unittest.TestCase):
             "const given = [{ mutantActivation: 'static', testFilter: files, testFiles: files },\n"
             "  { mutantActivation: 'runtime', testFilter: ['a fee'], testFiles: files }];\n"
             'const runs = given.map((options) => new JestTestRunner().mutantRun(options));\n'
-            "console.log(JSON.stringify([...runs, new JestTestRunner().run({ testFiles: ['first run'] })]));\n"
+            "const others = [{ testFiles: ['first run'] }, { fileNamesUnderTest: ['none given'] }];\n"
+            'console.log(JSON.stringify([...runs, ...others.map((one) => new JestTestRunner().run(one))]));\n'
         )
+        wrapper = 'export class JestWrapper { runCLI(argv) { return argv; } }'
         files = (
             self.PLANNER,
             ('core/bin/stryker.js', starts),
             ('jest-runner/package.json', '{ "type": "module" }'),
             ('jest-runner/dist/src/jest-test-runner.js', runner),
+            ('jest-runner/dist/src/utils/jest-wrapper.js', wrapper),
         )
-        each = {'fileNamesUnderTest': ['a.js'], 'testFiles': ['a.test.js']}
-        self.assertEqual(self.started(*files), [each, {**each, 'names': ['a fee']}, {'testFiles': ['first run']}])
+        each = {'fileNamesUnderTest': ['a.js'], 'testFiles': ['a.test.js'], 'runTestsByPath': True}
+        others = [{'testFiles': ['first run'], 'runTestsByPath': True}, {'fileNamesUnderTest': ['none given']}]
+        self.assertEqual(self.started(*files), [each, {**each, 'names': ['a fee']}, *others])
 
     def test_two_tools_in_one_folder_are_installed_in_turn(self):
         """The tests of a project by the runner of Node and by vitest: each install adds to the same folder."""

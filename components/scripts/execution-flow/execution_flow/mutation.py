@@ -99,8 +99,9 @@ def characters(text, first, last):
 
 
 def _named(path):
-    """A path as a pattern that is only it: a bracket of its name is none of the pattern."""
-    return ESCAPED.sub('?', path)
+    """A path as a pattern of Stryker that is only it: a bracket of its name is none of the pattern. Each one in a class
+    of its own, since Stryker takes no lines with a pattern."""
+    return ESCAPED.sub(lambda found: '?' if found[0] == '!' else f'[{found[0]}]', path)
 
 
 def _cut(files, most):
@@ -184,12 +185,12 @@ def items_of(known, tests, lines, read, seen=None):
         }
         inside = {name: os.path.relpath(path, root or '.') for name, path in kept.items()}
         if tool['changed'] == 'lines':
-            more = {'jsonReporter': {'fileName': inside['report']}, 'tempDirName': inside['leaves']}
-            if tool['options'].get('testRunner', 'command') == 'command':
-                text = tool.get('stops', line['run'])
-                more['commandRunner'] = {'command': known.fill(text, manifest, sorted(its_tests))}
-            else:
-                more['testFiles'] = [_named(os.path.relpath(test, root or '.')) for test in sorted(its_tests)]
+            both = {'jsonReporter': {'fileName': inside['report']}, 'tempDirName': inside['leaves']}
+            text = known.fill(tool.get('stops', line['run']), manifest, sorted(its_tests))
+            more = {**both, 'commandRunner': {'command': text}}
+            if tool['options'].get('testRunner', 'command') != 'command':
+                item['again'] = {**kind['mutation']['options'], 'mutate': named, **more}
+                more = {**both, 'testFiles': [_named(os.path.relpath(test, root or '.')) for test in sorted(its_tests)]}
         else:
             each = (known.fill(line['names'], manifest, [test]) for test in sorted(its_tests))
             more = {'project': os.path.basename(project), 'test-case-filter': '|'.join(each)}
@@ -253,7 +254,7 @@ def _spans(files, project, read):
     for path in files:
         text = read(path)
         spans = (f'{{{"..".join(map(str, characters(text, first, last)))}}}' for first, last in ranges(files[path]))
-        inside = _named(os.path.relpath(path, os.path.dirname(project) or '.'))
+        inside = ESCAPED.sub('?', os.path.relpath(path, os.path.dirname(project) or '.'))
         found.append(f'**/{inside}{"".join(spans)}')
     return found
 
@@ -271,6 +272,14 @@ def prepare(repo, item):
     # Stryker ends its tests by ps, which a small image does not have
     for name, there in HELPERS.items():
         shutil.copy(os.path.join(HERE, name), os.path.join(os.path.dirname(path), there))
+
+
+def by_command(repo, item):
+    """This item with its errors by the command of the tests, when the tool's own runner of them gave no report (a test
+    with an environment of its own, one it does not find); None with a report, or with no other way."""
+    if 'again' not in item or os.path.exists(os.path.join(repo, item['report'])):
+        return None
+    return {**item, 'options': item['again']}
 
 
 def clean(repo, item):

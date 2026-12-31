@@ -461,6 +461,11 @@ def run(options):
         code = 1
     more, found = {}, None
     if errors:
+        other = None if refused(output) else mutation.by_command(options.repo, errors)
+        if other:
+            print('flow-tests: no report: the errors are put again, each with the command of the tests', flush=True)
+            mutation.prepare(options.repo, other)
+            code = shown(line, None if options.through else options.repo, output)
         mutation.clean(options.repo, errors)
         more, code, found = seen_by(options, errors, output, code)
     seconds = round(time.monotonic() - start, 1)
@@ -486,6 +491,11 @@ def run(options):
     return code
 
 
+def refused(output):
+    """Whether a protection refused what printed this."""
+    return any(any_of(LISTS['refusals']).search(line) for line in proof.lines_of(output))
+
+
 def seen_by(options, item, output, code):
     """(what a run of errors leaves in its record, its exit code: 1 with one that no test saw and nobody answered, the
     errors that survived; None when the tool broke). A tool that breaks says nothing of the tests: it holds no work, and
@@ -493,7 +503,7 @@ def seen_by(options, item, output, code):
     try:
         found, put = mutation.survivors(options.repo, item)
     except mutation.BrokenTool as error:
-        if any(any_of(LISTS['refusals']).search(line) for line in proof.lines_of(output)):
+        if refused(output):
             return {}, code or 1, None
         why = proof.why_failed(proof.lines_of(output)) or str(error)
         print(f'flow-tests: the tool that puts errors in the code broke: {why}', file=sys.stderr)
