@@ -15,7 +15,8 @@ Each error runs only the tests that reach its line, up to the first that fails. 
   install, makes  the tool with the runner of that test tool, which knows the tests that reach each line
   options         what is in the file it reads because of that runner
   stops           with no such runner, the command that runs all the tests of the file, up to the first that fails
-  apart           what a test has when it starts the code in another process, where no runner sees the lines: then stops
+  apart           what a test, or a file it imports, has when it starts the code in another process, where no runner
+                  sees the lines: then stops
 
 A survivor needs an answer: a better test, seen when it runs again, or why it does not matter, kept by its id.
 
@@ -127,7 +128,7 @@ def items_of(known, tests, lines, read):
     for (at, number, manifest, project), files, its_tests in groups.values():
         kind = known.config['kinds'][at]
         line, root = kind['test'][number], os.path.dirname(manifest)
-        tool = tool_of(kind, line, [known.read(test) or '' for test in sorted(its_tests)])
+        tool = tool_of(kind, line, _texts(known, its_tests, files))
         files, over = _cut(files, tool['mostLines'])
         left += over
         named = _lines(files, root) if tool['changed'] == 'lines' else _spans(files, project, read)
@@ -168,6 +169,17 @@ def items_of(known, tests, lines, read):
         item.update(kept, options=options if tool['changed'] == 'lines' else {'stryker-config': options})
         items.append(item)
     return [*installs.values(), *items], missing, left
+
+
+def _texts(known, tests, sources):
+    """What these tests say, and the files each one imports, one level, but the ones that get the errors."""
+    texts, imported = [known.read(test) or '' for test in sorted(tests)], set()
+    for test, text in zip(sorted(tests), texts, strict=True):
+        for name in re.findall(LISTS['imports'], text):
+            path = os.path.normpath(os.path.join(os.path.dirname(test), name))
+            imported |= {path, os.path.splitext(path)[0], os.path.join(path, 'index')}
+    named = (path for path in known.files if path in imported or os.path.splitext(path)[0] in imported)
+    return [*texts, *(known.read(path) or '' for path in named if path not in sources)]
 
 
 def tool_of(kind, line, texts):

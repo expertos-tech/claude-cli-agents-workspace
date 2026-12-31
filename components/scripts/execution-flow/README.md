@@ -108,13 +108,13 @@ a command works in the background: Claude Code calls the session back when it en
 - A merge also asks whether the tests are worth something. After they pass, the same call puts small errors in the lines
   of the code that changed, one at a time (Stryker, in a folder git ignores, never a dependency of the project), and
   runs the tests of those files. With vitest, jest and .NET, each error runs only the tests that reach its line; with
-  the runner of Node, `ng test`, or a test that starts the code in another process, nothing tells which ones do, and
-  all the tests of the file run. Either way it stops at the first test that fails, but in jest (see below). Each line
-  of test says how (`tests-config.json`, its `mutation`). `config.json` says who asks for it (`mutation`, `by`), never
-  the session. An error no test fails with survived, and nothing enters while one has no answer: a better test, proven
-  when the errors are put again, or why it does not matter, which the reviewer judges and is never asked again. There
-  is no score to reach: some errors change nothing anyone can see. The gate asks for it too. A tool that breaks holds
-  no work, and is said.
+  the runner of Node, `ng test`, or a test that starts the code in another process, nothing tells which ones do, and all
+  the tests of the file run. Either way it stops at the first test that fails, but in jest and Karma (see below). Each
+  line of test says how (`tests-config.json`, its `mutation`). `config.json` says who asks for it (`mutation`, `by`),
+  never the session. An error no test fails with survived, and nothing enters while one has no answer: a better test,
+  proven when the errors are put again, or why it does not matter, which the reviewer judges and is never asked again.
+  There is no score to reach: some errors change nothing anyone can see. The gate asks for it too. A tool that breaks
+  holds no work, and is said.
 - A run that finds no test to run proves nothing: it is a failure, whatever its exit code.
 - The test of a file is found in this order: where its language says it is (`tests-config.json`), the ones
   change-control names, the ones that use it or, with none, those of the files that use it, one level only. The project
@@ -174,9 +174,10 @@ a command works in the background: Claude Code calls the session back when it en
   they were the right ones.
 - The errors are put only in Node and .NET projects, whose tools are in `tests-config.json` (`mutation`); a changed file
   of another language is said, with no error put in it. A change of a test alone puts none: no line of the code changed.
-- jest, run by Stryker, cannot stop at the first test that fails: each error runs every test that reaches its line.
-- A test that starts the code in another process is known by what its own text has (`apart`): one that does it through
-  another file leaves errors that no test seems to see.
+- jest, run by Stryker, cannot stop at the first test that fails: each error runs every test that reaches its line. Nor
+  can `ng test` with Karma: each error runs every test of the file.
+- A test that starts the code in another process is known by its own text and by that of the files it imports by a
+  relative path, one level only (`apart`): one that does it further away leaves errors that no test seems to see.
 - Test files that run at the same time as the one that fails may end before the stop reaches them.
 - Nothing proves that the runner given for a project is right, only that it names one file: a wrong one shows in what the
   test prints.

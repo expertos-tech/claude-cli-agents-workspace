@@ -509,11 +509,12 @@ class KindsOfProject(unittest.TestCase):
         slow = "await new Promise((end) => setTimeout(end, 1500)); writeFileSync('ran', '');"
         slow = f"test('slow', async () => {{ {slow} }});"
         head = "import test from 'node:test';\nimport { writeFileSync } from 'node:fs';\n"
-        for first, code, ran in cases('a_test_of_node_and_what_runs_after_it'):
-            with self.subTest(first), tempfile.TemporaryDirectory() as folder:
-                for name, text in (('a.test.mjs', first), ('b.test.mjs', slow)):
+        for place, text, code, ran in cases('a_test_of_node_beside_a_slow_one'):
+            both = (text, slow) if place == 'first' else (slow, text)
+            with self.subTest(text, place=place), tempfile.TemporaryDirectory() as folder:
+                for name, body in zip(('a.test.mjs', 'b.test.mjs'), both, strict=True):
                     with open(os.path.join(folder, name), 'w', encoding='utf-8') as file:
-                        file.write(f'{head}{text}\n')
+                        file.write(f'{head}{body}\n')
                 line = ['node', os.path.join(HERE, '..', 'mutation-node.mjs'), 'a.test.mjs', 'b.test.mjs']
                 done = subprocess.run(line, cwd=folder, capture_output=True, text=True, check=False, timeout=60)
                 found = (done.returncode, os.path.exists(os.path.join(folder, 'ran')))

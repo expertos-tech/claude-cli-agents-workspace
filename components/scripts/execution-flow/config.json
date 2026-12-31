@@ -82,6 +82,7 @@
     "noCode": ["^\\s*$", "^\\s*(//|/\\*|\\*|#)"],
     "put": ["Killed", "Survived", "NoCoverage", "Timeout"],
     "survived": ["Survived", "NoCoverage"],
+    "imports": "(?:from|import|require)\\s*\\(?\\s*[\"'](\\.[^\"']+)[\"']",
     "mostCharacters": 80
   },
   "merge": {

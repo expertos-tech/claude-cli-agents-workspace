@@ -35,6 +35,11 @@
         "test": [
           {"uses": "[\"']node:test[\"']", "run": "node --test {path}", "mutation": {"stops": "node node_modules/.cache/mutation/node.mjs {path}"}},
           {
+            "when": "\"karma\"[^}]*\"@angular/build\"|\"@angular/build\"[^}]*\"karma\"",
+            "run": "npx ng test --no-watch --no-coverage --include {path}",
+            "mutation": {"options": {"concurrency": 2}}
+          },
+          {
             "when": "\"@angular/build\"",
             "run": "npx ng test --no-watch --no-coverage --include {path}",
             "mutation": {
@@ -48,7 +53,7 @@
             "mutation": {
               "install": "npm install --prefix node_modules/.cache/mutation --no-audit --no-fund --ignore-scripts --legacy-peer-deps @stryker-mutator/core@10.3.0 @stryker-mutator/vitest-runner@10.3.0",
               "makes": "node_modules/.cache/mutation/node_modules/@stryker-mutator/vitest-runner/package.json",
-              "options": {"testRunner": "vitest", "coverageAnalysis": "perTest", "vitest": {"related": false}},
+              "options": {"testRunner": "vitest", "coverageAnalysis": "perTest", "vitest": {"related": false, "pool": "forks"}},
               "stops": "npx vitest run --coverage.enabled=false --bail=1 {path}",
               "apart": "child_process|worker_threads|[\"'](execa|zx|cross-spawn|tinyexec)[\"'/]"
             }
