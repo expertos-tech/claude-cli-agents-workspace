@@ -14,3 +14,7 @@ merge: `qa` changed none of these files since the fix base; the merge brings the
 ## C-2: a production says, in the sections a changelog update numbered, the release that published them
 
 merge: `qa` changed none of these files since the fix base; the merge brings the correction as it is.
+
+## C-3: the close of a cycle takes the release each numbered section says on main
+
+merge: `qa` changed none of these files since the fix base; the merge brings the correction as it is.

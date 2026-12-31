@@ -677,6 +677,28 @@
             "situation": "merge"
           },
           "summary": "a production says, in the sections a changelog update numbered, the release that published them"
+        },
+        {
+          "commits": [
+            "1c302f904c1eff9ba54bdd2c8f94ce0eeb8b1d06"
+          ],
+          "files": [
+            "workspace/scripts/flow-production.py",
+            "workspace/scripts/flow-version.py",
+            "workspace/scripts/tests/test_flow_production.py"
+          ],
+          "id": "C-3",
+          "outcomes": {},
+          "reason": null,
+          "recordedAt": "2026-12-31T23:07:02Z",
+          "repo": "claude-cli-agents-workspace",
+          "situation": "merge",
+          "suggested": {
+            "lowerCommits": [],
+            "reason": "refs/remotes/origin/qa changed none of its files since the fix base (their common commit ac7576b41cbe)",
+            "situation": "merge"
+          },
+          "summary": "the close of a cycle takes the release each numbered section says on main"
         }
       ],
       "history": [
@@ -738,6 +760,31 @@
             "summary": "a production says, in the sections a changelog update numbered, the release that published them"
           },
           "event": "record C-2"
+        },
+        {
+          "at": "2026-12-31T23:07:02Z",
+          "correction": {
+            "commits": [
+              "1c302f904c1eff9ba54bdd2c8f94ce0eeb8b1d06"
+            ],
+            "files": [
+              "workspace/scripts/flow-production.py",
+              "workspace/scripts/flow-version.py",
+              "workspace/scripts/tests/test_flow_production.py"
+            ],
+            "id": "C-3",
+            "reason": null,
+            "recordedAt": "2026-12-31T23:07:02Z",
+            "repo": "claude-cli-agents-workspace",
+            "situation": "merge",
+            "suggested": {
+              "lowerCommits": [],
+              "reason": "refs/remotes/origin/qa changed none of its files since the fix base (their common commit ac7576b41cbe)",
+              "situation": "merge"
+            },
+            "summary": "the close of a cycle takes the release each numbered section says on main"
+          },
+          "event": "record C-3"
         }
       ],
       "lower": "qa",
