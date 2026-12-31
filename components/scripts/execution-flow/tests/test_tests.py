@@ -386,6 +386,21 @@ class List(unittest.TestCase):
         self.write('README.md', '# Billing\n\n[the api](api.md)\n')
         self.assertIn('link to missing api.md', self.prove('--change-control', CONTROL, code=1)['checks'][0])
 
+    def test_a_file_a_test_names_by_parts(self):
+        """The test that puts its name together runs; one no test names is said, though its language needs none."""
+        control = ('--change-control', CONTROL)
+        self.write('web/contrast.test.ts', 'read(`styles/identity-${id}.css`)\n')
+        marks.run_git(self.repo, 'add', '-A')
+        marks.run_git(self.repo, 'commit', '-q', '-m', 'test: the contrast')
+        self.write('web/styles/identity-blue.css', 'a { color: blue }\n')
+        self.write('web/styles/print.css', 'a { color: black }\n')
+        plan = json.loads(
+            self.call('list', *control, '--base', 'HEAD', '--json', *self.config({'runners': {'web': 'grep x {path}'}}))
+        )
+        self.assertEqual([item['test'] for item in plan['run']], ['grep x web/contrast.test.ts'])
+        self.assertEqual([line.partition(':')[0] for line in plan['only_judged']], ['web/styles/print.css'])
+        self.assertEqual(plan['not_tested'], [])
+
     def test_nothing_changed(self):
         """No test."""
         self.assertEqual(self.list(), ([], {}))
@@ -479,6 +494,21 @@ class Config(unittest.TestCase):
         for path, tests in cases('who_uses_a_file_leads_to_its_tests'):
             with self.subTest(path=path):
                 self.assertEqual(tests_config.by_use(path, config, list(texts), search, texts.get), tests)
+
+    def test_a_name_a_test_puts_together(self):
+        """A path with a hole in it leads to the test, whatever fills the hole; the extension alone names no file."""
+        texts = {
+            'test/contrast.test.ts': 'read(`src/styles/identity-${id}.css`)',
+            'test/tokens.test.ts': "a('src/styles/*.css'); a('**/theme.css'); a('./cjk-{size}.css'); a('*.css')",
+            'src/build.ts': 'read(`src/styles/${name}.css`)',
+        }
+
+        def search(pattern):
+            return [path for path, text in texts.items() if re.search(pattern, text)]
+
+        for path, tests in cases('a_name_a_test_puts_together'):
+            with self.subTest(path=path):
+                self.assertEqual(tests_config.by_holes(path, search, texts.get), tests)
 
     def test_the_project_comes_first(self):
         """Its language over the one of the program, its lines added; another project has none of it."""

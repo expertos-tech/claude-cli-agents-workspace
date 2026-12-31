@@ -82,6 +82,7 @@ def list_all(side, clones, bases, by):
             if 'suite' in item
         ]
         data['not_run'] += [f'{label(clones, clone, item["test"])}: {item["why"]}' for item in plan['skip']]
+        data['not_run'] += [label(clones, clone, line) for line in plan['only_judged']]
         for name, of_plan in (('message', 'checks'), *((one, one) for one in of_plan_too)):
             data[name] += [label(clones, clone, line) for line in plan[of_plan]]
     data['time'] = f'about {seconds:.0f} s' + (f', and {unknown} never timed' if unknown else '')

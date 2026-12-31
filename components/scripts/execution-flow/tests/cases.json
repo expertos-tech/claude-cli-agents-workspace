@@ -489,5 +489,13 @@
     ["a work with no request on that branch", ["billing-api"], null, [["feat/lorem-ipsum", ""]], "doing", ""],
     ["another request's work on that branch", ["billing-api"], null, [["feat/lorem-ipsum", "r/doing/acme-other.md"]], "refused", "another request"],
     ["this request open on another branch", ["billing-api"], null, [["feat/mine", "r/doing/acme-identity.md"]], "refused", "open on feat/mine"]
+  ],
+  "a_name_a_test_puts_together": [
+    ["src/styles/identity-blue.css", ["test/contrast.test.ts", "test/tokens.test.ts"]],
+    ["src/styles/tokens.css", ["test/tokens.test.ts"]],
+    ["src/deep/theme.css", ["test/tokens.test.ts"]],
+    ["src/styles/other.scss", []],
+    ["src/pages/cjk-small.css", ["test/tokens.test.ts"]],
+    ["api/identity-blue.css", []]
   ]
 }

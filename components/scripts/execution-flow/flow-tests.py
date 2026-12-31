@@ -147,6 +147,9 @@ def tests_of_config(options, config, changed, files):
                 continue
             if not where.endswith('/') or '{files}' in test:
                 proven.add(path)
+        for test in tests_config.by_holes(path, functools.partial(holding, options.repo), now.read):
+            add(runners.test_command(now, test), test, [path], f'{path}, by a name it puts together')
+            proven.add(path)
         if path in proven:
             continue
         for test in tests_config.by_use(path, config, files, functools.partial(holding, options.repo), now.read):
@@ -251,6 +254,11 @@ def choose(options):
         'no_runner': no_runner,
         'not_tested': [path for path in changed if path not in proven and not tests_config.needs_none(path, config)],
         'gone': gone,
+        'only_judged': [
+            f'{path}: no test names it; {why}'
+            for path, why in ((path, tests_config.only_judged(path, config)) for path in changed if path not in proven)
+            if why
+        ],
         'checks': wrong_in(report),
         'callers': bare,
         'not_mutated': not_mutated,
@@ -355,6 +363,8 @@ def show(plan):
         print(f'CALLS WHAT CHANGED, WITH NO TEST: {name}')
     for name in plan['not_tested']:
         print(f'NOT TESTED: {name}: no pattern and no test reaches it')
+    for line in plan['only_judged']:
+        print(f'NO TEST NAMES: {line}')
     for name in plan['gone']:
         print(f'NOT THERE: {name}: the configuration of the project names it')
     for name in plan['checks']:
