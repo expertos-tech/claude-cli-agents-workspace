@@ -4,9 +4,11 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
-### Changelog update (patch)
+## [0.49.2-rc.1] - 2026-12-31
 
-#### Changed
+**Changelog update**.
+
+### Changed
 
 - Changelog last version updated to: 0.49.1.
 

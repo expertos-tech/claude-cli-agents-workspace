@@ -1,4 +1,4 @@
-<!-- source: docs/releases.md sha256:d84d10e1cc7ca579fb20ea1fc8d06e9a363908bac468f3d7fe92f09b6d2a743f -->
+<!-- source: docs/releases.md sha256:a25bd9e0b88761ed18520cf5ea42e0d31e0372b0b97d62504c299067fbbe45a5 -->
 
 # Releases
 
@@ -105,9 +105,9 @@ A última versão de `developer` para `qa`, como a candidata `vmX.Y.Z-rc.N` e, q
    registrado está no commit promovido, em stage para o commit de versão; um commit `chore(release): <tags>`. Em
    `maintainers/`, a publicação aceita só esses movimentos (o índice e renomeações puras dos arquivos deles).
 4. `bash scripts/caw-work.sh prove <work> <sha>`, `<sha>` o commit de versão: roda o plano e registra o sucesso
-   daquele commit.
+   daquele commit. Um defeito que ele acha: [um fix na promoção](#um-fix-na-promoção).
 5. `bash scripts/caw-work.sh promote qa <work> <sha>`, `<sha>` obrigatório: recusado, nada movido, sem uma prova
-   registrada de `<sha>`; então `developer` e `qa` para o commit de versão e as suas tags, num push atômico; depois a
+   registrada de `<sha>`; então `developer` e `qa` para `<sha>` e as suas tags, num push atômico; depois a
    verificação de fechamento.
 6. A revisão da integração, na candidata publicada: um `reviewer` (effort `medium`) no intervalo da `qa` anterior até a
    candidata, já que cada merge revisou só o próprio trabalho. Um defeito é corrigido por `/caw-bugfix qa` a partir
@@ -127,16 +127,16 @@ em produção, `vX.Y.Z`.
 2. Os pedidos que a candidata cobre, os que o `--open` moveu de `qa` para `main` no clone (o sha registrado deles está
    na candidata): cada critério de aceite relatado como provado, pendente ou falho no resumo; um critério falho para a
    produção, e eles ficam em `qa`.
-3. Um commit `chore(release): <tags>`, o único commit sobre a candidata.
+3. Um commit `chore(release): <tags>`, o único commit sobre a candidata, salvo os fixes feitos na promoção.
 4. `bash scripts/caw-work.sh prove <work> <sha>`, `<sha>` o commit de versão: as validações do plano, com o sucesso
    registrado. Os documentos são julgados pela prova de documentos (passo 6). A execução completa
    (`scripts/check.sh --all`), a instalação de teste e as fixtures de revisão (`tests/review-fixtures/`: mudanças
    inventadas, uma por regra inegociável, cada uma revisada por um `reviewer`) são ferramentas, rodadas quando o dono
    pede.
 5. A revisão final de tudo desde a última tag final, contra os pedidos do passo 2, effort `high` (as perguntas de
-   `.claude/rules/review.md`, com a quarta sobre os documentos promovidos). Um BLOCKER a para: o fix é um
-   `/caw-bugfix qa`, depois `/caw-promote main` de novo. Os
-   avisos vão para o quadro numerado de avisos, cada um respondido com `fix`, `request` ou `accept`.
+   `.claude/rules/review.md`, com a quarta sobre os documentos promovidos). Um BLOCKER a segura: [um fix na
+   promoção](#um-fix-na-promoção). Os avisos vão para o quadro numerado de avisos, cada um respondido com `fix`,
+   `request` ou `accept`.
 6. `bash scripts/caw-work.sh promote main <work> <sha>`, `<sha>` obrigatório: recusado, nada movido, sem uma prova
    registrada de `<sha>` (passo 4); então a prova de documentos, os documentos que a `main` recebe, do produto e da
    raiz igualmente (cada um no seu lugar, nenhuma referência dele ou para ele quebrada:
@@ -146,8 +146,25 @@ em produção, `vX.Y.Z`.
 7. O fechamento do ciclo vai nesse mesmo push: `qa` e `developer` pegam a nova ponta da branch de cima. Um fechamento
    que conflita abre o clone `<work>-to-<lower>`, com o merge iniciado ali: resolva, faça commit,
    `bash scripts/caw-work.sh prove <work>-to-<lower> <sha>`, depois a publicação do passo 6 de novo.
-8. A release do GitHub só quando o dono pede, com cada seção do changelog do produto que esta publicação lançou (a
-   marcada e as `Published within` dela) como notas; uma conferência de que uma instalação nova pega a tag nova.
+8. A release do GitHub da versão do produto, feita pelo comando do passo 6 logo após a publicação (o `vmX.Y.Z` da
+   manutenção não ganha nenhuma), com cada seção do changelog do produto que esta publicação lançou (a marcada e as
+   `Published within` dela) como notas; uma conferência de que uma instalação nova pega a tag nova.
+
+## Um fix na promoção
+
+Um defeito achado antes de qualquer coisa ser publicada (as validações, a prova de documentos, um BLOCKER da revisão
+final) é uma pergunta ao dono, com cada achado nomeado:
+
+- **Corrigir na promoção**, a resposta recomendada. O fix é commitado no clone de promoção, depois do commit de versão
+  (nunca um amend, nunca uma mudança de `maintainers/`), cada um com a sua entrada na seção que está sendo publicada: do
+  `workspace/CHANGELOG.md` para um caminho do produto, do `CHANGELOG.md` da raiz para todo o resto.
+  `prove <work> <last commit>` roda o plano de novo e recusa um fix sem entrada; na produção, uma revisão de retorno
+  (effort `high`) lê esses commits. A publicação então pega `<last commit>`: o commit de versão e os seus fixes vão
+  juntos, com as tags no último. Um fix que muda o produto numa promoção sem versão do produto é recusado.
+- **Cancelar a promoção**. `close <work> --discard`; nada se moveu, e o fix entra em `developer` por uma branch de
+  trabalho e `/caw-merge` (ou, para uma candidata, por `/caw-bugfix qa`) antes da próxima promoção.
+
+Um defeito achado depois da publicação, pela revisão da integração, é um `/caw-bugfix qa`.
 
 ## /caw-bugfix
 

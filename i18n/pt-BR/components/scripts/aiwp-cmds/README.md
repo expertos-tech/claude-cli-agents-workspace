@@ -1,4 +1,4 @@
-<!-- source: components/scripts/aiwp-cmds/README.md sha256:787f2b48f2352aab4d8e1b84f2c25c9314d02b1bad5319d536a6cf5e8e7c2306 -->
+<!-- source: components/scripts/aiwp-cmds/README.md sha256:f752450d66b717fb961c2129b5e3bd1271a494638f20f03244c9cdf494929c01 -->
 
 # aiwp-cmds
 
@@ -72,7 +72,7 @@ que faz e como usá-lo sozinho, com um exemplo.
 | `direct` | A promoção direta de `developer` para `main` dos repositórios de um tipo | `is_direct`, `promote`, `listing`, `no_qa` |
 | `release_basics` | `Exit` e `refuse`, uma chamada git, a execução de um programa, o fetch, a ponta de uma branch do remoto, a data pelo relógio do perfil (`caller.publication.date`) | `git`, `rev`, `shows`, `captured`, `refuse`, `fetch`, `remote_tip`, `today`, `repo_word` |
 | `release_context` | O contexto de uma chamada: o perfil, a seção de publicação, os argvs dos programas que roda, a pasta de locks, os logs e o arquivo de fluxo de um repositório, a rota de uma branch protegida, o check da ordem | `CallContext`, `lock_folder` |
-| `release_log` | Os logs de uma publicação como as promoções os leem: o commit de versão registrado, a prova de um commit, um pass no ciclo ainda aberto, o commit que um pull request levou | `read_log`, `logged`, `version_logged`, `main_version_logged`, `proven`, `merged_ref`, `passed_in_cycle`, `proof_target` |
+| `release_log` | Os logs de uma publicação como as promoções os leem: o commit de versão registrado, a prova de um commit, um pass no ciclo ainda aberto, o commit que um pull request levou | `read_log`, `logged`, `version_logged`, `main_version_logged`, `version_under`, `built_on`, `proven`, `merged_ref`, `passed_in_cycle`, `proof_target` |
 | `release_plans` | O plano de uma prova (um arquivo de um comando `--test`, ou o programa do perfil), as linhas de um plano de release, as linhas `key=value` do programa de versão | `write_plan`, `plan_program`, `plan_rows`, `plan_commands`, `version_lines` |
 | `release_programs` | O que uma publicação recebe para um repositório: o programa de fechamento, merge drivers, programa de descida, série carregada; a prova de documentos e os comandos de lockfile | `close_program`, `merge_config`, `down_program`, `fix_merge_config`, `carried_series`, `documents`, `lock_commands` |
 | `release_steps` | Uma publicação rodada com a ordem da sessão, a recusa a meio caminho de um dry run, a parada em pull requests abertos, os pedidos movidos | `publish_step`, `resumes`, `left_pending`, `release_requests`, `index_in` |
@@ -84,6 +84,8 @@ que faz e como usá-lo sozinho, com um exemplo.
 | `promote_program` | `promote qa`, `prove` e `--plan` onde a versão é por `program`: os repositórios, o plano de release, os commits de versão, a prova e a publicação | `program_open`, `program_prove`, `program_publish`, `program_listing`, `program_plan`, `program_repos` |
 | `promote_main` | `promote main` onde a versão é por `program`: os commits de versão de main, depois cada um publicado com o fechamento do seu ciclo, uma função por passo | `program_open_main`, `program_publish_main`, `production_rows`, `production_dry_runs`, `production_requests` |
 | `promote_session` | `promote qa\|main` e `prove` onde a versão é por `session`: o caminho de release, a prova, a publicação | `session_open`, `session_prove`, `session_publish`, `release_entry` |
+| `release_fix` | Os fixes feitos dentro de uma promoção, sobre o seu commit de versão: o caminho de release de um repositório dado (`--fix`), o que eles precisam conter (o changelog, nenhuma raiz de dados), o commit que uma promoção publica | `fix_open`, `fix_ready`, `standing`, `changelog_entries`, `data_root_untouched`, `resumed_fixes` |
+| `github_release` | A release que uma produção deixa no GitHub, uma por tag final de uma série que o perfil nomeia, com as notas sendo as seções do changelog daquela publicação; nunca uma recusa | `releases`, `notes`, `changelog_of` |
 | `fix_publication` | As peças da publicação de um fix: a versão, a prova, se está publicado, a varredura de segredos, o argv do `fix` de publication | `fix_version_line`, `fix_prove`, `fix_tagged`, `scan_leaving`, `fix_words`, `published_point` |
 | `fix_publish` | `bugfix plan`, `bugfix publish` e `bugfix down`, por `program` e por `session` | `program_fix_plan`, `program_fix_publish`, `session_fix_plan`, `session_fix_publish`, `bugfix_down` |
 | `adoption` | `qa <repo>`: a adoção de `qa`, e a descida que deixa pendente registrada como um fix sem caminho | `adopt`, `adoption_down` |

@@ -1,4 +1,4 @@
-<!-- source: components/scripts/execution-flow/README.md sha256:ff13342327e2c5ade24068bdc839271438ecb3447b4a056138ae8f49ef251e44 -->
+<!-- source: components/scripts/execution-flow/README.md sha256:8dc62ee8514605ef1da0abf510c7730c68fe266d8f180a92895b536e43eb3c4b -->
 
 # execution-flow
 
@@ -47,9 +47,10 @@ Como rodar: [./docs/guide/execution-flow.md](../../../../../components/scripts/d
 | `./execution-flow/execution_flow/proof.py` | O que a execução de um teste diz: passed, barred, ou failed e por quê |
 | `./execution-flow/execution_flow/projects.py` | As dependências, o lint e o build de um projeto, pelo tipo |
 | `./execution-flow/execution_flow/test_runners.py` | Como um arquivo de teste de um projeto roda, quando só o projeto sabe |
-| `./execution-flow/execution_flow/ledger.py` | O que cada teste fez por último, sobre qual conteúdo |
+| `./execution-flow/execution_flow/several.py` | As linhas que um passo recebe, várias delas num só valor também |
+| `./execution-flow/execution_flow/ledger.py` | O que cada teste fez por último, sobre qual conteúdo, e o resultado dos erros postos em cada arquivo |
 | `./execution-flow/execution_flow/side.py` | Um workspace, como o seu arquivo de lado o descreve |
-| `./execution-flow/execution_flow/mutation.py`, `./execution-flow/mutation-run.mjs`, `./execution-flow/mutation-ps.sh` | Os erros postos nas linhas que mudaram, e quais nenhum teste viu |
+| `./execution-flow/execution_flow/mutation.py`, `./execution-flow/mutation-run.mjs`, `mutation-jest.mjs`, `mutation-node.mjs`, `mutation-stop.mjs`, `mutation-ps.sh` | Os erros postos nas linhas que mudaram, e quais nenhum teste viu |
 | `./execution-flow/execution_flow/request_actions.py`, `merge_actions.py`, `new_request_actions.py` | O que o programa faz sozinho, e o que um resultado tem de provar, em cada fluxo |
 | `./execution-flow/execution_flow/tests_of.py` | Os testes dos clones de um trabalho |
 | `./execution-flow/execution_flow/commit_message.py` | A mensagem de um commit contra o formato do workspace, antes de rodar |
@@ -66,7 +67,7 @@ Como rodar: [./docs/guide/execution-flow.md](../../../../../components/scripts/d
 | `./execution-flow/flows/rules.json` | As regras que um pedido pode contradizer |
 | `./execution-flow/test-execution-flow.sh` | Os testes (`--tmp <dir>`, depois os nomes dos que rodar) |
 | `./execution-flow/tests/cases.json` | As tabelas de casos dos testes |
-| `./execution-flow/tests/simulation/` | Um workspace descartável para provar um fluxo com um agente sem contexto (`build.sh --help`), um sobre os scripts reais do produto (`build-workspace.sh --help`), e um terminal simulado, que roda uma sessão real e responde à caixa de pergunta e aos pedidos de permissão a partir de um JSON (`terminal.py --help`, `answers.json`) |
+| `./execution-flow/tests/simulation/` | Um workspace descartável para provar um fluxo com um agente sem contexto (`build.sh --help`), um sobre os scripts reais do produto (`build-workspace.sh --help`), as respostas erradas de sessões reais reencenadas sobre ele, que o fluxo tem de corrigir sem liberação (`dead-ends.py --help`), e um terminal simulado, que roda uma sessão real e responde à caixa de pergunta e aos pedidos de permissão a partir de um JSON (`terminal.py --help`, `answers.json`) |
 
 ## Num workspace
 
@@ -91,10 +92,12 @@ sessão de volta quando termina. Um hook que falha não tem opinião: nunca trav
   e recusa uma mensagem fora do formato do workspace antes de o commit existir: depois de enviado, ele fica no
   histórico.
 - Um teste que uma proteção impediu de rodar (um hook, um guard, uma permissão) é `barred`, nunca failed: a sessão o
-  nomeia com a linha que o diz, o programa confere essa linha no que o teste imprimiu, e a pessoa decide. Com o
-  sim dela (`allowed`, só para um teste mostrado como barred), o próprio fluxo roda esse teste só pelo registro de
-  execução, e ele conta como qualquer outro. Em `/request` ela pode seguir sem prova dele; o merge pede de novo e não
-  entra nada sem ela. Uma execução da pessoa num terminal só conta por `test <token> "<the test>"`, que a registra.
+  nomeia com a linha que o diz, o programa confere essa linha no que o teste imprimiu, e a pessoa decide. O que espera
+  por ele (um build, para o install) nunca começou, então ninguém pede que passe, e a pessoa vê o nome. Com o sim dela
+  (`allowed`, só para um teste mostrado como barred), o próprio fluxo roda esse teste só pelo registro de execução, e
+  ele conta como qualquer outro. Em `/request` ela pode seguir sem prova dele nem do que espera por ele (os erros postos
+  no código ainda rodam, com os testes que sobram); o merge pede de novo e não entra nada sem ela. Uma execução da
+  pessoa num terminal só conta por `test <token> "<the test>"`, que a registra.
 - Uma chamada prova uma mudança: `prove <token>`, sobre `diff-proof.py`, que também roda sozinho. Ele acha os testes,
   roda cada um ainda não provado neste conteúdo, guarda o resultado e responde o passo sozinho: a sessão lê só o que
   falhou, e por quê.
@@ -107,13 +110,24 @@ sessão de volta quando termina. Um hook que falha não tem opinião: nunca trav
   eslint, prettier, tsc, `ng test`, vitest, jest, o runner do Node), `*.sln` e `*.csproj`, `go.mod`, `pyproject.toml`.
   Só o projeto sabe com o que os roda, o seu script ou contêiner: uma linha por ferramenta (`tools`,
   `"node": "bash scripts/node.sh --dir {root}"`), perguntada uma vez, como um runner.
-- Um merge também pergunta se os testes valem alguma coisa. Depois que passam, a mesma chamada põe pequenos erros nas
-  linhas do código que mudaram, um de cada vez (Stryker, numa pasta que o git ignora, nunca uma dependência do projeto),
-  e roda os testes daqueles arquivos. `config.json` diz quem o pede (`mutation`, `by`), nunca a sessão. Um erro com o
-  qual nenhum teste falha sobreviveu, e nada entra enquanto um está sem resposta: um teste melhor, provado quando os
-  erros são postos de novo, ou por que não importa, o que o reviewer julga e nunca é perguntado de novo. Não há nota a
-  alcançar: alguns erros não mudam nada que alguém possa ver. O gate também o pede. Uma ferramenta que quebra não trava
-  trabalho, e isso é dito.
+- Cada passo de um pedido, e um merge, também pergunta se os testes valem alguma coisa. Depois que passam, a mesma
+  chamada põe pequenos erros nas linhas do código que mudaram (num pedido, desde a base do passo), um de cada vez
+  (Stryker, numa pasta que o git ignora, nunca uma dependência do projeto), e roda os testes daqueles arquivos. Com
+  vitest, jest e .NET, cada erro roda só os testes que alcançam a linha dele; com o runner do Node, `ng test`, ou um
+  teste que inicia o código em outro processo, nada diz quais o fazem, e todos os testes do arquivo rodam. O mesmo
+  acontece quando o runner que o Stryker tem para vitest ou jest não entrega relatório, como com um teste jest que tem
+  um ambiente próprio, ou um jest que tem `projects`. Nos dois casos ele para no primeiro teste que falha, menos no jest
+  e no Karma (ver abaixo). Cada linha de teste diz como (`tests-config.json`, o seu `mutation`). `config.json` diz quem
+  o pede (`mutation`, `by`), nunca a sessão. Um erro com o qual nenhum teste falha sobreviveu, e o passo não é
+  commitado, nem o trabalho entra, enquanto um está sem resposta: um teste melhor, provado quando os erros são postos de
+  novo, ou por que não importa, o que o reviewer julga (o do passo; o do merge, para um pedido sem passos) e nunca é
+  perguntado de novo. Num pedido, o tempo deles fica fora dos 15 minutos depois dos quais a pessoa é consultada
+  (`mutation`, `outOfTheTime`): rodam por último, em segundo plano. Não há nota a alcançar: alguns erros não mudam nada
+  que alguém possa ver. O gate também o pede. Uma ferramenta que quebra, ou que não pôde ser preparada, não trava
+  trabalho, e isso é dito, no merge também. O resultado é guardado por arquivo, com os testes dele e as linhas que
+  receberam erros: vale enquanto eles mantêm o conteúdo, só para aquelas linhas. Assim, um merge põe erros só nos
+  arquivos sem resultado para cada linha alterada desde a base dele, em todas essas linhas, e nunca de novo num arquivo
+  só porque outro mudou.
 - Uma execução que não acha teste para rodar não prova nada: é uma falha, qualquer que seja o exit code.
 - O teste de um arquivo é achado nesta ordem: onde a linguagem dele diz que está (`tests-config.json`), os que o
   change-control nomeia, os que o usam ou, sem nenhum, os dos arquivos que o usam, um nível só. O projeto acrescenta o
@@ -141,7 +155,22 @@ sessão de volta quando termina. Um hook que falha não tem opinião: nunca trav
 - Um arquivo alterado que nada disso alcança é `not_tested`, e para a prova: a única coisa sobre testes que a sessão
   decide. Ela escreve o teste, nomeia um que existe (nunca um comando) ou diz por que o arquivo não precisa de nenhum. A
   resposta vale para o trabalho na hora, entra em `custom/tests-config.json` pelo merge e nunca é perguntada de novo.
-- Um runner é perguntado uma vez à sessão do mesmo jeito, conferido para nomear um arquivo e nunca a suíte.
+- Um runner é perguntado uma vez à sessão do mesmo jeito, conferido para nomear um arquivo e nunca a suíte, e para não
+  precisar de shell, já que roda sem nenhum (`shell` em `config.json`): `$PWD`, `$(id -u)`, `~/` e `&&` são recusados
+  com a forma de escrevê-los. Um que esteja errado mesmo assim aparece quando um teste falha: `runner-wrong` na
+  correção, aceito só quando uma linha do projeto fez aquele teste, pede outro comando da mesma pasta ou ferramenta, e
+  os testes rodam de novo.
+- Onde um passo recebe várias linhas `<x> => <y>` (`proofs`, `runner`, `answers`, `asked`, `delivered`), o mesmo `--set`
+  vem uma vez para cada linha, ou um valor contém uma linha cada.
+- Uma falha do próprio fluxo (um arquivo que ele não consegue escrever) diz isso, e nunca é uma a corrigir no projeto.
+- Um passo começa, um passo termina e um merge traz a base só sobre o que está commitado. Um arquivo deixado solto vai
+  para a sessão, pelo nome: ela o commita, ou o escreve de volta, em `settle-clone`, e o fluxo continua; no fim de um
+  passo, ele volta para os testes, o commit e a revisão. O que é commitado assim pertence ao passo que começa: os testes
+  dele são listados, a partir da branch em que o trabalho entra. Um passo já começado é retomado com o trabalho dele
+  aberto.
+- O registro de um passo olha só para o arquivo do pedido: o que outras sessões têm aberto em `custom/` é delas. Os
+  comandos que movem um pedido deixam aquela pasta como está enquanto algo está aberto nela, então o fluxo a traz para o
+  seu remoto antes de ler qual passo vem a seguir, o que falta, e se um merge pode começar.
 - O que o change-control acha errado num arquivo alterado (um link morto, um JSON que não dá para ler) vai para a
   correção antes de qualquer teste.
 - Quem revisa lê a mudança com `diff <token>`, que só lê: nenhum `git` precisa ser permitido para isso.
@@ -176,8 +205,16 @@ sessão de volta quando termina. Um hook que falha não tem opinião: nunca trav
 - Os erros só são postos em projetos Node e .NET, cujas ferramentas estão em `tests-config.json` (`mutation`); um arquivo
   alterado de outra linguagem é dito, sem erro posto nele. Uma mudança só de um teste não põe nenhum: nenhuma linha do
   código mudou.
-- Nada prova que o runner dado para um projeto está certo, só que nomeia um arquivo: um errado aparece no que o teste
-  imprime.
+- O resultado de um arquivo conhece só os testes daquele arquivo, os que a lista lhe dá: um erro que só o teste de outro
+  arquivo viu continua visto quando aquele teste muda.
+- O jest, rodado pelo Stryker, não consegue parar no primeiro teste que falha: cada erro roda todo teste que alcança a
+  linha dele. O `ng test` com Karma também não: cada erro roda todo teste do arquivo.
+- Um teste que inicia o código em outro processo é conhecido pelo próprio texto e pelo dos arquivos que ele importa por
+  um caminho relativo, um nível só (`apart`): um que o faz mais longe, ou um arquivo que se inicia ali e é o único que
+  mudou, deixa erros que nenhum teste parece ver.
+- Arquivos de teste que rodam ao mesmo tempo que o que falha podem terminar antes de a parada os alcançar.
+- Nada prova que o runner dado para um projeto está certo antes de um teste rodar por ele.
+- Um comando pedido ou uma linha de `proofs` que está errado só recebe acréscimos, nunca é substituído.
 - Um passe é retido pelos arquivos que fizeram o teste rodar e pelo próprio teste. Uma mudança numa dependência mais
   funda, a duas chamadas, não é vista: o change-control também não a nomeia.
 - Os testes de uma pasta que já existiam antes da configuração só estão nela quando alguém escreve a linha deles: nada

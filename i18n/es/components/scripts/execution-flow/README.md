@@ -1,4 +1,4 @@
-<!-- source: components/scripts/execution-flow/README.md sha256:ff13342327e2c5ade24068bdc839271438ecb3447b4a056138ae8f49ef251e44 -->
+<!-- source: components/scripts/execution-flow/README.md sha256:8dc62ee8514605ef1da0abf510c7730c68fe266d8f180a92895b536e43eb3c4b -->
 
 # execution-flow
 
@@ -48,9 +48,10 @@ Cómo ejecutarlo: [./docs/guide/execution-flow.md](../../../../../components/scr
 | `./execution-flow/execution_flow/proof.py` | Lo que dice la ejecución de una prueba: passed, barred, o failed y por qué |
 | `./execution-flow/execution_flow/projects.py` | Las dependencias, el lint y el build de un proyecto, según su tipo |
 | `./execution-flow/execution_flow/test_runners.py` | Cómo se ejecuta un archivo de prueba de un proyecto, cuando solo lo sabe el proyecto |
-| `./execution-flow/execution_flow/ledger.py` | Lo último que hizo cada prueba, sobre qué contenido |
+| `./execution-flow/execution_flow/several.py` | Las líneas que recibe un paso, también varias de ellas en un solo valor |
+| `./execution-flow/execution_flow/ledger.py` | Lo último que hizo cada prueba, sobre qué contenido, y el resultado de los errores puestos en cada archivo |
 | `./execution-flow/execution_flow/side.py` | Un workspace, como lo describe su archivo de lado |
-| `./execution-flow/execution_flow/mutation.py`, `./execution-flow/mutation-run.mjs`, `./execution-flow/mutation-ps.sh` | Los errores puestos en las líneas cambiadas, y cuáles ninguna prueba vio |
+| `./execution-flow/execution_flow/mutation.py`, `./execution-flow/mutation-run.mjs`, `mutation-jest.mjs`, `mutation-node.mjs`, `mutation-stop.mjs`, `mutation-ps.sh` | Los errores puestos en las líneas cambiadas, y cuáles ninguna prueba vio |
 | `./execution-flow/execution_flow/request_actions.py`, `merge_actions.py`, `new_request_actions.py` | Lo que el programa hace solo, y lo que un resultado tiene que probar, en cada flujo |
 | `./execution-flow/execution_flow/tests_of.py` | Las pruebas de los clones de un trabajo |
 | `./execution-flow/execution_flow/commit_message.py` | El mensaje de un commit frente al formato del workspace, antes de ejecutarse |
@@ -67,7 +68,7 @@ Cómo ejecutarlo: [./docs/guide/execution-flow.md](../../../../../components/scr
 | `./execution-flow/flows/rules.json` | Las reglas que un pedido puede contradecir |
 | `./execution-flow/test-execution-flow.sh` | Sus pruebas (`--tmp <dir>`, y luego los nombres de las que ejecutar) |
 | `./execution-flow/tests/cases.json` | Las tablas de casos de las pruebas |
-| `./execution-flow/tests/simulation/` | Un workspace desechable para probar un flujo con un agente sin contexto (`build.sh --help`), uno sobre los scripts reales del producto (`build-workspace.sh --help`), y una terminal simulada, que ejecuta una sesión real y responde a su caja de preguntas y a sus pedidos de permiso desde un JSON (`terminal.py --help`, `answers.json`) |
+| `./execution-flow/tests/simulation/` | Un workspace desechable para probar un flujo con un agente sin contexto (`build.sh --help`), uno sobre los scripts reales del producto (`build-workspace.sh --help`), las respuestas erróneas de sesiones reales reproducidas sobre él, que el flujo tiene que corregir sin liberación (`dead-ends.py --help`), y una terminal simulada, que ejecuta una sesión real y responde a su caja de preguntas y a sus pedidos de permiso desde un JSON (`terminal.py --help`, `answers.json`) |
 
 ## En un workspace
 
@@ -95,8 +96,10 @@ no opina: nunca detiene el trabajo.
   historial.
 - Una prueba que una protección impidió ejecutar (un hook, un guard, un permiso) es `barred`, nunca fallida: la sesión
   la nombra con la línea que lo dice, el programa comprueba esa línea en lo que imprimió la prueba, y la persona decide.
-  Con su sí (`allowed`, solo para una prueba mostrada como barred), el propio flujo ejecuta esa prueba solo por el
-  registro de ejecución, y cuenta como cualquier otra. En `/request` puede seguir sin prueba de ella; el merge la pide
+  Lo que espera por ella (un build, para el install) nunca arrancó, así que nadie pide que pase, y la persona ve su
+  nombre. Con su sí (`allowed`, solo para una prueba mostrada como barred), el propio flujo ejecuta esa prueba solo por
+  el registro de ejecución, y cuenta como cualquier otra. En `/request` puede seguir sin prueba de ella ni de lo que
+  espera por ella (los errores puestos en el código se siguen ejecutando, con las pruebas que quedan); el merge la pide
   de nuevo y no entra nada sin ella. Una ejecución de la persona en una terminal solo cuenta con
   `test <token> "<the test>"`, que la registra.
 - Una llamada prueba un cambio: `prove <token>`, sobre `diff-proof.py`, que también se ejecuta solo. Halla las pruebas,
@@ -111,13 +114,24 @@ no opina: nunca detiene el trabajo.
   `package.json` (npm, eslint, prettier, tsc, `ng test`, vitest, jest, el runner de Node), `*.sln` y `*.csproj`,
   `go.mod`, `pyproject.toml`. Solo el proyecto sabe con qué los ejecuta, su script o contenedor: una línea por
   herramienta (`tools`, `"node": "bash scripts/node.sh --dir {root}"`), preguntada una vez, como un runner.
-- Un merge también pregunta si las pruebas valen algo. Después de que pasan, la misma llamada pone errores pequeños en
-  las líneas del código cambiado, uno a la vez (Stryker, en una carpeta que git ignora, nunca una dependencia del
-  proyecto), y ejecuta las pruebas de esos archivos. `config.json` dice quién lo pide (`mutation`, `by`), nunca la
-  sesión. Un error con el que ninguna prueba falla sobrevivió, y nada entra mientras uno no tenga respuesta: una prueba
-  mejor, comprobada cuando los errores se ponen de nuevo, o por qué no importa, lo que juzga el reviewer y nunca se
-  vuelve a preguntar. No hay puntaje que alcanzar: algunos errores no cambian nada que alguien pueda ver. El gate
-  también lo pide. Una herramienta que se rompe no detiene ningún trabajo, y se dice.
+- Cada paso de un pedido, y un merge, también pregunta si las pruebas valen algo. Después de que pasan, la misma llamada
+  pone errores pequeños en las líneas del código cambiado (en un pedido, desde la base de su paso), uno a la vez
+  (Stryker, en una carpeta que git ignora, nunca una dependencia del proyecto), y ejecuta las pruebas de esos archivos.
+  Con vitest, jest y .NET, cada error ejecuta solo las pruebas que llegan a su línea; con el runner de Node, `ng test`,
+  o una prueba que arranca el código en otro proceso, nada dice cuáles lo hacen, y se ejecutan todas las pruebas del
+  archivo. Lo mismo ocurre cuando el runner que Stryker tiene para vitest o jest no da informe, como con una prueba jest
+  que tiene un entorno propio, o un jest que tiene `projects`. En ambos casos se detiene en la primera prueba que falla,
+  salvo en jest y Karma (ver abajo). Cada línea de prueba dice cómo (`tests-config.json`, su `mutation`). `config.json`
+  dice quién lo pide (`mutation`, `by`), nunca la sesión. Un error con el que ninguna prueba falla sobrevivió, y el paso
+  no se commitea, ni entra el trabajo, mientras uno no tenga respuesta: una prueba mejor, comprobada cuando los errores
+  se ponen de nuevo, o por qué no importa, lo que juzga el reviewer (el del paso; el del merge, para un pedido sin
+  pasos) y nunca se vuelve a preguntar. En un pedido, su tiempo queda fuera de los 15 minutos tras los cuales se
+  pregunta a la persona (`mutation`, `outOfTheTime`): se ejecutan al final, en segundo plano. No hay puntaje que
+  alcanzar: algunos errores no cambian nada que alguien pueda ver. El gate también lo pide. Una herramienta que se
+  rompe, o que no se pudo preparar, no detiene ningún trabajo, y se dice, también en el merge. El resultado se guarda
+  por archivo, con sus pruebas y las líneas que recibieron errores: vale mientras conserven su contenido, solo para esas
+  líneas. Así, un merge pone errores solo en los archivos sin resultado para cada línea cambiada desde su base, en todas
+  esas líneas, y nunca otra vez en un archivo solo porque cambió otro.
 - Una ejecución que no encuentra pruebas que correr no prueba nada: es un fallo, sea cual sea su exit code.
 - La prueba de un archivo se busca en este orden: donde su lenguaje dice que está (`tests-config.json`), las que nombra
   change-control, las que lo usan o, si no hay, las de los archivos que lo usan, un solo nivel. El proyecto añade lo que
@@ -148,7 +162,21 @@ no opina: nunca detiene el trabajo.
   la sesión. Escribe la prueba, nombra una que existe (nunca un comando) o dice por qué el archivo no necesita ninguna.
   La respuesta vale para el trabajo de inmediato, entra en `custom/tests-config.json` con el merge y nunca se vuelve a
   preguntar.
-- Un runner se pregunta a la sesión una vez de la misma forma, comprobado para que nombre un archivo y nunca la suite.
+- Un runner se pregunta a la sesión una vez de la misma forma, comprobado para que nombre un archivo y nunca la suite, y
+  para que no necesite ningún shell, ya que se ejecuta sin ninguno (`shell` en `config.json`): `$PWD`, `$(id -u)`, `~/`
+  y `&&` se rechazan indicando cómo escribirlos. Uno que aun así sea erróneo se ve cuando falla una prueba:
+  `runner-wrong` en la corrección, admitido solo cuando una línea del proyecto hizo esa prueba, pide otro comando de la
+  misma carpeta o herramienta, y las pruebas se ejecutan de nuevo.
+- Donde un paso recibe varias líneas `<x> => <y>` (`proofs`, `runner`, `answers`, `asked`, `delivered`), el mismo
+  `--set` va una vez por cada línea, o un valor contiene una línea cada una.
+- Un fallo del propio flujo (un archivo que no puede escribir) lo dice, y nunca es uno que corregir en el proyecto.
+- Un paso empieza, un paso termina y un merge trae la base solo sobre lo que está commiteado. Un archivo dejado suelto
+  va a la sesión, por su nombre: ella lo commitea, o lo vuelve a escribir, en `settle-clone`, y el flujo sigue; al final
+  de un paso vuelve a las pruebas, al commit y a la revisión. Lo que se commitea así pertenece al paso que empieza: sus
+  pruebas se listan, desde la rama a la que entra el trabajo. Un paso ya empezado se retoma con su trabajo abierto.
+- El registro de un paso mira solo el archivo del pedido: lo que otras sesiones tienen abierto en `custom/` es de ellas.
+  Los comandos que mueven un pedido dejan esa carpeta como está mientras haya algo abierto en ella, así que el flujo la
+  lleva a su remoto antes de leer qué paso viene después, qué falta, y si un merge puede empezar.
 - Lo que change-control halla mal en un archivo cambiado (un enlace muerto, un JSON que no puede leerse) va a la
   corrección antes de cualquier prueba.
 - Quien revisa lee el cambio con `diff <token>`, que solo lee: no hace falta permitir ningún `git` para eso.
@@ -184,8 +212,17 @@ no opina: nunca detiene el trabajo.
 - Los errores solo se ponen en proyectos Node y .NET, cuyas herramientas están en `tests-config.json` (`mutation`); un
   archivo cambiado de otro lenguaje se menciona, sin ningún error puesto en él. Un cambio de solo una prueba no pone
   ninguno: ninguna línea del código cambió.
-- Nada prueba que el runner dado para un proyecto sea correcto, solo que nombra un archivo: uno erróneo se ve en lo que
-  imprime la prueba.
+- El resultado de un archivo conoce solo las pruebas de ese archivo, las que la lista le da: un error que solo vio la
+  prueba de otro archivo sigue visto cuando esa prueba cambia.
+- jest, ejecutado por Stryker, no puede detenerse en la primera prueba que falla: cada error ejecuta toda prueba que
+  llega a su línea. Tampoco puede `ng test` con Karma: cada error ejecuta toda prueba del archivo.
+- Una prueba que arranca el código en otro proceso se conoce por su propio texto y por el de los archivos que importa
+  por una ruta relativa, un solo nivel (`apart`): una que lo hace más lejos, o un archivo que se arranca a sí mismo allí
+  y es el único que cambió, deja errores que ninguna prueba parece ver.
+- Los archivos de prueba que se ejecutan al mismo tiempo que el que falla pueden terminar antes de que la parada los
+  alcance.
+- Nada prueba que el runner dado para un proyecto sea correcto antes de que una prueba se ejecute con él.
+- Un comando pedido o una línea de `proofs` que está mal solo recibe añadidos, nunca se reemplaza.
 - Un pase queda sostenido por los archivos que hicieron ejecutar la prueba y por la propia prueba. No se ve un cambio en
   una dependencia más profunda, a dos llamadas: change-control tampoco la nombra.
 - Las pruebas de una carpeta que existían antes de la configuración solo están en ella cuando alguien escribe su línea:

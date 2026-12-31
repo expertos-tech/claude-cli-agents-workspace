@@ -1,4 +1,4 @@
-<!-- source: components/scripts/aiwp-cmds/README.md sha256:787f2b48f2352aab4d8e1b84f2c25c9314d02b1bad5319d536a6cf5e8e7c2306 -->
+<!-- source: components/scripts/aiwp-cmds/README.md sha256:f752450d66b717fb961c2129b5e3bd1271a494638f20f03244c9cdf494929c01 -->
 
 # aiwp-cmds
 
@@ -74,7 +74,7 @@ Su docstring dice qué hace y cómo usarlo solo, con un ejemplo.
 | `direct` | La promoción directa de `developer` a `main` de los repositorios de un tipo | `is_direct`, `promote`, `listing`, `no_qa` |
 | `release_basics` | `Exit` y `refuse`, una llamada a git, la ejecución de un programa, el fetch, la punta de una rama del remoto, la fecha según el reloj del perfil (`caller.publication.date`) | `git`, `rev`, `shows`, `captured`, `refuse`, `fetch`, `remote_tip`, `today`, `repo_word` |
 | `release_context` | El contexto de una llamada: el perfil, la sección de publicación, los argv de los programas que ejecuta, la carpeta de locks, los logs y el archivo de flujo de un repositorio, la ruta de una rama protegida, el check de la orden | `CallContext`, `lock_folder` |
-| `release_log` | Los logs de una publicación como los leen las promociones: el commit de versión registrado, la prueba de un commit, un pass en el ciclo aún abierto, el commit que llevó un pull request | `read_log`, `logged`, `version_logged`, `main_version_logged`, `proven`, `merged_ref`, `passed_in_cycle`, `proof_target` |
+| `release_log` | Los logs de una publicación como los leen las promociones: el commit de versión registrado, la prueba de un commit, un pass en el ciclo aún abierto, el commit que llevó un pull request | `read_log`, `logged`, `version_logged`, `main_version_logged`, `version_under`, `built_on`, `proven`, `merged_ref`, `passed_in_cycle`, `proof_target` |
 | `release_plans` | El plan de una prueba (un archivo de un comando `--test`, o el programa del perfil), las filas de un plan de release, las líneas `key=value` del programa de versión | `write_plan`, `plan_program`, `plan_rows`, `plan_commands`, `version_lines` |
 | `release_programs` | Lo que recibe una publicación para un repositorio: su programa de cierre, merge drivers, programa de bajada, serie arrastrada; la prueba de documentos y los comandos de lockfile | `close_program`, `merge_config`, `down_program`, `fix_merge_config`, `carried_series`, `documents`, `lock_commands` |
 | `release_steps` | Una publicación ejecutada con la orden de la sesión, el rechazo a mitad de camino de un dry run, la parada ante pull requests abiertos, los pedidos movidos | `publish_step`, `resumes`, `left_pending`, `release_requests`, `index_in` |
@@ -86,6 +86,8 @@ Su docstring dice qué hace y cómo usarlo solo, con un ejemplo.
 | `promote_program` | `promote qa`, `prove` y `--plan` donde la versión es por `program`: los repositorios, el plan de release, los commits de versión, su prueba y publicación | `program_open`, `program_prove`, `program_publish`, `program_listing`, `program_plan`, `program_repos` |
 | `promote_main` | `promote main` donde la versión es por `program`: los commits de versión de main, después cada uno publicado con el cierre de su ciclo, una función por paso | `program_open_main`, `program_publish_main`, `production_rows`, `production_dry_runs`, `production_requests` |
 | `promote_session` | `promote qa\|main` y `prove` donde la versión es por `session`: la ruta de release, su prueba, su publicación | `session_open`, `session_prove`, `session_publish`, `release_entry` |
+| `release_fix` | Los fixes hechos dentro de una promoción, sobre su commit de versión: la ruta de release de un repositorio dado (`--fix`), lo que deben contener (el changelog, ninguna raíz de datos), el commit que publica una promoción | `fix_open`, `fix_ready`, `standing`, `changelog_entries`, `data_root_untouched`, `resumed_fixes` |
+| `github_release` | La release que una producción deja en GitHub, una por cada tag final de una serie que nombra el perfil, con las secciones del changelog de esa publicación como notas; nunca un rechazo | `releases`, `notes`, `changelog_of` |
 | `fix_publication` | Las piezas de la publicación de un fix: su versión, su prueba, si está publicado, el escaneo de secretos, el argv del `fix` de publication | `fix_version_line`, `fix_prove`, `fix_tagged`, `scan_leaving`, `fix_words`, `published_point` |
 | `fix_publish` | `bugfix plan`, `bugfix publish` y `bugfix down`, por `program` y por `session` | `program_fix_plan`, `program_fix_publish`, `session_fix_plan`, `session_fix_publish`, `bugfix_down` |
 | `adoption` | `qa <repo>`: la adopción de `qa`, y el camino de bajada que deja pendiente registrado como un fix sin ruta | `adopt`, `adoption_down` |

@@ -1,4 +1,4 @@
-<!-- source: components/scripts/publication/README.md sha256:f6fd302243fb50d59def18158d7fa39ce3c2f68abcc406869ba4f3d592998def -->
+<!-- source: components/scripts/publication/README.md sha256:fd45a5d77eb648e14601a3463e50dcb94ee6a679f51dc7f2287207742a06dffb -->
 
 # publication
 
@@ -21,8 +21,8 @@ com as tags de versão, e nunca reescreve o que está publicado.
   qualquer coisa se mover.
 - A versão vem do changelog no commit publicado: o primeiro título de versão, nunca uma seção `Unreleased` com entradas,
   e nunca uma versão que não seja mais nova que a última lançada.
-- Só um commit cuja prova planejada passou e foi registrada é publicado: o plano, um programa dado como entrada, roda num
-  worktree temporário do commit contra a ponta sobre a qual será publicado, e o resultado é registrado no commit num
+- Só um commit cuja prova planejada passou e foi registrada é publicado: o plano, um programa dado como entrada, roda
+  num worktree temporário do commit contra a ponta sobre a qual será publicado, e o resultado é registrado no commit num
   notes ref. Um plano que deixa um arquivo rastreado do worktree alterado falha. Uma prova não rodada
   (`prove --untested`) é registrada como `untested`, nunca um pass: uma publicação só a aceita quando também recebe
   `--untested`, e diz isso.
@@ -40,8 +40,9 @@ com as tags de versão, e nunca reescreve o que está publicado.
   mensagem de uma linha do chamador (`--tag-message <name>=<text>`), ou com o nome como mensagem.
 - O commit de versão do chamador (`promote --ref <sha>`): um commit sobre a ponta remota da branch abaixo, assunto
   `chore(release): <tags>`; a branch abaixo e o alvo se movem para ele junto com as tags, num push atômico, o que o
-  remoto já tem fica de fora; `--from <path>` o busca antes num caminho de branch de trabalho. Na primeira produção de
-  uma última branch que tem commits que o candidato não tem: o commit de versão pode ser construído sobre um join das
+  remoto já tem fica de fora; `--from <path>` o busca antes num caminho de branch de trabalho. Os fixes feitos sobre ele
+  antes da publicação, numa linha: `<sha>` o último deles, provado, com uma linha `fix: ...` cada. Na primeira produção
+  de uma última branch que tem commits que o candidato não tem: o commit de versão pode ser construído sobre um join das
   duas pontas remotas com a árvore do candidato (`join: ...`, uma primeira produção), publicado como qualquer commit de
   versão. Um candidato que a branch abaixo ultrapassou (`promote --to <last> --ref <sha>`, `<sha>` no histórico da
   branch abaixo e contendo a última branch, ou um commit sobre ele, o commit de versão da produção): só a última branch
@@ -63,9 +64,9 @@ com as tags de versão, e nunca reescreve o que está publicado.
   já integrada de uma publicação anterior com outro `--ref` é recusada, com o comando que a completa.
 - Os merge drivers do repositório (`--merge-config <file>`): os merges de uma descida e os merges que julgam um squash
   merge os aplicam, os attributes lidos do commit no qual se faz o merge; um driver que falha é um conflito. Com
-  `--merge-attributes <file>`, as linhas `<pattern> merge=<name>` do chamador, cada nome um driver de
-  `--merge-config`, são lidas por cima desses attributes, nunca escritas no repositório; uma linha de outro formato ou um
-  nome sem driver é exit 2.
+  `--merge-attributes <file>`, as linhas `<pattern> merge=<name>` do chamador, cada nome um driver de `--merge-config`,
+  são lidas por cima desses attributes, nunca escritas no repositório; uma linha de outro formato ou um nome sem driver
+  é exit 2.
 - As branches locais (`--follow-local`): depois do push, cada branch local publicada o segue (criada, ou um
   fast-forward); uma com commits que o remoto não tem, ou um movimento que falha, é uma linha de atenção, deixada como
   está.
@@ -73,11 +74,13 @@ com as tags de versão, e nunca reescreve o que está publicado.
   mesmo push atômico, na nova ponta da branch logo acima dela (a logo abaixo da última, no commit final), por um
   fast-forward, um close commit cuja árvore o programa imprime, ou o merge de uma descida; uma branch mais abaixo cujos
   commits um join contém sem o código (a ponta um ancestral do final, não da branch acima como estava) ganha um close
-  commit, com a árvore do programa ou a dela; um programa que falha para antes de qualquer push; uma branch cujo
+  commit, com a árvore do programa ou a dela; os fixes que o final contém sobre o seu commit de
+  versão são mesclados na ponta que o programa recebe, então nenhum se perde; um programa que falha para antes de
+  qualquer push; uma branch cujo
   fechamento conflita fica para uma pessoa, o resto é publicado, exit 1; rodado de novo, `already closed`.
 - Um repositório sem remoto (`"remote": null` no fluxo): as branches e tags locais são as publicadas, chamadas `local`;
-  cada ref é movido pelo seu próprio `git update-ref`, uma branch com o valor antigo, uma tag só quando ausente, e quando
-  um falha os já movidos são devolvidos, então nada é publicado; os mesmos checks e linhas.
+  cada ref é movido pelo seu próprio `git update-ref`, uma branch com o valor antigo, uma tag só quando ausente, e
+  quando um falha os já movidos são devolvidos, então nada é publicado; os mesmos checks e linhas.
 - Uma branch que o remoto não tem (`adopt --branch <name> --at <rev>`): criada num commit que a branch acima contém, por
   um push simples de criação, depois lida de novo (movida por outra pessoa enquanto isso: recusada); já ali naquele
   commit, nada se move; em outro lugar, recusada.
@@ -89,13 +92,13 @@ com as tags de versão, e nunca reescreve o que está publicado.
   branch: um squash merge sem tag de descida deixa a descida pendente. Uma tag de descida que um passo anterior criou
   num commit que a branch contém é mantida, nunca refeita, e uma tag de descida nunca é uma versão. Sem a chave, tudo
   como antes.
-- A versão de cada passo de uma descida (`fix` ou `down` com `--down-program <program>`): depois do fast-forward ou merge
-  de cada passo, o programa do chamador, informado das tags de versão que o passo carrega, dá as tags dele com as
+- A versão de cada passo de uma descida (`fix` ou `down` com `--down-program <program>`): depois do fast-forward ou
+  merge de cada passo, o programa do chamador, informado das tags de versão que o passo carrega, dá as tags dele com as
   mensagens, uma árvore (o commit do passo refeito com ela) e linhas a imprimir; tudo isso vai no mesmo push atômico,
-  conferido como qualquer tag, e com `descent` a tag de descida carrega a versão que o passo acima pegou. Um programa que
-  falha recusa a publicação, nada enviado. As respostas são guardadas: uma reexecução de uma publicação parada no meio
-  as tira do registro dela, e um passo que vai por pull request guarda a própria, então a reexecução depois do merge
-  marca o commit que a branch recebeu; o programa nunca é perguntado duas vezes sobre um passo. Sem ele, tudo como
+  conferido como qualquer tag, e com `descent` a tag de descida carrega a versão que o passo acima pegou. Um programa
+  que falha recusa a publicação, nada enviado. As respostas são guardadas: uma reexecução de uma publicação parada no
+  meio as tira do registro dela, e um passo que vai por pull request guarda a própria, então a reexecução depois do
+  merge marca o commit que a branch recebeu; o programa nunca é perguntado duas vezes sobre um passo. Sem ele, tudo como
   antes.
 - Uma descida que uma pessoa fez à mão (`regularize --upper <b> --lower <b>`): quando a branch inferior já contém as
   mudanças da superior (o merge delas dá a própria árvore), a tag de descida é criada na ponta dela e enviada sozinha;
@@ -105,8 +108,8 @@ com as tags de versão, e nunca reescreve o que está publicado.
   aponta para um commit fora da sua branch; as branches laterais de `--pull-request` e a exclusão delas também vão uma
   de cada vez. Uma reexecução do mesmo comando depois de uma parada lê o remoto como era antes, publica os mesmos refs
   (um merge que refaz é substituído pelo registrado), pula o que já está no remoto no sha certo e para, sem mover nada,
-  quando um ref está lá em outro sha; depois termina como qualquer publicação (o log, o check de fechamento, a ordem). Um
-  remoto que aceita push atômico é publicado num push atômico, como sempre.
+  quando um ref está lá em outro sha; depois termina como qualquer publicação (o log, o check de fechamento, a ordem).
+  Um remoto que aceita push atômico é publicado num push atômico, como sempre.
 
 Como rodar: [./docs/guide/publication.md](../../../../../components/scripts/docs/guide/publication.md).
 

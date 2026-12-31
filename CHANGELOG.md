@@ -19,11 +19,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Changelog update (patch)
+## [0.51.2-rc.1] - 2026-12-31
 
-#### Changed
+**Changelog update**.
+
+### Changed
 
 - Changelog last version updated to: 0.51.1.
+
+### Product
+
+- Product v0.49.2-rc.1 published in qa: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
 ## [0.51.1] - 2026-12-31
 
