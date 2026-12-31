@@ -45,7 +45,8 @@ Option 3.
   flow's scripts), enforced by a git facade, `guard-bash`, `guard-write` and the hooks of the clones. There is no
   release of the locks inside a session; an exceptional operation runs in a terminal outside Claude Code.
 - `/merge`, `/promote` and `/bugfix` are the human's orders. Under one, its branches, merges, pushes and tags run with
-  no question in between; the human deploys from the tag the flow returns.
+  no question in between. The flow deploys nothing: a deploy from the tag it returns is done by the human, or by the
+  session when they ask (`rules/git.md` "Publications and deploys").
 - An installed workspace adopts the flow through `/normalize-projects` (`migrations/0.2.0.md`): `qa` created on the
   remote of each repository, on the code published in QA when reading finds it, else on the tip of `main`, after the
   person confirms; `main` never moves and no history is rewritten. A fix on `main` that never reached `developer` is
@@ -68,3 +69,5 @@ information go away: the locks, not the questions, keep a mistake from moving a 
 - The listing of stalled operations, `/merge-sweep`, comes with a later version.
 
 ## Change history
+
+2026-12-30 — the deploy from the tag is no longer only the human's: the session does the publication or the deploy a request or the person asks for — a request that asked for one could not be finished — the owner

@@ -176,7 +176,8 @@ STAGE CLOSED: <request> — <stage>
  this session, what changes for who uses it, what they have to do now; no file, no command, no commit>
 
 Commits:    <sha and title of each, branch pushed; the small fixes made>
-Verified:   <the tests execute-before-commit.sh named: passed or failed, each in the footer; each skip named>
+Verified:   <the tests execute-before-commit.sh named, and those the owner asked for: passed or failed, each in the footer; each skip named>
+Delivered:  <what the owner asked to publish, with the line that shows it>
 Left:       <next stages, with effort | /caw-merge | <name> in progress: <work>>
 Pending:    <decisions for the owner, findings, refused push>
 Warnings:   <the decision of each warning of the board: W-1 accept, W-2 fix in <sha>, W-3 request <file>>

@@ -85,6 +85,8 @@ A programming language preference, if any, and the reason.
 
 The functional slices of the delivery, in order, each one usable or checkable on its own: one heading per step, numbered from 1, with why it is a step of its own and the BR and AC it covers. Its profile, model, effort and status live only in the index (`steps`), never here: `/new-request` writes them, `claude-opus-5-5` with effort `medium` unless you confirm another. The profile says who runs it: `developer` (the default), `qa` to prove it with no context, `architect` for a definition left open; several in the order they act.
 
+Tests you want run, and anything to publish or deploy (a package, an image, a site, an application), go in words in the step they belong to, a publication normally in the last one: what goes, where, and how to see it there.
+
 ### step1: <what it delivers>
 
 Why: <a few words>. Covers: BR-1, AC-1.
