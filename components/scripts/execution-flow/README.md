@@ -51,6 +51,7 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/execution_flow/request_actions.py`, `merge_actions.py`, `new_request_actions.py` | What the program does alone, and what a result has to prove, in each flow |
 | `./execution-flow/execution_flow/tests_of.py` | The tests of the clones of a work |
 | `./execution-flow/execution_flow/commit_message.py` | The message of a commit against the format of the workspace, before it runs |
+| `./execution-flow/execution_flow/asks.py` | What the words of a work ask for besides the change: tests, and something to publish or deploy, with its proof |
 | `./execution-flow/execution_flow/contradictions.py` | The instructions of a request against a rule of the workspace |
 | `./execution-flow/execution_flow/next_request.py` | The next request: of the same project, else of its group |
 | `./execution-flow/execution_flow/ending.py`, `./execution-flow/boards.json` | The end of a flow: the name of the session, the telemetry and the closing board |
@@ -115,6 +116,21 @@ a command works in the background: Claude Code calls the session back when it en
   of a rule of a whole folder (`paths`, a line that ends in `/`; a command that is given the files, `{files}`, proves
   each of them, as a browser check of the examples that changed), a language of its own, and what needs no test
   (`none`).
+- A test that puts the name of a file together (`identity-${id}.css`, `styles/*.css`) is found by the parts it writes. A
+  changed file of a language that may have a test and needs none (a stylesheet), which no test names, is said in the
+  list: a test that only reads what the build makes of it names nothing, and is asked for, or gets a line of the project.
+- What the words of the person ask for besides the change is found by the program and named by the session, each one
+  with their words: a test, or something to publish or deploy. It is looked for in the step of the request (for its last
+  step, also in what is in no step), in the instructions after its name, in a typed text and in what the person types
+  while the flow is open (`./execution_flow/asks.py`, the patterns in `./config.json`, `asks`).
+- A test asked for joins the list even with no code changed, whole, and runs again after any change of the repository. It
+  is a file that is there, or a command that only runs tests: nothing else runs with no permission asked.
+- A publication or a deploy asked for, of any kind, comes at the end, from the commit the tests proved, never as a type
+  of step. The session runs the command of the project, under the permission of the person as always. Its proof is the
+  reading back: a command of the execution record, run after the step began, on that commit, which printed what shows it
+  there. Without it the step is never recorded as done: the person tries again, says they saw it there, gives it up in
+  their words, or leaves the step open for another day.
+- A step closes only when its section says that each criterion it covers is proven; one that is not goes to the person.
 - A changed file none of that reaches is `not_tested`, and stops the proof: the one thing about tests the session
   decides. It writes the test, names one that is there (never a command), or says why the file needs none. The answer
   holds for the work at once, enters `custom/tests-config.json` by the merge, and is never asked again.
@@ -137,8 +153,9 @@ a command works in the background: Claude Code calls the session back when it en
   (`procedure.md`, beside each skill) by hand.
 - The operation report of the usage log is not written by a flow. Several works enter one after the other, never at the
   same time.
-- A sentence kept on purpose that asks for more tests is on record, but the list of tests does not grow with it: the
-  person releases the flow for that. A request given by its path is not compared with the rules.
+- What a text asks for is found by its words: a test or a publication said with other words than the ones of
+  `config.json` is for who reads the request, who adds it at the implementation. That the line read back is the right one
+  is judged by nobody, only that a command printed it.
 - The maintenance has no side file: its command changes with `aiwp-cmds-switch`.
 - `/promote`, `/bugfix` and the other skills have no flow.
 - `/merge` takes the works one after the other, with no subagent per work; a fix of `qa` or `main` is not its.

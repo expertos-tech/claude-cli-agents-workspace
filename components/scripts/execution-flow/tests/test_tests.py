@@ -386,6 +386,24 @@ class List(unittest.TestCase):
         self.write('README.md', '# Billing\n\n[the api](api.md)\n')
         self.assertIn('link to missing api.md', self.prove('--change-control', CONTROL, code=1)['checks'][0])
 
+    def test_the_tests_asked_for(self):
+        """With only a document changed they are of the list, whole; again after any change, never on the same content;
+        one that is not there stops the list."""
+        control = ('--change-control', CONTROL)
+        self.write('README.md', '# Billing\n')
+        self.assertEqual(self.list()[0], [])
+        asked = ('--asked', 'freight/tests/test_price.py', '--asked', 'grep -c price tax/price.py')
+        plan = json.loads(self.call('list', *control, '--json', *asked))
+        self.assertEqual([item['test'] for item in plan['run']], ['grep -c price tax/price.py', FREIGHT])
+        self.assertEqual([(item['why'], 'suite' in item) for item in plan['run']], [('asked for', False)] * 2)
+        self.call('run', '--', *FREIGHT.split())
+        plan = json.loads(self.call('list', *control, '--json', *asked))
+        self.assertEqual([item['test'] for item in plan['run']], ['grep -c price tax/price.py'])
+        self.write('README.md', '# The billing\n')
+        plan = json.loads(self.call('list', *control, '--json', *asked))
+        self.assertEqual(len(plan['run']), 2)
+        self.call('list', *control, '--asked', 'freight/tests/gone.py', code=2)
+
     def test_a_file_a_test_names_by_parts(self):
         """The test that puts its name together runs; one no test names is said, though its language needs none."""
         control = ('--change-control', CONTROL)

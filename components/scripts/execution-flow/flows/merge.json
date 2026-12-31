@@ -238,7 +238,7 @@
     }
   },
   "never": [
-    { "id": "promote", "what": "Promote to qa or main, or deploy: only the person types those commands." },
+    { "id": "promote", "what": "Promote to qa or main: only the person types those commands. Publish or deploy as a part of the merge: what the person asks to publish is done apart, when they ask (rules/git.md, Publications and deploys)." },
     { "id": "retest", "what": "Run a test that is not in the list: what passed on the same content is proven." },
     { "id": "move-by-hand", "what": "Push or move developer, qa or main by hand." },
     { "id": "release", "what": "Use a release of the development: a merge takes none." }

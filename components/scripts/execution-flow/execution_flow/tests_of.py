@@ -53,9 +53,14 @@ def with_config(side, clone):
     return [*(word for path in files for word in ('--tests-config', path)), '--project', project_of(clone)]
 
 
-def list_all(side, clones, bases, by):
-    """The list of every clone, from its base, for who asks, the skill: (verdict, {tests, suites, not_run, no_runner,
-    not_tested, not_mutated, gone, message, time})."""
+def of_clone(clones, clone, names):
+    """The tests named that are of a clone, as its own list has them."""
+    return [test for at, test in (unlabel(clones, name) for name in names) if at == clone]
+
+
+def list_all(side, clones, bases, by, asked=()):
+    """The list of every clone, from its base, for who asks, the skill, with the tests the person asked for: (verdict,
+    {tests, suites, not_run, no_runner, not_tested, not_mutated, gone, message, time})."""
     of_plan_too = ('no_runner', 'not_tested', 'not_mutated', 'gone')
     data = {name: [] for name in ('tests', 'suites', 'not_run', 'message', *of_plan_too)}
     seconds, unknown = 0, 0
@@ -68,6 +73,7 @@ def list_all(side, clones, bases, by):
             '--by',
             by,
             '--json',
+            *(word for test in of_clone(clones, clone, asked) for word in ('--asked', test)),
         )
         done = call(side, 'list', clone, *options, *with_config(side, clone))
         if done.returncode:

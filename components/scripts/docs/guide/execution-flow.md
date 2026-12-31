@@ -43,6 +43,9 @@ changed. `run` takes only a test of the last list. What change-control names is 
 | It only shares a name with what changed: it has a file of its own by that name, or it names a file by a name the change has just created | It does not run |
 | It is the test, by name, of a file that calls what changed | It is added, one level only; a caller with no test is named |
 
+`--asked <test>` (repeated) adds a test the person asked for, a file or a command: it runs whole, with nothing of the
+code changed too, and again after any change of the repository.
+
 Over 15 minutes, by the time each one took last, the verdict is `too-long`: the person decides with both lists.
 
 ## The release
@@ -85,6 +88,15 @@ bash scripts/flow.sh test <token> "<test>"
 bash scripts/flow.sh run <token> commit -- git -C <clone> commit -m "<message>"
 bash scripts/flow.sh where
 bash scripts/flow.sh ask <token> "<what is wrong>"
+```
+
+A test, or something to publish or deploy, that the request or the person asks for is named at its step, or while the
+work is implemented; the end of the work asks for the line that shows each delivery, as a command run through the
+execution record printed it:
+
+```sh
+bash scripts/flow.sh done <token> named --set asked="1 => test: test/contrast.test.ts" --set asked="2 => deliver: acme-ui in the feed"
+bash scripts/flow.sh done <token> delivered --set delivered="acme-ui in the feed => acme-ui 1.4.0-rc.1"
 ```
 
 The person answers a request of release with `bash scripts/flow.sh free`, in a terminal. `hook <event>` is what

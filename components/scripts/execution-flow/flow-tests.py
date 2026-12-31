@@ -163,6 +163,19 @@ def tests_of_config(options, config, changed, files):
     return found, proven, sorted(set(gone))
 
 
+def tests_asked(options):
+    """The tests the person asked for: {test: (its path, what it is for, why)}. Each one is for all of the repository:
+    it runs again when anything changed, since nobody said what it reads."""
+    _base, runners, now = of_change_control(options)
+    found = {}
+    for asked in options.asked:
+        path = '' if ' ' in asked else os.path.normpath(asked)
+        if path and not os.path.isfile(os.path.join(options.repo, path)):
+            raise Failed(f'{asked}: the test asked for is not there')
+        found[runners.test_command(now, path) if path else asked] = (path, ['.'], 'asked for')
+    return found
+
+
 def plan_path(options):
     """The last list of a repository."""
     return proof.list_path(options.repo, options.data)
@@ -190,7 +203,8 @@ def choose(options):
     runners = [test_runners.parse(f'{folder} => {command}') for folder, command in config['runners'].items()]
     called, bare = tests_of_callers(options, report, changes, files)
     given, proven, gone = tests_of_config(options, config, changed, files)
-    for test in sorted({*report['tests'], *called, *given}):
+    asked = tests_asked(options) if options.asked else {}
+    for test in sorted({*report['tests'], *called, *given, *asked}):
         path, reasons = selection.path_of(test, options.repo), report['tests'].get(test, [])
         kept, left = selection.judge(reasons, changes, path, files)
         why = ', '.join(f'{name} ({commit_of(options.repo, name)})' for name in kept)
@@ -201,6 +215,10 @@ def choose(options):
         if test in given:
             path, more, by = given[test]
             kept, why = [*kept, *more], why or by
+        by_ask = test in asked
+        if by_ask:
+            path, more, by = asked[test]
+            kept, why = [*kept, *more], f'{why}, {by}'.strip(', ')
         if not kept:
             skip.append({'test': test, 'why': '; '.join(left)})
             continue
@@ -227,11 +245,13 @@ def choose(options):
             )
             continue
         item = {'test': test, 'path': path, 'paths': paths, 'why': why, 'seconds': ledger.seconds(test)}
-        # a suite that is all new changed whole: it runs whole
-        if path and changes.get(path) != 'A' and selection.is_suite(options.repo, path):
+        # a suite that is all new changed whole, and one asked for is asked for whole: it runs whole
+        if path and not by_ask and changes.get(path) != 'A' and selection.is_suite(options.repo, path):
             item['suite'] = [name for name in kept if any_of(LISTS['files']).search(os.path.basename(name))]
         run.append(item)
-    before, missing = steps_before(known, ledger, [*changes], changes, run, now)
+    # a command that was asked for names no file: it needs what the projects of the top of the repository make
+    top = [name for name in files if '/' not in name] if any(not path for path, _for, _why in asked.values()) else []
+    before, missing = steps_before(known, ledger, [*changes], changes, run, now, top)
     errors, more, not_mutated = steps_after(known, options, tests_of, [*before, *run]) if by_mutation(options) else NONE
     for item in errors:
         held = item['step'] == 'mutation' and ledger.holding(item['test'], item['paths'], now)
@@ -295,12 +315,13 @@ def steps_after(known, options, tests_of, before):
     return items, missing, left
 
 
-def steps_before(known, ledger, changed, changes, tests, now):
+def steps_before(known, ledger, changed, changes, tests, now, top=()):
     """(what runs before these tests: the dependencies, the lint of what changed and the build, each less what passed on
     this content; the tools nobody said how to run). A build of a test that will run always runs: the test needs what it
-    makes, in this clone. Each item, and each test, gets what it waits for: after."""
+    makes, in this clone. Each item, and each test, gets what it waits for: after. top: files whose project has to be
+    ready too, whatever changed."""
     there = [path for path in changed if changes[path] != 'D']
-    of_tests = {item['path'] for item in tests} - {''}
+    of_tests = {*(item['path'] for item in tests), *top} - {''}
     lint, missing = known.lint(there)
     lint = [item for item in lint if not ledger.holding(item['test'], item['paths'], now)]
     build, more = known.build([*changed, *of_tests])
@@ -527,6 +548,7 @@ def main():
             sub.add_argument('--tests-config', action='append', default=[], type=os.path.abspath)
             sub.add_argument('--project', default='')
             sub.add_argument('--by', default='')
+            sub.add_argument('--asked', action='append', default=[])
             sub.add_argument('--json', action='store_true')
         else:
             if name == 'run':

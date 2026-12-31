@@ -373,8 +373,8 @@
   ],
   "a_line_with_nothing_is_left_out": [
     {"board": "merge", "values": {"title": "x → developer", "commits": "c1", "requests": "x → dev", "open": "", "next": "b"}, "with": ["MERGED: x → developer", "Requests:   x → dev", "➜ Next: b"], "without": ["Open:"]},
-    {"values": {"title": "x", "commits": "c1", "copy": "", "left": "", "request": "r.md", "next": "Approved: /merge", "discard": "d", "then": "b"}, "with": ["Commits:    c1", "Request:    r.md", "➜ Then: b"], "without": ["Copy:", "Left:"]},
-    {"values": {"title": "x", "commits": "c1", "copy": "http://localhost:8080", "left": "step2", "request": "", "next": "Next step: /request x", "discard": "d", "then": "b"}, "with": ["Copy:       http://localhost:8080", "Left:       step2"], "without": ["Request:"]}
+    {"values": {"title": "x", "commits": "c1", "copy": "", "delivered": "", "left": "", "request": "r.md", "next": "Approved: /merge", "discard": "d", "then": "b"}, "with": ["Commits:    c1", "Request:    r.md", "➜ Then: b"], "without": ["Copy:", "Delivered:", "Left:"]},
+    {"values": {"title": "x", "commits": "c1", "copy": "http://localhost:8080", "delivered": "the package => 1.4.0", "left": "step2", "request": "", "next": "Next step: /request x", "discard": "d", "then": "b"}, "with": ["Copy:       http://localhost:8080", "Delivered:  the package => 1.4.0", "Left:       step2"], "without": ["Request:"]}
   ],
   "a_plan_not_merged_yet": [
     [".work/clones/w/custom/plans/planning/p.md", "p"],
@@ -411,10 +411,12 @@
     "commands": {"commit": "commit.py {token}"},
     "act identify": {"result": "text"},
     "act open-clone": {"result": "opened", "data": {"work": "w1", "branch": "feat/freight", "clone": "/w/billing-api"}},
+    "act find-asks": {"result": "none"},
     "act list-tests": {"result": "some", "data": {"tests": ["test_freight", "test_order"]}},
     "act find-failed": {"result": "some"},
     "act find-review": {"result": "no-steps"},
     "act find-copy": {"result": "none"},
+    "act find-delivery": {"result": "none"},
     "act find-record": {"result": "draft"},
     "act ending": {"result": "ready"}
   },
@@ -489,6 +491,118 @@
     ["a work with no request on that branch", ["billing-api"], null, [["feat/lorem-ipsum", ""]], "doing", ""],
     ["another request's work on that branch", ["billing-api"], null, [["feat/lorem-ipsum", "r/doing/acme-other.md"]], "refused", "another request"],
     ["this request open on another branch", ["billing-api"], null, [["feat/mine", "r/doing/acme-identity.md"]], "refused", "open on feat/mine"]
+  ],
+  "what_a_text_asks_for": [
+    ["Tests: the library's tests.", ["Tests: the library's tests."]],
+    ["Tests: none.", []],
+    ["Publish the candidate version in the feed. The freight is free.", ["Publish the candidate version in the feed."]],
+    ["- **Entrega:** publicar a versão candidata no feed.", ["Entrega: publicar a versão candidata no feed."]],
+    ["### step8: Candidate version in the feed", ["step8: Candidate version in the feed"]],
+    ["Deploy it to staging, then run the smoke tests.", ["Deploy it to staging, then run the smoke tests."]],
+    ["Suba a imagem para o registry.", ["Suba a imagem para o registry."]],
+    ["Rode os testes de contraste.", ["Rode os testes de contraste."]],
+    ["Never publish it by hand.", []],
+    ["Não publique nada agora.", []],
+    ["## Stopped — step7 — 2026-12-14\n\n- The package was published in the feed.", []],
+    ["An order of 100 reais pays no freight.", []]
+  ],
+  "the_words_a_step_answers_to": {
+    "request": [
+      "# The package",
+      "",
+      "Publish the package in the feed at the end.",
+      "",
+      "### step1: the button",
+      "",
+      "Tests: the button's tests.",
+      "",
+      "### step2: the page",
+      "",
+      "Deploy the page to staging.",
+      "",
+      "## Stopped — step1 — 2026-12-14",
+      "",
+      "- Tests: 3 passed."
+    ],
+    "steps": [
+      ["step1", {"step1": "doing", "step2": "pending"}, ["Tests: the button's tests."]],
+      ["step2", {"step1": "done", "step2": "doing"}, ["Publish the package in the feed at the end.", "Deploy the page to staging."]],
+      ["step1", {"step1": "doing"}, ["Publish the package in the feed at the end.", "Tests: the button's tests.", "Deploy the page to staging."]]
+    ]
+  },
+  "each_answer_is_judged": [
+    [["1 => test: test/contrast.test.ts", "2 => deliver: the package in the feed"], ""],
+    [["1 => test: npm test", "2 => none: it describes the feature"], ""],
+    [["1 => test: npm test", "2 => deliver: the package", "deploy the site => deliver: the site"], ""],
+    [["1 => test: npm test"], "nothing said of: Publish the package."],
+    [["1 => test: npm test", "2 => none: x", "send it to the customer => deliver: x"], "not of the request nor of the person"],
+    [["1 => test: test/gone.test.ts", "2 => none: x"], "no such file"],
+    [["1 => test: npm run publish", "2 => none: x"], "neither a test file nor a command that only runs tests"],
+    [["1 => test: npm test && npm publish", "2 => none: x"], "neither a test file"],
+    [["1 => test: bash /tmp/test-x.sh", "2 => none: x"], "neither a test file"],
+    [["3 => none: x"], "there is no 3 in asks"],
+    [["1: npm test"], "is not \"<number> => test|deliver|none: <what>\""]
+  ],
+  "where_the_work_goes_on": [
+    [["find-asks", "name-asks"], ["x => deliver: y"], "implement"],
+    [["find-asks", "name-asks", "ask-person", "name-asks"], ["x => test: npm test"], "implement"],
+    [["commit", "implement"], ["x => deliver: y"], "implement"],
+    [["ask-warnings"], ["x => test: npm test", "x => deliver: y"], "tests"],
+    [["ask-warnings"], ["x => deliver: y"], "copy"],
+    [["find-delivery", "name-asks"], ["x => test: npm test"], "tests"],
+    [["find-delivery", "name-asks"], ["x => none: y"], "deliveries"]
+  ],
+  "what_is_asked_needs_no_change_of_a_file": [
+    [{}, false],
+    [{"asked_tests": [], "deliveries": []}, false],
+    [{"asked_tests": ["npm test"]}, true],
+    [{"deliveries": ["the package"]}, true]
+  ],
+  "what_the_person_types_is_kept": [
+    ["publica também no feed", ["publica também no feed"]],
+    ["<task-notification>published</task-notification>", []],
+    ["", []]
+  ],
+  "nothing_is_delivered_before": ["list-tests", "commit"],
+  "it_is_read_back": [
+    [{}, "acme-ui 1.4.0-rc.1 in the feed => acme-ui 1.4.0-rc.1", ""],
+    [{}, [], "nothing shows"],
+    [{}, "acme-ui 1.4.0-rc.1 in the feed => acme-ui 1.4.0-rc.2", "no command that read"],
+    [{}, "acme-ui 1.4.0-rc.1 in the feed => 1.", "no command that read"],
+    [{}, "another => acme-ui 1.4.0-rc.1", "nothing shows"],
+    [{"command": ["npm", "publish"]}, "acme-ui 1.4.0-rc.1 in the feed => acme-ui 1.4.0-rc.1", "no command that read"],
+    [{"result": "fail"}, "acme-ui 1.4.0-rc.1 in the feed => acme-ui 1.4.0-rc.1", "no command that read"],
+    [{"commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}, "acme-ui 1.4.0-rc.1 in the feed => acme-ui 1.4.0-rc.1", "no command that read"],
+    [{"start": "2026-12-30T08:59:00-03:00"}, "acme-ui 1.4.0-rc.1 in the feed => acme-ui 1.4.0-rc.1", "no command that read"],
+    [{"end": null}, "acme-ui 1.4.0-rc.1 in the feed => acme-ui 1.4.0-rc.1", "no command that read"],
+    [{"log": "gone.log"}, "acme-ui 1.4.0-rc.1 in the feed => acme-ui 1.4.0-rc.1", "no command that read"]
+  ],
+  "the_actions_of_a_publication": {
+    "act find-asks": {"result": "some", "data": {"asks": ["1. Tests: the library's tests.", "2. Publish the candidate in the feed."]}},
+    "act save-asks": {"result": "implement", "data": {"asked_tests": ["npm test"], "deliveries": ["the candidate"]}},
+    "act list-tests": {"result": "some", "data": {"tests": ["npm test"]}},
+    "act find-delivery": [{"result": "some", "data": {"to_deliver": ["the candidate"]}}, {"result": "none"}]
+  },
+  "a_step_is_never_done_without_it": [
+    [{}, "some", ["acme-ui 1.4.0-rc.1 in the feed"]],
+    [{"delivered": "acme-ui 1.4.0-rc.1 in the feed => acme-ui 1.4.0-rc.1"}, "none", []],
+    [{"proven": ["acme-ui 1.4.0-rc.1 in the feed => acme-ui 1.4.0-rc.1 (aaaaaaaaaaaa)"]}, "none", []],
+    [{"confirmed": "I see it in the feed"}, "none", []],
+    [{"delivered": "acme-ui 1.4.0-rc.1 in the feed => acme-ui 1.4.0-rc.1", "instructions": "Deploy the site too."}, "unnamed", []]
+  ],
+  "the_same_commits_are_reviewed_once": [
+    [[], null, "step"],
+    [["approved"], ["b"], "reviewed"],
+    [["approved"], ["a"], "step"],
+    [["blocker"], ["b"], "step"],
+    [["approved", "blocker"], ["b"], "step"]
+  ],
+  "a_criterion_not_proven_keeps_the_step_open": [
+    ["- Criteria: AC-4: proven, by npm test; AC-5: proven, in the feed.", true, true],
+    ["- Criteria: AC-4: proven, by npm test; AC-5: pending, nothing in the feed.", false, true],
+    ["- Criteria: AC-4: proven; AC-5: failed, the feed refused it.", false, true],
+    ["- Criteria: AC-4: proven.", false, false],
+    ["- Built: the version in the package.", false, false]
   ],
   "a_name_a_test_puts_together": [
     ["src/styles/identity-blue.css", ["test/contrast.test.ts", "test/tokens.test.ts"]],
