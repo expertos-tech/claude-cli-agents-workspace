@@ -65,11 +65,12 @@ def identify(side, run):
     shown = side.item('request', name)
     if shown is None:
         return result('not-found', name=first) if not more or DATED.match(name) else result('text')
-    catch_up(side)
+    behind = catch_up(side)
     shown = side.item('request', name) or shown
     status = shown['item']['status']
     data = {'name': name, 'request': shown['item']['path'], 'status': status, 'type': shown['item'].get('type', 'feat')}
     data['repos'] = [repo['name'] for repo in shown['item'].get('repos', [])]
+    data['behind'] = behind
     verdict = {'to-do': 'name-to-do', 'doing': 'name-doing'}.get(status, 'name-finished')
     if more and verdict != 'name-finished':
         return result('instructions', instructions=more, **data)

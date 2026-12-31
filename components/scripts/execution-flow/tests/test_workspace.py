@@ -471,7 +471,7 @@ class Behind(Workspace):
 
         data = {'name': 'x', 'work': 'w', 'clones': []}
         for actions, state, text, given in (
-            (request_actions, 'identify', 'x', {'result': 'name-doing'}),
+            (request_actions, 'identify', 'x', {'result': 'name-doing', 'behind': 'behind'}),
             (request_actions, 'find-step', '', {'step': 'step2', 'behind': 'behind'}),
             (request_actions, 'start-step', '', {'result': 'started', 'behind': 'behind'}),
             (request_actions, 'finish-step', '', {'left': 'step2', 'behind': 'behind'}),

@@ -37,8 +37,8 @@ result and no action allowed: only the person's release gets it out.
 ## 1. Objective
 
 Three program steps of the flows need every clone committed, `start-step` and `finish-step` of `/request` and
-`bring-base` of `/merge`, and none of them leaves a way to commit: only the person's release gets the run out. The flow
-itself must lead the session to settle the clone and then go on, as it already does for a conflict
+`bring-base` of `/merge`, and none of them leaves a way to commit: `/request` waits for the person's release, `/merge`
+takes none. The flow itself must lead the session to settle the clone and then go on, as it already does for a conflict
 (`resolve-conflict`), with no protection weakened.
 
 ## 3. Business rules
@@ -121,9 +121,9 @@ Covers: BR-1 to BR-8, AC-1 to AC-10.
 **Done:** step1, in `fix/commit-before-step`. f60a2375: `start-step` refused by `step start`, `finish-step` refused by
 `step done`, and `bring-base` before it merges answer `unsettled` when a clone holds files not committed or commits not
 pushed, each named (`side.unsettled`); `unsettled` of the first and the last leads to the AI step `settle-clone`, which
-allows only a write in the clones and the commit and goes back once the clone is clean and pushed; of `finish-step`,
-to `list-tests`. A commit made before the base of a step and after the last step done lists the tests of the step from
-the branch the work goes into, and is in its summary (`request_actions.starts`). The folder of the requests follows its
+allows only a write in the clones and the commit and goes back once the clone is clean and pushed; of `finish-step`, to
+`list-tests`. A commit made before the base of a step and after the last step done lists the tests of the step from the
+branch the work goes into, and is in its summary (`request_actions.starts`). The folder of the requests follows its
 remote before the request, its next step, what is left and the merge are read (`catch_up`), which the replay found: a
 file of another session open there made the next step read as the one done, and `/merge` refuse a finished request.
 42546291: the request with its step and that rule. dc93dc53: both changelogs. 59013fc8: the release test, failing on
@@ -131,6 +131,8 @@ file of another session open there made the next step read as the one done, and 
 program's. fd0a24c6, what the qa of the merge found: the commit that settled a clone was left out of the summary of its
 step once the step was recorded as done; and tests for the merge that starts a step, why the folder of the requests
 could not follow, a clone on no branch, and what was settled not told again, each seen failing with its error put in.
+The review approved the work with two small corrections: why the folder of the requests could not follow is said as the
+request is identified too, and the changelog no longer suggests that `/merge` takes a release.
 
 **Decisions:** the owner asked for the fix in the product from the report of a real session, target product. Assumed:
 the way out is a result of the program step, as `resolve-conflict`, never words read from the refusal of another
@@ -145,6 +147,6 @@ end of the step with a loose file back to the tests, `/merge` from a loose file 
 inside the clone, its workspace commits on `developer`, which the git facade refuses (two failed runs, classified).
 
 **Checks:** the tests `execute-before-commit.sh` named with the base `origin/developer`, recorded at level 3:
-`test_workspace` in three parts, `test_machine` and `test_release`, passed on fd0a24c6; the release test had failed the
-same way on `origin/developer` before its fix. The validations of `/caw-merge` and its review are in its closing
-board.
+`test_workspace` in three parts, `test_machine` and `test_release`, passed on fd0a24c6, and the ones of the review's
+corrections after it; the release test had failed the same way on `origin/developer` before its fix. The validations of
+`/caw-merge` and its review are in its closing board.
