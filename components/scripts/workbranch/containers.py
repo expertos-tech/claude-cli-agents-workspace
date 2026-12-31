@@ -195,10 +195,13 @@ class Made:
         _write(self.path, self.found)
 
     def holds(self, kind, name, identity):
-        """Whether the thing of this identity is one the work made."""
+        """Whether the thing of this identity is one the work made. A volume and an image are the work's by their name:
+        an image that was there has the same identity under a second name the work gave it."""
         self.settle()
         made = self.found['made'].get(kind, {})
-        return identity in made.values() if kind != 'volume' else made.get(name) == identity
+        if kind == 'image':
+            return identity in (made.get(name), made.get(f'{name}:latest'), made.get(name.removesuffix(':latest')))
+        return made.get(name) == identity if kind == 'volume' else identity in made.values()
 
 
 # The words of a command.
@@ -566,7 +569,7 @@ class Judge:
             raise Asks('its files cannot be read')
         self._project(config['name'])
         if starts is not None:
-            self._services(config, named, folder, sub, sub == 'build' or any(one[1] == '--build' for one in opts))
+            self._services(config, named, folder, sub, {option for _kind, option, _value in opts})
         if sub == 'run':
             self._paths(opts, folder)
             self._mounts(opts, folder)
@@ -605,9 +608,10 @@ class Judge:
                 raise Asks(f'the compose project {name} is running from {folder or "another folder"}: '
                            f'give this one a name of its own (-p <name>)')  # fmt: skip
 
-    def _services(self, config, named, folder, sub, builds):
-        """The services a command starts, with the ones they wait for: each one's mounts and rights. builds: whether
-        the command builds an image that is there too; else compose builds only the ones that are not."""
+    def _services(self, config, named, folder, sub, given):
+        """The services a command starts, with the ones they wait for (build: only when it is told to): each one's
+        mounts and rights. given: the options of the command. An image that is there is built again only by build and
+        --build."""
         services, left, seen = config.get('services') or {}, list(named or config.get('services') or {}), []
         while left:
             name = left.pop()
@@ -616,7 +620,8 @@ class Judge:
             if name not in services:
                 raise Asks(f'its files have no service {name}')
             seen.append(name)
-            left += list(services[name].get('depends_on') or {})
+            if sub != 'build' or '--with-dependencies' in given:
+                left += list(services[name].get('depends_on') or {})
         volumes = config.get('volumes') or {}
         for name in sorted(seen):
             self._service(name, services[name], volumes, folder, sub in ('build', 'pull'))
@@ -627,7 +632,8 @@ class Judge:
                         self._place(file, folder)
             if services[name].get('build') and sub != 'pull':
                 image = services[name].get('image') or f'{config["name"]}-{name}'
-                if builds or services[name].get('pull_policy') == 'build' or self._makes('image', image):
+                again = sub == 'build' or '--build' in given or services[name].get('pull_policy') == 'build'
+                if again or self._makes('image', image):
                     self._tags([image, *(services[name]['build'].get('tags') or [])])
         for one in (config.get('networks') or {}).values():
             if sub not in ('build', 'pull') and one and not one.get('external') and one.get('name'):

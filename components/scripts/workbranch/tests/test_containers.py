@@ -167,6 +167,16 @@ class LedgerTest(ContainersCase):
             self.docker.there['image']['acme-api:test'] = identity
             self.assertEqual(self.judge('docker rmi acme-api:test').outcome, place.RUN)
 
+    def test_an_image_that_was_there_with_a_second_name(self):
+        """The name the work gave is the work's; the image keeps the name it had."""
+        containers.remember(self.path, self.judge('docker tag acme-api:dev acme-api').containers)
+        self.docker.there['image'].update({name: 'i1' for name in ('acme-api', 'acme-api:latest')})
+        for line in ('docker rmi acme-api', 'docker rmi acme-api:latest', 'docker build -t acme-api .'):
+            self.assertEqual(self.judge(line).outcome, place.RUN, line)
+        for line in ('docker rmi acme-api:dev', 'docker build -t acme-api:dev .', 'docker rmi i1'):
+            self.docker.there['image']['i1'] = 'i1'
+            self.assertEqual(self.judge(line).outcome, place.ASK, line)
+
     def test_what_was_there_never_becomes_the_works(self):
         """A container of a name taken; compose with an image that is there, which it does not build again."""
         for line, creates in (
