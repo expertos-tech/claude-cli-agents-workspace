@@ -628,11 +628,57 @@
     },
     "2026-12-31-production-close": {
       "branch": "fix-main/production-close",
-      "corrections": [],
+      "corrections": [
+        {
+          "commits": [
+            "980e98d961f2e5b88b73d93f93d9f24831484f7a"
+          ],
+          "files": [
+            "components/scripts/publication/close.py",
+            "components/scripts/publication/tests/descent-down-program.sh"
+          ],
+          "id": "C-1",
+          "outcomes": {},
+          "reason": null,
+          "recordedAt": "2026-12-31T21:56:05Z",
+          "repo": "claude-cli-agents-workspace",
+          "situation": "merge",
+          "suggested": {
+            "lowerCommits": [],
+            "reason": "refs/remotes/origin/qa changed none of its files since the fix base (their common commit ac7576b41cbe)",
+            "situation": "merge"
+          },
+          "summary": "a production right after a fix of qa closes developer in its first run"
+        }
+      ],
       "history": [
         {
           "at": "2026-12-31T21:43:43Z",
           "event": "create"
+        },
+        {
+          "at": "2026-12-31T21:56:05Z",
+          "correction": {
+            "commits": [
+              "980e98d961f2e5b88b73d93f93d9f24831484f7a"
+            ],
+            "files": [
+              "components/scripts/publication/close.py",
+              "components/scripts/publication/tests/descent-down-program.sh"
+            ],
+            "id": "C-1",
+            "reason": null,
+            "recordedAt": "2026-12-31T21:56:05Z",
+            "repo": "claude-cli-agents-workspace",
+            "situation": "merge",
+            "suggested": {
+              "lowerCommits": [],
+              "reason": "refs/remotes/origin/qa changed none of its files since the fix base (their common commit ac7576b41cbe)",
+              "situation": "merge"
+            },
+            "summary": "a production right after a fix of qa closes developer in its first run"
+          },
+          "event": "record C-1"
         }
       ],
       "lower": "qa",
