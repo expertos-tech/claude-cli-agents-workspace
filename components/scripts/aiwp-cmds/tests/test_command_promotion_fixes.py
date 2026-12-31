@@ -30,21 +30,27 @@ SCRIPT = os.path.join(COMMAND, 'aiwp-cmds.sh')
 COMPONENTS = os.path.dirname(COMMAND)
 CHANGELOG = '# Changelog\n\n## [Unreleased]\n\n## [1.1.0-rc.1] - 2026-12-01\n\n### Added\n\n- Rates.\n'
 FIXED = CHANGELOG + '\n### Fixed\n\n- The rate is rounded.\n'
-# The version program of the tests: one repository, projects/acme, promoted while developer is not the version of qa.
-VERSION = """import subprocess, sys
+# The version program of the tests: the repositories of projects/ named, each promoted while developer is not the
+# version of qa; only projects/acme goes to main.
+VERSION = """import os, subprocess, sys
 root, words = sys.argv[1], sys.argv[2:]
-src = root + '/projects/acme'
+src = words[1] if words[0] == 'commit' else root + '/projects/acme'
+named = [name for name in ('acme', 'beta') if {name, 'projects/' + name} & set(words)]
 def git(*args, data=None):
     done = subprocess.run(['git', '-C', src, *args], input=data, capture_output=True, text=True, check=True)
     return done.stdout.strip()
-dev, qa, main = (git('rev-parse', 'refs/remotes/origin/' + name) for name in ('developer', 'qa', 'main'))
+def tips():
+    return [git('rev-parse', 'refs/remotes/origin/' + name) for name in ('developer', 'qa', 'main')]
+def candidate():
+    return 'v1.1.0-rc.' + str(len(git('tag', '--list', 'v1.1.0-rc.*').split()) + (dev != qa))
+dev, qa, main = tips()
 def released(base, text, tag):
     blob = git('hash-object', '-w', '--stdin', data=text)
     rest = [line for line in git('ls-tree', base).splitlines() if not line.endswith('\\tCHANGELOG.md')]
     tree = git('mktree', data='\\n'.join([*rest, '100644 blob ' + blob + '\\tCHANGELOG.md']) + '\\n')
     print(git('commit-tree', tree, '-p', base, '-m', 'chore(release): ' + tag))
 if words[0] == 'repos':
-    print('projects/acme')
+    print('\\n'.join('projects/' + name for name in named))
 elif words[:2] == ['plan', 'main']:
     act = 'reuse' if main == qa else 'promote'
     print('\\t'.join(['projects/acme', 'acme', 'selected', act, 'v1.1.0', '1.1.0', qa, 'v1.1.0-rc.1', main, 'yes', '-',
@@ -52,11 +58,14 @@ elif words[:2] == ['plan', 'main']:
 elif words[0] == 'final':
     released(qa, git('show', qa + ':CHANGELOG.md').replace('[1.1.0-rc.1]', '[1.1.0]') + '\\n', 'v1.1.0')
 elif words[0] == 'plan':
-    act = 'reuse' if dev == qa else 'promote'
-    print('\\t'.join(['projects/acme', 'acme', 'selected', act, 'v1.1.0-rc.1', '1.1.0-rc.1', dev, '-', 'why']))
+    for name in named:
+        src = root + '/projects/' + name
+        dev, qa, main = tips()
+        act = 'reuse' if dev == qa else 'promote'
+        print('\\t'.join(['projects/' + name, name, 'selected', act, candidate(), candidate()[1:], dev, '-', 'why']))
 elif words[0] == 'commit':
-    released(dev, CHANGELOG, 'v1.1.0-rc.1')
-""".replace('CHANGELOG,', f'{CHANGELOG!r},')
+    released(dev, CHANGELOG.replace('1.1.0-rc.1', candidate()[1:]), candidate())
+""".replace('CHANGELOG.replace(', f'{CHANGELOG!r}.replace(')
 # The document proof of the tests: a finding while the commit published has not the rate 3.
 DOCUMENTS = """import subprocess, sys
 src, _start, commit = sys.argv[1:]
@@ -221,6 +230,37 @@ class PromotionFixes(unittest.TestCase):
         self.assertIn('is published on qa already', self.cmds(1, 'promote', 'qa', '--fix', 'acme'))
         self.cmds(0, 'close', work)
 
+    def test_the_other_repository_and_the_next_promotion(self):
+        """acme is fixed, beta goes with its version commit and its proof as they were; the release path of acme left
+        open does not stop its next promotion, and is named when that one needs a fix the same day."""
+        beta, src = os.path.join(self.top, 'beta.git'), os.path.join(self.root, 'projects', 'beta')
+        git(self.top, 'clone', '-q', '--bare', self.remote, beta)
+        git(self.top, 'clone', '-q', '-b', 'developer', beta, src)
+        said = self.cmds(0, 'promote', 'qa', '--open', 'acme', 'beta')
+        acme, other = re.findall(r'\b[0-9a-f]{40}\b', said)
+        self.cmds(0, 'prove', 'beta', other, '--test', 'grep -q rate=2 rates.txt')
+        self.cmds(1, 'prove', 'acme', acme, '--test', 'grep -q rate=3 rates.txt')
+        path = os.path.join(self.root, self.cmds(0, 'promote', 'qa', '--fix', 'acme').split('path: ')[-1].strip())
+        work = os.path.basename(os.path.dirname(path))
+        self.write(path, 'rates.txt', 'rate=3\n')
+        self.write(path, 'CHANGELOG.md', FIXED)
+        last = self.commit(path, 'fix: the rate')
+        self.cmds(0, 'prove', work, last, '--test', 'grep -q rate=3 rates.txt')
+        self.cmds(0, 'promote', 'qa', 'acme', 'beta')
+        self.assertEqual([self.at(name) for name in ('developer', 'qa', 'v1.1.0-rc.1')], [last] * 3)
+        for name in ('developer', 'qa', 'v1.1.0-rc.1'):
+            self.assertEqual(git(beta, 'rev-parse', f'{name}^{{commit}}'), other)
+        git(self.src, 'fetch', '-q', 'origin')
+        git(self.src, 'switch', '-q', '--detach', 'origin/developer')
+        self.write(self.src, 'notes.txt', 'more\n')
+        self.commit(self.src, 'feat: notes')
+        git(self.src, 'push', '-q', 'origin', 'HEAD:developer')
+        made = re.search(r'\b[0-9a-f]{40}\b', self.cmds(0, 'promote', 'qa', '--open', 'acme')).group()
+        self.assertIn(f'close {work}, then this again', self.cmds(1, 'promote', 'qa', '--fix', 'acme'))
+        self.cmds(0, 'prove', 'acme', made, '--test', 'grep -q rate=3 rates.txt')
+        self.cmds(0, 'promote', 'qa', 'acme')
+        self.assertEqual([self.at(name) for name in ('developer', 'qa', 'v1.1.0-rc.2')], [made] * 3)
+
     def test_a_fix_of_the_production(self):
         """A defect the document proof of main finds: the fix goes to main with the final tag, and
         down by the cycle close."""
@@ -243,6 +283,7 @@ class PromotionFixes(unittest.TestCase):
         said = self.cmds(0, 'promote', 'main', 'acme')
         self.assertIn(f'on the version commit {made[:7]}: fix: the rate', said)
         self.assertIn('attention: no GitHub release of v1.1.0 in projects/acme: no git remote points to', said)
+        self.assertRegex(said, r'To make it: cd \S+ && python3 .* release create v1\.1\.0 --verify-tag')
         self.assertIn('promotion done', said)
         self.assertEqual([self.at(name) for name in ('main', 'qa', 'developer', 'v1.1.0')], [last] * 4)
         self.cmds(0, 'close', work)
@@ -296,7 +337,7 @@ class RootPromotionFixes(PromotionFixes):
     """promote qa and promote main of the root, each with a defect its proof finds fixed in its release path."""
 
     test_a_fix_is_proven_and_published = test_a_cancelled_fix_is_never_published = test_a_merge_is_no_fix = None
-    test_a_fix_of_the_production = None
+    test_a_fix_of_the_production = test_the_other_repository_and_the_next_promotion = None
 
     def data(self):
         """The profile of the root: its version by session, a plan per target that looks for a rate."""
@@ -334,6 +375,11 @@ class RootPromotionFixes(PromotionFixes):
         work = os.path.basename(os.path.dirname(path))
         made = self.commit(path, f'chore(release): {tag}')
         self.assertIn('fix it in the promotion', self.cmds(1, 'prove', work, made))
+        os.makedirs(os.path.join(path, 'records'), exist_ok=True)
+        self.write(path, 'records/index.json', '{}\n')
+        said = self.cmds(1, 'prove', work, self.commit(path, 'fix: a record'))
+        self.assertIn('changes nothing of records/', said)
+        git(path, 'reset', '-q', '--hard', made)
         self.write(path, 'rates.txt', f'rate={rate}\n')
         fix = self.commit(path, 'fix: the rate')
         self.assertIn('are not in CHANGELOG.md', self.cmds(1, 'prove', work, fix))

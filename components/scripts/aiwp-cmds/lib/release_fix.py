@@ -72,8 +72,20 @@ def slug(path):
     return re.sub(r'[^a-z0-9]+', '-', path.removeprefix('projects/').lower()).strip('-')
 
 
+def spent(ctx, target, path, entry):
+    """Whether a release path is of a version published already: its last commit is on the target of the remote, and
+    its version commit is not the newest one the log of the repository holds. It waits only for its close."""
+    src = os.path.realpath(ctx.profile.path(path))
+    head, tip = rev(entry['path'], 'HEAD'), remote_tip(src, ctx.remote, target)
+    last = newest_version(ctx.log(src, target))
+    if not tip or last is None or git(src, 'merge-base', '--is-ancestor', head, tip).returncode != 0:
+        return False
+    return version_under(src, head) != version_under(src, last['sha'])
+
+
 def fix_entry(ctx, target, path):
-    """The status entry of the release path open for the fixes of a repository in the promotion to target, or None."""
+    """The status entry of the release path open for the fixes of a repository in the promotion to target, or None;
+    one left open by a version published already is not it."""
     pattern = os.path.join(glob.escape(ctx.profile.works), f'????-??-??-promote-{target}-{slug(path)}')
     for folder in sorted(glob.glob(pattern), reverse=True):
         code, out, err = captured(ctx.workbranch('status', os.path.basename(folder), '--json'))
@@ -81,7 +93,7 @@ def fix_entry(ctx, target, path):
             sys.stderr.write(err)
             refuse(f'the release path {ctx.shown(folder)} cannot be read (above); nothing moved')
         entries = [item for item in json.loads(out) if item.get('release')]
-        if entries:
+        if entries and not spent(ctx, target, path, entries[0]):
             return entries[0]
     return None
 
@@ -131,6 +143,9 @@ def fix_open(ctx, target, path):
     work = os.path.basename(os.path.dirname(there['path'])) if there else ''
     if there is None:
         work = f'{today(ctx.clock)}-promote-{target}-{slug(path)}'
+        if os.path.isdir(os.path.join(ctx.profile.works, work)):
+            refuse(f'{work} is still open for a version published already: {ctx.command} close {work}, then this '
+                   'again; nothing created')  # fmt: skip
         # The version commit is in no branch of the remote yet: the path opens at what it was built on, then takes it.
         parents = git(src, 'rev-list', '--parents', '-n', '1', f'{made}^').stdout.split()
         start = parents[2] if len(parents) == 3 and target == 'main' and joins(src, parents) else parents[0]

@@ -183,6 +183,14 @@ rc_is 1
 has "is not the version commit of this publication"
 has "not 'chore(release): v1.1.0-rc.1'"
 same "$(refs)" "$before" "refs changed"
+change rates.txt rate=3 "fix: the rate"
+last="$(g rev-parse HEAD)"
+prove "$last" origin/qa
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$last"
+rc_is 1
+has "is not the version commit of this publication"
+same "$(refs)" "$before" "refs changed"
 
 CASE='ref-past-candidate-main-takes-it'
 past_candidate ref-past
