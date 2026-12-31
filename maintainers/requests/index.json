@@ -5780,6 +5780,80 @@
     },
     {
       "kind": "request",
+      "name": "mutation-during-development",
+      "path": "maintainers/requests/to-do/mutation-during-development.md",
+      "status": "to-do",
+      "summary": "mutation testing runs at the end of each step of a request, its result kept per file, so the merge mutates only what has no valid result; each error stops at the first test that sees it, and the merge no longer offers to choose tests",
+      "keywords": [
+        "mutation",
+        "mutation testing",
+        "stryker",
+        "request step",
+        "merge gate",
+        "ledger",
+        "per file",
+        "survivors",
+        "tests choose",
+        "too long"
+      ],
+      "created": "2026-12-31",
+      "since": "2026-12-31",
+      "history": [
+        {
+          "at": "2026-12-31T04:29:15Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "quality",
+      "criticality": "medium",
+      "criticalityInferred": true,
+      "priority": "medium",
+      "target": "both",
+      "ready": true,
+      "type": "feat",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "my-docker",
       "path": "maintainers/requests/main/my-docker.md",
       "status": "main",
