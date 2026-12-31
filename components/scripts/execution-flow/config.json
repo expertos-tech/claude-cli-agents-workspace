@@ -17,7 +17,8 @@
       "gradlew? .*test",
       "\\b(npm|pnpm|yarn)( run)? test",
       "\\bnpx (jest|vitest|playwright)",
-      "\\b(bash|sh|python3?) (-\\S+ )*\\S*\\btest[-_][\\w.-]+"
+      "\\b(bash|sh|python3?) (-\\S+ )*\\S*\\btest[-_][\\w.-]+",
+      "(?<![\\w./-])(bash|sh|python3?|node) (-\\S+ )*(\\S*/)?test\\.\\w+(?![\\w./-])"
     ],
     "readers": ["cat", "ls", "wc", "head", "tail", "grep", "sed -n", "git", "diff", "stat", "file", "less", "sort", "echo"],
     "readsTheChange": ["\\bgit( -\\S+| -C \\S+)* (diff|show)"],
@@ -37,6 +38,7 @@
     "notInShell": ["\\$", "`", "[<>]", "[()]"]
   },
   "tests": {
+    "ownFailure": "the flow itself failed here, not the project: change nothing in it, and answer need-person with this line:",
     "askAfterMinutes": 15,
     "shortestLine": 12,
     "folders": ["test", "tests", "__tests__", "spec", "specs"],
@@ -90,6 +92,19 @@
     "notItsBranches": ["fix-(qa|main)(-[0-9a-f]+)?/"],
     "requestFolders": ["requests", "plans", "archive"],
     "linesOfRefusal": 40
+  },
+  "shell": {
+    "shells": ["bash", "sh", "dash", "zsh"],
+    "takesAText": ["-\\w*c"],
+    "expandedInQuotes": "$`",
+    "closed": "\"",
+    "needs": [
+      { "pattern": "\\$[\\w{(]|`", "say": "$NAME, $(...) and `...` stay as they are written" },
+      { "pattern": "[|&;<>]", "say": "|, &, ;, < and > join or send nothing" },
+      { "pattern": "(^|[:=])~/", "say": "~/ is no folder" },
+      { "pattern": "^\\w+=", "first": true, "say": "NAME=value before the command sets nothing: env NAME=value" }
+    ],
+    "instead": "Write the folder from the top of the repository (./{root}, /w/{path}), values as they are (1000:1000), or the script of the project that does it (bash scripts/node.sh --dir {root})"
   },
   "copy": {
     "files": ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"],

@@ -184,7 +184,10 @@ def prepare(repo, item):
         json.dump(item['options'], file, indent=2)
     # Stryker ends its tests by ps, which a small image does not have
     for name, there in (('mutation-ps.sh', 'bin/ps'), ('mutation-run.mjs', 'run.mjs')):
-        shutil.copy(os.path.join(HERE, name), os.path.join(os.path.dirname(path), there))
+        target = os.path.join(os.path.dirname(path), there)
+        if os.path.exists(target):  # of a run before: an installed core is only read, and so is the copy of its file
+            os.remove(target)
+        shutil.copy(os.path.join(HERE, name), target)
 
 
 def clean(repo, item):

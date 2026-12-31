@@ -6,17 +6,29 @@ Run by ../test-execution-flow.sh, or by name: python3 -m unittest test_tests.Lis
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, '..'), os.path.join(HERE, '..', '..', 'repo-marks'), HERE]
 
 import marks  # noqa: E402
 from cases import cases  # noqa: E402
-from execution_flow import ledger, mutation, projects, proof, selection, test_runners, tests_config, tests_of  # noqa: E402
+from execution_flow import (  # noqa: E402
+    ledger,
+    mutation,
+    projects,
+    proof,
+    selection,
+    several,
+    test_runners,
+    tests_config,
+    tests_of,
+)
 
 PROGRAM = os.path.join(HERE, '..', 'flow-tests.py')
 PROOF = os.path.join(HERE, '..', 'diff-proof.py')
@@ -191,6 +203,15 @@ class List(unittest.TestCase):
         self.call('run', '--', 'python3', 'tax/tests/test_price.py', code=2)
         self.call('run', '--', *FREIGHT.split(), 'Price.test_price')
         self.assertIn('(Price.test_price)', self.list()[1][FREIGHT])
+
+    def test_errors_that_could_not_be_prepared(self):
+        """The tool broke: it holds no work and is said, never a test that failed."""
+        options = self.errors()
+        self.price(10)
+        self.write('freight/made/bin', 'a file where a folder goes\n')
+        found = self.prove(*options, '--by', 'merge')
+        self.assertEqual((found['failed'], found['survived']), ([], []))
+        self.assertTrue(any('the tool broke' in line for line in found['not-mutated']))
 
     def test_who_calls_what_changed_is_tested(self):
         """One level only: the caller of a caller stays out; a caller with no test is said."""
@@ -451,6 +472,44 @@ class Runners(unittest.TestCase):
         for line in cases('a_runner_of_the_whole_suite'):
             self.assertRaises(ValueError, test_runners.parse, line)
 
+    def test_a_line_that_needs_a_shell(self):
+        """It says the part and how to write it; what is quoted, or of a shell of its own, is accepted."""
+        for command, why in cases('a_runner_that_needs_a_shell'):
+            with self.subTest(command=command):
+                said = test_runners.needs_shell(command)
+                self.assertEqual(bool(said), bool(why))
+                self.assertIn(why, said)
+        said = tests_of.runner_wrong(['/w/a'], ['tool:node => N -v "$PWD/{root}:/w"'], ['tool:node'])
+        self.assertIn('runs with no shell', said)
+
+    def test_several_lines_in_one_value(self):
+        """One for each line, or with "; " between them; any other "; " or break is text."""
+        for value, found in cases('several_lines_in_one_value'):
+            with self.subTest(value=value):
+                self.assertEqual(several.many(value), found)
+        for starts, table in (
+            (several.ASK, 'several_asks_in_one_value'),
+            (several.NEVER, 'what_was_printed_stays_whole'),
+        ):
+            for value, found in cases(table):
+                with self.subTest(value=value):
+                    self.assertEqual(several.many(value, starts), found)
+
+    def test_a_line_that_made_a_test(self):
+        """A place holds the same everywhere in it."""
+        for command, test, whole, places in cases('a_line_that_made_a_test'):
+            with self.subTest(command=command, test=test):
+                self.assertEqual(test_runners.made_by(command, test, whole), places)
+
+    def test_the_line_that_failed_needs_another(self):
+        """Another command, of the same folder or tool."""
+        for old, given, why in cases('the_line_that_failed_needs_another'):
+            files = ['tool:node'] if old[0].startswith('tool:') else ['web/a.ts']
+            with self.subTest(old=old, given=given):
+                said = tests_of.runner_wrong(['/w/a'], given, files, old)
+                self.assertEqual(bool(said), bool(why))
+                self.assertIn(why, said)
+
     def test_a_line_holds_every_test_with_none(self):
         """In the clone it names, when there is more than one."""
         for clones, lines, files, why in cases('a_line_holds_every_test_with_none'):
@@ -579,6 +638,30 @@ class Config(unittest.TestCase):
                 said = tests_of.proofs_wrong([clone], lines, ['a.yml', 'b.yml'])
                 self.assertEqual(bool(said), bool(why))
                 self.assertIn(why, said)
+
+
+class Own(unittest.TestCase):
+    """What is of the flow, and not of the project it proves."""
+
+    def test_a_core_only_read(self):
+        """What a run of errors copies from it, copied again over what the run before left."""
+        core, clone = tempfile.mkdtemp(), tempfile.mkdtemp()
+        item = {'leaves': 'out', 'report': 'a.report.json', 'config': 'b/a.json', 'options': {}}
+        for name in ('mutation-ps.sh', 'mutation-run.mjs'):
+            shutil.copy(os.path.join(mutation.HERE, name), core)
+            os.chmod(os.path.join(core, name), 0o444)
+        with mock.patch.object(mutation, 'HERE', core):
+            for _time in range(2):
+                mutation.prepare(clone, item)
+        self.assertTrue(os.path.isfile(os.path.join(clone, 'b', 'bin', 'ps')))
+
+    def test_a_failure_of_the_flow_itself(self):
+        """It is said so, and never as one of the project, whatever the test printed before."""
+        folder = tempfile.mkdtemp()
+        for said, own in (('flow-tests: x\nerror: [Errno 13] x', True), ('flow-tests: it ran no test', False)):
+            done = mock.Mock(returncode=2, stderr=said, stdout='')
+            message = proof.judge(folder, folder, FREIGHT, done)[1]['message']
+            self.assertEqual('the flow itself failed' in message, own)
 
 
 class Judge(unittest.TestCase):

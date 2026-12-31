@@ -15,11 +15,14 @@ import os
 import re
 import shlex
 
+from .config import any_of, section
 from .projects import TOOL
 
 UNKNOWN = '<the project test runner> '
 LINE = re.compile(r'(?P<folder>\S+) => (?P<command>\S.*)', re.DOTALL)
 FILE = re.compile(r'\{(path|inside|name)\}')
+PLACE = re.compile(r'\\\{(path|inside|name|root)\\\}')  # of a command, escaped
+SHELL = section('shell')
 
 
 def parse(line):
@@ -49,3 +52,66 @@ def command_of(test, runners):
         'name': re.sub(r'\.[^/]*$', '', os.path.basename(path)),
     }
     return FILE.sub(lambda found: shlex.quote(values[found[1]]), command)
+
+
+def made_by(command, test, whole=False):
+    """What the places of a command hold in a test it made, {} when it has none; None when it did not make it. whole:
+    all of the test, not only its beginning."""
+    seen = []
+
+    def place(found):
+        """A place: a word, inside quotes or not; its name once, since one place is the same everywhere."""
+        if found[1] in seen:
+            return f'(?P={found[1]})'
+        seen.append(found[1])
+        return rf"(?P<{found[1]}>'(?:[^']|'\"'\"')*'|[^\s']+?)"
+
+    pattern = re.compile(PLACE.sub(place, re.escape(command)), re.DOTALL)
+    found = pattern.fullmatch(test) if whole else pattern.match(test)
+    return found and {name: ''.join(shlex.split(value)) for name, value in found.groupdict().items()}
+
+
+def words_for_a_shell(command):
+    """(the words of a command, with an x in the place of each character that only quotes keep from the shell; whether
+    its quotes close). Inside double quotes what the shell expands is still there."""
+    words, word, quote, begun, at = [], '', '', False, 0
+    while at < len(command):
+        one, at = command[at], at + 1
+        if one == '\\' and quote != "'" and at < len(command):
+            word, begun, at = word + 'x', True, at + 1
+        elif quote:
+            if one == quote:
+                quote = ''
+                word += SHELL['closed']
+            else:
+                word += one if quote == '"' and (one in SHELL['expandedInQuotes'] or word[-1:] == '$') else 'x'
+        elif one in '"\'':
+            quote, begun = one, True
+        elif one.isspace():
+            words, word, begun = [*words, word] if begun else words, '', False
+        else:
+            word, begun = word + one, True
+    return [*words, word] if begun else words, not quote
+
+
+def needs_shell(command):
+    """Why a command only runs in a shell, which nothing here has, with how to write it; '' when it does not. What is
+    given to a shell of its own, bash -c "...", is of that shell."""
+    words, closed = words_for_a_shell(command)
+    if not closed:
+        return f'"{command}": its quotes do not close'
+    try:
+        given = shlex.split(command)
+    except ValueError as error:
+        return f'"{command}": {error}'
+    for at, word in enumerate(words):
+        if (
+            at > 1
+            and os.path.basename(words[at - 2]) in SHELL['shells']
+            and any_of(SHELL['takesAText']).fullmatch(words[at - 1])
+        ):
+            continue
+        for one in SHELL['needs']:
+            if (at == 0 or not one.get('first')) and re.search(one['pattern'], word):
+                return f'"{given[at]}": the command runs with no shell, so {one["say"]}. {SHELL["instead"]}'
+    return ''

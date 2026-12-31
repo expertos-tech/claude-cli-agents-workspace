@@ -5,10 +5,11 @@ import os
 import subprocess
 import sys
 
-from . import test_runners, tests_config
+from . import proof, test_runners, tests_config
 from .config import section
 from .ledger import Ledger
 from .projects import TOOL
+from .several import HOW
 from .side import SideError, said
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -151,7 +152,7 @@ def answers_wrong(lines, survivors):
     given = [line.partition(' => ') for line in lines]
     for name, _arrow, what in given:
         if what.strip() != 'test' and not what.startswith('none:'):
-            return f'"{name}": "<id> => test", once a test was made better, or "<id> => none: <why>"'
+            return f'"{name}": "<id> => test", once a test was made better, or "<id> => none: <why>": {HOW}'
         if what.startswith('none') and not what.partition(':')[2].strip():
             return f'"{name}": say why it does not matter'
     names, mine = {one.split()[0] for one in survivors}, {name.strip() for name, _arrow, _what in given}
@@ -172,8 +173,62 @@ def keep_answers(side, lines, survivors):
     return [f'{places[name]}: {why}' for name, why in whys.items()]
 
 
-def runner_wrong(clones, lines, files):
-    """Why these lines are not how one test file of each of these files runs; '' when they are."""
+def last_items(side, clone):
+    """What the last list of a clone runs: {test: what it says of it}."""
+    try:
+        return {item['test']: item for item in proof.last_list(clone, side.data)['run']}
+    except FileNotFoundError:
+        return {}
+
+
+def waiting_for(side, clones, names):
+    """The tests that wait for one of these to pass, by the last list, however many are between them."""
+    found = []
+    for clone in clones:
+        held = {*of_clone(clones, clone, names)}
+        for test, item in last_items(side, clone).items():  # in the order they run: what a test waits for comes first
+            if test not in held and held & {*item.get('after', [])}:
+                held.add(test)
+                found.append(label(clones, clone, test))
+    return found
+
+
+def still_listed(side, clones, names):
+    """Whether each of these tests is in the last list, with every file it is for still there."""
+    for name in names:
+        clone, test = unlabel(clones, name)
+        item = last_items(side, clone).get(test)
+        if item is None or not all(
+            os.path.exists(os.path.join(clone, path)) for path in item['paths'] if ':' not in path
+        ):
+            return False
+    return True
+
+
+def lines_that_failed(side, clones, failures):
+    """(what needs another line, as no_runner names it; the lines as they are) of the lines that say how the project
+    runs its tests and tools and made these failed tests."""
+    names, lines = [], []
+    for name in failures:
+        clone, test = unlabel(clones, name)
+        files = (side.path(side.config['testsConfig']), learned(side, clone))
+        config = tests_config.of_project(files, project_of(clone))
+        for tool, command in config['tools'].items():
+            if test_runners.made_by(f'{command} ', test) is not None:
+                names.append(label(clones, clone, TOOL + tool))
+                lines.append(label(clones, clone, f'{TOOL}{tool} => {command}'))
+        for folder, command in config['runners'].items():
+            made = test_runners.made_by(command, test, whole=True)
+            if made is not None:
+                path = made.get('path') or os.path.join(folder, made.get('inside') or made.get('name', ''))
+                names.append(label(clones, clone, os.path.normpath(path)))
+                lines.append(label(clones, clone, f'{folder} => {command}'))
+    return list(dict.fromkeys(names)), list(dict.fromkeys(lines))
+
+
+def runner_wrong(clones, lines, files, old=()):
+    """Why these lines are not how one test file of each of these files runs; '' when they are. old: the lines that
+    failed, each of which needs another command."""
     given = {clone: [] for clone in clones}
     try:
         for line in lines:
@@ -181,6 +236,15 @@ def runner_wrong(clones, lines, files):
             given[clone].append(test_runners.parse(line))
     except (ValueError, SideError) as error:
         return str(error)
+    for _folder, command in (one for mine in given.values() for one in mine):
+        why = test_runners.needs_shell(command)
+        if why:
+            return why
+    for name in old:
+        clone, line = unlabel(clones, name)
+        folder, command = test_runners.parse(line)
+        if dict(given[clone]).get(folder, command) == command:
+            return f'"{name}" is the line that failed: give another command of the same "{folder} => "'
     left = []
     for name in files:
         clone, path = unlabel(clones, name)
@@ -190,7 +254,7 @@ def runner_wrong(clones, lines, files):
             held = test_runners.command_of(test_runners.UNKNOWN + path, given[clone]) is not None
         if not held:
             left.append(name)
-    return f'no line of these is for {", ".join(left)}' if left else ''
+    return f'no line of these is for {", ".join(left)} ({HOW})' if left else ''
 
 
 def keep_runners(side, clones, lines):
@@ -198,6 +262,11 @@ def keep_runners(side, clones, lines):
     for line in lines:
         clone, line = unlabel(clones, line)
         folder, command = test_runners.parse(line)
+        files = (side.path(side.config['testsConfig']), learned(side, clone))
+        saved = tests_config.of_project(files, project_of(clone))['runners']
+        folder = next(
+            (one for one in saved if os.path.normpath(one) == folder), folder
+        )  # as written: it takes its place
         part = {'tools': {folder[len(TOOL) :]: command}} if folder.startswith(TOOL) else {'runners': {folder: command}}
         tests_config.keep(learned(side, clone), project_of(clone), part)
 
@@ -208,7 +277,7 @@ def read_proof(clones, line):
     clone, line = unlabel(clones, line)
     path, arrow, test = (part.strip() for part in line.partition(' => '))
     if not arrow or not test:
-        raise SideError(f'"{line}" is not "<file> => <test file>" nor "<file> => none: <why>"')
+        raise SideError(f'"{line}" is not "<file> => <test file>" nor "<file> => none: <why>": {HOW}')
     if test.startswith('none'):
         why = test.partition(':')[2].strip()
         if not why:

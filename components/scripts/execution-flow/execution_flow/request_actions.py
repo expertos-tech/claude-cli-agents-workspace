@@ -8,8 +8,20 @@ from . import asks, commit_message, contradictions, ending, next_request
 from .commit_message import sample
 from .config import any_of, section
 from .machine import as_list
+from .several import NEVER, many
 from .side import SideError, git, not_clean, quoted, said, slug_of
-from .tests_of import keep_proofs, keep_runners, list_all, not_barred, not_passed, proofs_wrong, runner_wrong
+from .tests_of import (
+    keep_proofs,
+    keep_runners,
+    lines_that_failed,
+    list_all,
+    not_barred,
+    not_passed,
+    proofs_wrong,
+    runner_wrong,
+    still_listed,
+    waiting_for,
+)
 
 CONFLICT = 3  # the exit of step start with a conflict to resolve, and of a Docker copy whose network collides
 HELD = 3  # the exit of index eligible for a request held by its order, which the person may start anyway
@@ -252,7 +264,8 @@ def list_tests(side, run):
     if without:
         data['tests'] = [name for name in data['tests'] if name not in without]
         data['not_run'] += [
-            f'{name}: a protection barred it; the person went on with no proof of it' for name in without
+            f'{name}: a protection barred it, or what it waits for; the person went on with no proof of it'
+            for name in without
         ]
         verdict = 'none' if verdict in ('some', 'too-long') and not data['tests'] else verdict
     return result(verdict, **data, failures=[])
@@ -260,20 +273,27 @@ def list_tests(side, run):
 
 def save_runner(side, run):
     """Keeps how one test file of the project runs, for this request and the next ones."""
-    keep_runners(side, run['data']['clones'], as_list(run['data']['runner']))
+    keep_runners(side, run['data']['clones'], many(run['data']['runner']))
     return result('saved')
+
+
+def find_wrong_line(side, run):
+    """The lines that say how the project runs its tests and tools and made the ones that failed: each needs another."""
+    names, lines = lines_that_failed(side, run['data']['clones'], as_list(run['data'].get('failures', [])))
+    return result('found', no_runner=names, wrong_line=lines)
 
 
 def save_proofs(side, run):
     """Keeps how the files no pattern reaches are proven, for this request and, from its merge on, the next ones."""
-    lines = as_list(run['data']['proofs'])
+    lines = many(run['data']['proofs'])
     keep_proofs(side, run['data']['clones'], lines)
     return result('saved', learned=sorted({*run['data'].get('learned', []), *lines}))
 
 
-def leave_barred(_side, run):
-    """What the person goes on without; the merge lists it again."""
-    names = [*run['data'].get('unproven', []), *as_list(run['data']['barred'])]
+def leave_barred(side, run):
+    """What the person goes on without, with what waits for it; the merge lists it again."""
+    barred = as_list(run['data']['barred'])
+    names = [*run['data'].get('unproven', []), *barred, *waiting_for(side, run['data']['clones'], barred)]
     return result('left', unproven=sorted(set(names)))
 
 
@@ -289,9 +309,11 @@ def has_life(side, run):
     return bool(name) and len(side.steps(name)) > 1
 
 
-def find_failed(_side, run):
-    """The tests that failed, which run again alone before the list."""
-    return result('some' if run['data'].get('failures') else 'none')
+def find_failed(side, run):
+    """The tests that failed, which run again alone before the list. One the correction took away, or whose files it
+    renamed, could never pass: the list is made again."""
+    failures = as_list(run['data'].get('failures', []))
+    return result('some' if failures and still_listed(side, run['data']['clones'], failures) else 'none')
 
 
 def find_review(side, run):
@@ -344,7 +366,7 @@ def find_delivery(side, run):
     commit, and what the person saw there by themselves; what they asked for meanwhile is named first."""
     data = run['data']
     heads = ', '.join(git(clone, 'rev-parse', '--short=12', 'HEAD') for clone in data['clones'])
-    proven = [*as_list(data.get('proven', [])), *(f'{one} ({heads})' for one in as_list(data.get('delivered', [])))]
+    proven = [*as_list(data.get('proven', [])), *(f'{one} ({heads})' for one in many(data.get('delivered', []), NEVER))]
     if data.get('confirmed'):
         seen = f'{asks.ARROW}confirmed by the person: {data["confirmed"]}'
         proven += [one + seen for one in asks.waiting({**data, 'proven': proven})]
@@ -409,11 +431,25 @@ def ending_of(side, run):
     return result('ready', board=board, probe=probe, made=done, earlier=ending.earlier(side, run), **names)
 
 
+def catch_up(side):
+    """The checkout of the requests at its remote, where the request is already in doing: '' when it is, else why not.
+    Git moves nothing over a file someone has open there."""
+    custom = side.path(side.config['custom'])
+    branch = git(custom, 'symbolic-ref', '-q', '--short', 'HEAD', check=False)
+    git(custom, 'fetch', '-q', 'origin', check=False)
+    done = side.run('git', '-C', custom, 'merge', '-q', '--ff-only', f'refs/remotes/origin/{branch}')
+    return said(done) if done.returncode else ''
+
+
 def find_record(side, run):
-    """Where what was done is written."""
+    """Where what was done is written: for a step, the file of the request in doing, where the remote has it."""
     delivered_all(run)
     if has_life(side, run):
-        return result('step', request=side.item('request', run['data']['name'])['item']['path'])
+        behind = catch_up(side)
+        name = run['data']['name']
+        in_doing = f'{side.config["custom"]}/requests/doing/{name}.md'
+        path = in_doing if behind else side.item('request', name)['item']['path']
+        return result('step', request=path, behind=behind)
     if run['data'].get('step'):
         side.must('index', 'set', run['data']['name'], '--step', run['data']['step'], 'status=done')
     return result('draft' if run['data'].get('draft') else 'file', next=next_of(side, run))
@@ -503,25 +539,35 @@ def tests_recorded(side, run):
     return not_passed(side, run['data']['clones'], tests_of_step(run))
 
 
+def runner_failed(side, run):
+    """A test that failed was made by a line of the project, which may be what is wrong."""
+    failures = as_list(run['data'].get('failures', []))
+    if lines_that_failed(side, run['data']['clones'], failures)[0]:
+        return ''
+    return 'no test that failed was made by a line that says how the project runs its tests or tools: it is the code'
+
+
 def runner_valid(_side, run):
     """The runner given runs one file, and holds every test with none."""
     data = run['data']
-    return runner_wrong(data['clones'], as_list(data['runner']), as_list(data['no_runner']))
+    old = as_list(data.get('wrong_line', []))
+    return runner_wrong(data['clones'], many(data['runner']), as_list(data['no_runner']), old)
 
 
 def proofs_valid(_side, run):
     """Every file no pattern reaches has its test, which is there, or why it needs none."""
     data = run['data']
-    return proofs_wrong(data['clones'], as_list(data['proofs']), as_list(data['not_tested']))
+    return proofs_wrong(data['clones'], many(data['proofs']), as_list(data['not_tested']))
 
 
 def tests_barred(side, run):
-    """Each barred test printed the line of the protection, and the others of the step passed."""
+    """Each barred test printed the line of the protection, and the others of the step passed or only wait for one."""
     names, given, clones = tests_of_step(run), as_list(run['data']['barred']), run['data']['clones']
-    unknown = [name for name in given if name not in names]
+    waiting = waiting_for(side, clones, given)
+    unknown = [name for name in given if name not in names and not set(names) & set(waiting_for(side, clones, [name]))]
     if unknown:
         return f'not a test of this step: {", ".join(unknown)}'
-    others = [name for name in names if name not in given]
+    others = [name for name in names if name not in given and name not in waiting]
     return not_barred(side, clones, given, as_list(run['data']['refusal'])) or not_passed(side, clones, others)
 
 
@@ -539,13 +585,17 @@ def clone_clean(_side, run):
 
 def section_of_stop(side, run):
     """(why the section of the step is not on the remote of the requests, where the record of the step reads it; its
-    text; the text of the request)."""
+    text; the text of the request). Only its file counts: what other sessions have open in the same folder is theirs."""
     custom, heading = side.path(side.config['custom']), f'## Stopped — {run["data"]["step"]} — '
-    if not_clean(custom):
-        return not_clean(custom), '', ''
     path = os.path.relpath(side.path(run['data']['request']), custom)
+    if git(custom, 'status', '--porcelain', '--', path):
+        return f'{run["data"]["request"]}: its changes are not committed', '', ''
     branch = git(custom, 'symbolic-ref', '-q', '--short', 'HEAD', check=False)
-    text = git(custom, 'show', f'refs/remotes/origin/{branch}:{path}', check=False)
+    remote = f'refs/remotes/origin/{branch}'
+    ahead = git(custom, 'rev-list', f'{remote}..HEAD', '--', path, check=False).split()
+    if ahead:
+        return f'{run["data"]["request"]}: not pushed: {" ".join(sha[:12] for sha in ahead)}', '', ''
+    text = git(custom, 'show', f'{remote}:{path}', check=False)
     if heading not in text:
         return f'{run["data"]["request"]} has no section "{heading}<yyyy-mm-dd>"', '', text
     return '', re.split(r'^## |^---\s*$', text.rpartition(heading)[2], flags=re.MULTILINE)[0], text
@@ -600,6 +650,7 @@ ACTS = {
     'find-asks': find_asks,
     'save-asks': save_asks,
     'list-tests': list_tests,
+    'find-wrong-line': find_wrong_line,
     'save-runner': save_runner,
     'save-proofs': save_proofs,
     'leave-barred': leave_barred,
@@ -628,6 +679,7 @@ PROOFS = {
     'tests-recorded': tests_recorded,
     'tests-barred': tests_barred,
     'allowed-barred': allowed_barred,
+    'runner-failed': runner_failed,
     'runner-valid': runner_valid,
     'proofs-valid': proofs_valid,
     'clone-clean': clone_clean,

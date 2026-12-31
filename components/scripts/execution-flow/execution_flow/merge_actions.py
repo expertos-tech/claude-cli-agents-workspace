@@ -13,15 +13,18 @@ from .machine import as_list
 from .request_actions import (
     allowed_barred,
     clone_clean,
+    find_wrong_line,
     keep_allowed,
     proofs_valid,
     result,
+    runner_failed,
     runner_valid,
     save_proofs,
     save_runner,
     tests_barred,
     tests_recorded,
 )
+from .several import many
 from .side import SideError, git, not_clean, quoted, said, slug_of
 from .tests_of import PROGRAM, answers_wrong, keep_answers, learned, list_all, with_config
 
@@ -125,7 +128,7 @@ def list_tests(side, run):
 def save_answers(side, run):
     """Keeps why each survivor answered with none does not matter; the others run again with their better test."""
     data = run['data']
-    said_now = keep_answers(side, as_list(data['answers']), as_list(data['survivors']))
+    said_now = keep_answers(side, many(data['answers']), as_list(data['survivors']))
     return result('saved', explained=[*as_list(data.get('explained', [])), *said_now])
 
 
@@ -287,7 +290,7 @@ def changelog_written(side, run):
 def answers_valid(side, run):
     """Every survivor has its answer; one with a better test runs again, on what is committed."""
     data = run['data']
-    return answers_wrong(as_list(data['answers']), as_list(data['survivors'])) or clone_clean(side, run)
+    return answers_wrong(many(data['answers']), as_list(data['survivors'])) or clone_clean(side, run)
 
 
 def qa_found_none(_side, run):
@@ -310,6 +313,7 @@ ACTS = {
     'check-steps': check_steps,
     'bring-base': bring_base,
     'list-tests': list_tests,
+    'find-wrong-line': find_wrong_line,
     'save-runner': save_runner,
     'save-proofs': save_proofs,
     'save-answers': save_answers,
@@ -328,6 +332,7 @@ PROOFS = {
     'tests-recorded': tests_recorded,
     'tests-barred': tests_barred,
     'allowed-barred': allowed_barred,
+    'runner-failed': runner_failed,
     'runner-valid': runner_valid,
     'proofs-valid': proofs_valid,
     'answers-valid': answers_valid,

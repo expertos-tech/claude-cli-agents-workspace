@@ -45,6 +45,9 @@ def judge(repo, data, test, done):
     last = next(iter(Ledger(data).of(test)), {})
     if done.returncode == 0:
         return 'passed', {name: last[name] for name in ('seconds', 'put', 'broken') if name in last}
+    own = done.stderr.strip().rpartition('\n')[2]
+    if done.returncode == 2 and own.startswith('error: '):  # what a test prints is never here: it is in its output
+        return 'failed', {'message': f'{section("tests")["ownFailure"]} {own}', 'log': ''}
     outputs = Ledger(data).outputs(test, lambda name: content_of(repo, name))
     if not outputs or not os.path.isfile(outputs[0]):
         return 'failed', {'message': (done.stderr or done.stdout).strip()[-400:], 'log': ''}

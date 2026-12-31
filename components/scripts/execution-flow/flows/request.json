@@ -185,7 +185,7 @@
     },
     "name-asks": {
       "who": "ai",
-      "do": "Each sentence of asks may ask for a test to run, or for something to publish or deploy, of any kind (a package in a feed, an image, a deploy, a release). Say what each number is, in asked, one line each; two things in one sentence take two lines. \"<number> => test: <a test file that is there, or the command that runs the tests it names>\": it joins the tests of what changed. \"<number> => deliver: <what, and where it goes>\": it is done at the end, from the commit the tests prove, and the work does not end without it. \"<number> => none: <why>\": it only describes the change. A number of version it needs is part of the change.",
+      "do": "Each sentence of asks may ask for a test to run, or for something to publish or deploy, of any kind (a package in a feed, an image, a deploy, a release). Say what each number is, in asked, a line for each (one --set of the same name for each line, or one value with a line each); two things in one sentence take two lines. \"<number> => test: <a test file that is there, or the command that runs the tests it names>\": it joins the tests of what changed. \"<number> => deliver: <what, and where it goes>\": it is done at the end, from the commit the tests prove, and the work does not end without it. \"<number> => none: <why>\": it only describes the change. A number of version it needs is part of the change.",
       "results": { "named": "save-asks", "need-person": "ask-person" },
       "needs": { "named": ["asked"] },
       "proof": { "named": "asks-named" }
@@ -213,20 +213,29 @@
     },
     "find-runner": {
       "who": "ai",
-      "do": "Nothing says how one test file of this project runs (no_runner). Read its README, its package file and its scripts, and give the command that runs ONE test file, as runner: \"<folder> => <command>\". folder: the one that holds those tests, or . for all of it. The command runs from the top of the repository and has {path} (the file from the top), {inside} (from that folder) or {name} (no folder, no extension). Never the one of the whole suite. It is asked once for each project. A name as tool:node or tool:dotnet asks how the project runs that tool, as runner: \"tool:node => <what comes before npm, npx or node>\", from the top of the repository, with {root} for the folder of the package: its own script or container, as its README says (bash scripts/node.sh --dir {root}); env -C {root} when it runs on the machine itself.",
+      "do": "Nothing says how one test file of this project runs (no_runner). Read its README, its package file and its scripts, and give the command that runs ONE test file, as runner: \"<folder> => <command>\". folder: the one that holds those tests, or . for all of it. The command runs from the top of the repository and has {path} (the file from the top), {inside} (from that folder) or {name} (no folder, no extension). It runs with no shell: no $PWD, $(id -u), ~/ nor &&; a folder is ./{root}. Never the one of the whole suite. It is asked once for each project. A name as tool:node or tool:dotnet asks how the project runs that tool, as runner: \"tool:node => <what comes before npm, npx or node>\", from the top of the repository, with {root} for the folder of the package: its own script or container, as its README says (bash scripts/node.sh --dir {root}); env -C {root} when it runs on the machine itself. Several lines: one --set of the same name for each line, or one value with a line each. With wrong_line, that line of the project failed (message): give another command for the same folder or tool, which takes its place, and say both in your last reply.",
       "results": { "found": "save-runner", "need-person": "ask-person" },
       "needs": { "found": ["runner"] },
       "proof": { "found": "runner-valid" }
+    },
+    "find-wrong-line": {
+      "who": "program",
+      "do": "Find the lines that say how the project runs its tests and tools and made the tests that failed.",
+      "results": { "found": "find-runner" },
+      "saves": ["no_runner", "wrong_line"],
+      "maxVisits": 2,
+      "over": "ask-person"
     },
     "save-runner": {
       "who": "program",
       "do": "Keep it for this project.",
       "results": { "saved": "list-tests" },
-      "clears": ["runner", "no_runner"]
+      "clears": ["runner", "no_runner", "wrong_line", "failures", "message"],
+      "resets": ["fix"]
     },
     "choose-tests": {
       "who": "ai",
-      "do": "No pattern of a language, no test and no line of the project reaches the files of not_tested: how to prove them is the only thing you decide about tests. For each one, write its test where the tests of that project are, then: written. Or give one line of proofs for every file of not_tested: \"<file> => <a test file that is there>\", or \"<file> => none: <why>\" when nothing in it can break. It is kept for the project, and never asked again: say each line in your last reply.",
+      "do": "No pattern of a language, no test and no line of the project reaches the files of not_tested: how to prove them is the only thing you decide about tests. For each one, write its test where the tests of that project are, then: written. Or give one line of proofs for every file of not_tested: \"<file> => <a test file that is there>\", or \"<file> => none: <why>\" when nothing in it can break: one --set of the same name for each line, or one value with a line each. It is kept for the project, and never asked again: say each line in your last reply.",
       "allows": { "write-clone": null },
       "results": { "written": "list-tests", "answered": "save-proofs", "need-person": "ask-person" },
       "needs": { "answered": ["proofs"] },
@@ -254,11 +263,11 @@
       "results": { "passed": "commit", "failed": "fix", "barred": "ask-barred" },
       "needs": { "failed": ["failures", "message"], "barred": ["barred", "refusal"] },
       "proof": { "passed": "tests-recorded", "barred": "tests-barred" },
-      "clears": ["barred", "refusal"]
+      "clears": ["barred", "refusal", "waiting"]
     },
     "ask-barred": {
       "who": "person",
-      "do": "Each barred test proved nothing. Ask the person by /question, one question for each reason of the lines: the test, what it does out of the clone or of what the work made, and what is lost if it runs. allowed: they said yes, with these tests (allow); the program runs each one as it is, once in the list, and it counts. run-again: the person removed what barred it, or it is barred only in a session and they ran it in a terminal with the command of run-test, which records it: give that command whole. The list is made again, and what passed there is out of it. go-on: with no proof of it, which the merge asks for again. defect: it is the code, to fix.",
+      "do": "Each barred test proved nothing. Ask the person by /question, one question for each reason of the lines: the test, what it does out of the clone or of what the work made, and what is lost if it runs. allowed: they said yes, with these tests (allow); the program runs each one as it is, once in the list, and it counts. run-again: the person removed what barred it, or it is barred only in a session and they ran it in a terminal with the command of run-test, which records it: give that command whole. The list is made again, and what passed there is out of it. go-on: with no proof of it nor of what waits for it, which the merge asks for again. defect: it is the code, or the line that says how the project runs, to fix. waiting: the tests that wait for a barred one, and did not start.",
       "allows": { "run-test": "barred" },
       "results": { "allowed": "keep-allowed", "run-again": "list-tests", "defect": "fix", "go-on": "leave-barred" },
       "needs": { "allowed": ["allow"], "defect": ["failures", "message"] },
@@ -269,22 +278,27 @@
       "do": "Keep the tests the person allowed: from now on this flow runs them through the execution record alone.",
       "results": { "kept": "list-tests" },
       "saves": ["allowed"],
-      "clears": ["allow", "barred", "refusal"]
+      "clears": ["allow", "barred", "refusal", "waiting"]
     },
     "leave-barred": {
       "who": "program",
-      "do": "Leave the barred tests out of the list of this request.",
+      "do": "Leave the barred tests, and the ones that wait for them, out of the list of this request.",
       "results": { "left": "list-tests" },
       "saves": ["unproven"],
-      "clears": ["barred", "refusal"]
+      "clears": ["barred", "refusal", "waiting"]
     },
     "fix": {
       "who": "ai",
-      "do": "Read the code of the failure, then fix it. Message says why it failed, and names its log. It was a protection (a hook, a guard, a permission) and not the code: barred, with the tests and the line that says so.",
+      "do": "Read the code of the failure, then fix it. A test file you take away: say it in your last reply. Message says why it failed, and names its log. One that says the flow itself failed: need-person, and nothing changed in the project. It was a protection (a hook, a guard, a permission) and not the code: barred, with the tests and the line that says so. It was the line that says how the project runs its tests or a tool (tool:node, a folder), and not the code: runner-wrong; you give another one, and the tests run again.",
       "allows": { "write-clone": null },
-      "results": { "fixed": "find-failed", "barred": "ask-barred", "need-person": "ask-person" },
+      "results": {
+        "fixed": "find-failed",
+        "runner-wrong": "find-wrong-line",
+        "barred": "ask-barred",
+        "need-person": "ask-person"
+      },
       "needs": { "barred": ["barred", "refusal"] },
-      "proof": { "barred": "tests-barred" },
+      "proof": { "barred": "tests-barred", "runner-wrong": "runner-failed" },
       "maxVisits": 2,
       "over": "ask-person"
     },
@@ -300,7 +314,7 @@
       "results": { "passed": "list-tests", "failed": "fix", "barred": "ask-barred" },
       "needs": { "failed": ["failures", "message"], "barred": ["barred", "refusal"] },
       "proof": { "passed": "tests-recorded", "barred": "tests-barred" },
-      "clears": ["failures", "message", "barred", "refusal"]
+      "clears": ["failures", "message", "barred", "refusal", "waiting"]
     },
     "commit": {
       "who": "ai",
@@ -309,7 +323,7 @@
       "results": { "committed": "find-review", "committed-more-to-do": "implement", "refused": "fix" },
       "proof": { "committed": "clone-clean-and-pushed", "committed-more-to-do": "clone-clean-and-pushed" },
       "clears": ["not_run", "suites"],
-      "resets": ["fix", "choose-tests"]
+      "resets": ["fix", "choose-tests", "find-wrong-line"]
     },
     "find-review": {
       "who": "program",
@@ -388,7 +402,7 @@
     },
     "deliver": {
       "who": "ai",
-      "do": "The work is tested and committed: do now each one of to_deliver, from this commit. How, whatever its kind, is in the request, the README and the scripts of the project: its build, its pack, its command. What reaches another system, the command of deliver does not run: it prints the same one through the execution record; run that one alone in its call, and it asks the permission of the person as always. Change no file of the clone: change says one has to. Then, by the same command, read each one back from where it went (the version in the feed, the digest in the registry, the address that answers): what the command that sends says is no proof. delivered, one line each: \"<as it is in to_deliver> => <the line that shows it, as the command that read it back printed it>\". failed: it did not get there, or no command can read it back, with why.",
+      "do": "The work is tested and committed: do now each one of to_deliver, from this commit. How, whatever its kind, is in the request, the README and the scripts of the project: its build, its pack, its command. What reaches another system, the command of deliver does not run: it prints the same one through the execution record; run that one alone in its call, and it asks the permission of the person as always. Change no file of the clone: change says one has to. Then, by the same command, read each one back from where it went (the version in the feed, the digest in the registry, the address that answers): what the command that sends says is no proof. delivered, a line for each (one --set of the same name for each line, or one value with a line each): \"<as it is in to_deliver> => <the line that shows it, as the command that read it back printed it>\". failed: it did not get there, or no command can read it back, with why.",
       "allows": { "deliver": null },
       "results": { "delivered": "find-delivery", "change": "implement", "failed": "ask-delivery" },
       "needs": { "delivered": ["delivered"], "failed": ["why"] },
@@ -425,7 +439,7 @@
     },
     "write-stopped": {
       "who": "ai",
-      "do": "Append to the file of the request, after a ---, the section \"## Stopped — <step> — <yyyy-mm-dd>\": Built, Criteria, Commits, Decisions, Pending, Warnings, Review, Tests, Delivered, Next step must know. Criteria has each criterion the step covers: AC-1: proven, and how; AC-2: pending, and what is missing; AC-3: failed, and why. Then commit it. One that is not proven: open.",
+      "do": "Append to the file of the request, after a ---, the section \"## Stopped — <step> — <yyyy-mm-dd>\": Built, Criteria, Commits, Decisions, Pending, Warnings, Review, Tests, Delivered, Next step must know. Criteria has each criterion the step covers: AC-1: proven, and how; AC-2: pending, and what is missing; AC-3: failed, and why. Then commit it. With behind, that folder is not at its remote, for the reason it says: bring it up to date first, and keep what other sessions have open in it. One that is not proven: open.",
       "allows": { "write-request": null, "commit-request": null },
       "results": { "written": "finish-step", "open": "ask-open" },
       "needs": { "open": ["criteria"] },

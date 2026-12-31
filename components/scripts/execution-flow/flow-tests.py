@@ -437,24 +437,27 @@ def run(options):
         return {path: content_of(options.repo, path) for path in listed[test]['paths']}
 
     errors = listed[test] if listed[test].get('step') == 'mutation' else None
+    before, start, why = content(), time.monotonic(), ''
     if errors:
-        mutation.prepare(options.repo, errors)
-    before, start = content(), time.monotonic()
+        try:
+            mutation.prepare(options.repo, errors)
+        except OSError as error:
+            why = str(error)
     line = [*shlex.split(options.through), *options.command]
     name = hashlib.sha256(f'{options.repo} {shlex.join(options.command)}'.encode()).hexdigest()[:16]
     output = os.path.join(options.data, 'tests', 'output', f'{name}.log')
-    code = shown(line, None if options.through else options.repo, output)
+    code = 0 if why else shown(line, None if options.through else options.repo, output)
     if code == 0 and listed[test].get('step') == 'build' and content() != before:
         print('flow-tests: the build wrote files of the repository, part of the change now: built again', flush=True)
         before = content()
         code = shown(line, None if options.through else options.repo, output)
-    if code == 0 and any(any_of(LISTS['ranNothing']).search(one) for one in proof.lines_of(output)):
+    if code == 0 and not why and any(any_of(LISTS['ranNothing']).search(one) for one in proof.lines_of(output)):
         print('flow-tests: it ran no test: that proves nothing', file=sys.stderr)
         code = 1
     more = {}
     if errors:
         mutation.clean(options.repo, errors)
-        more, code = seen_by(options, errors, output, code)
+        more, code = broke(why) if why else seen_by(options, errors, output, code)
     seconds = round(time.monotonic() - start, 1)
     after = content()
     if code == 0 and after != before:
@@ -475,6 +478,12 @@ def run(options):
     return code
 
 
+def broke(why):
+    """The answer of a run of errors that says nothing of the tests, for the tool broke or could not be prepared."""
+    print(f'flow-tests: the tool that puts errors in the code broke: {why}', file=sys.stderr)
+    return {'broken': why}, 0
+
+
 def seen_by(options, item, output, code):
     """(what a run of errors leaves in its record, its exit code): 1 with one that no test saw and nobody answered. A
     tool that breaks says nothing of the tests: it holds no work, and is said."""
@@ -483,9 +492,7 @@ def seen_by(options, item, output, code):
     except mutation.BrokenTool as error:
         if any(any_of(LISTS['refusals']).search(line) for line in proof.lines_of(output)):
             return {}, code or 1
-        why = proof.why_failed(proof.lines_of(output)) or str(error)
-        print(f'flow-tests: the tool that puts errors in the code broke: {why}', file=sys.stderr)
-        return {'broken': why}, 0
+        return broke(proof.why_failed(proof.lines_of(output)) or str(error))
     answered = Ledger(options.data).answered()
     left = [one for one in found if one['id'] not in answered]
     print(f'flow-tests: {put} errors put in the code, {put - len(found)} seen by the tests', flush=True)

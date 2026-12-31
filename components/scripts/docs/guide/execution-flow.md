@@ -99,6 +99,15 @@ bash scripts/flow.sh done <token> named --set asked="1 => test: test/contrast.te
 bash scripts/flow.sh done <token> delivered --set delivered="acme-ui in the feed => acme-ui 1.4.0-rc.1"
 ```
 
+Several lines of one name (`asked`, `proofs`, `runner`, `answers`, `delivered`) come as above, or in one value with a line
+each. When a test fails for the line that says how the project runs, and not for the code, the correction says so and
+another line takes its place; the tests run again by it:
+
+```sh
+bash scripts/flow.sh done <token> runner-wrong
+bash scripts/flow.sh done <token> found --set runner="tool:node => bash scripts/node.sh --dir {root}"
+```
+
 The person answers a request of release with `bash scripts/flow.sh free`, in a terminal. `hook <event>` is what
 `./execution-flow/hooks.json` calls.
 

@@ -28,8 +28,10 @@ from execution_flow import (  # noqa: E402  # noqa: E402
     merge_actions,
     new_request_actions,
     next_request,
+    proof,
     release,
     request_actions,
+    several,
     tests_of,
 )
 from execution_flow.config import any_of, section  # noqa: E402
@@ -117,6 +119,21 @@ class Workspace(unittest.TestCase):
     def at(self, state, **more):
         """The run at a state."""
         Store(self.side.data).write({**self.run_of, 'state': state, **more})
+
+    def listed(self, tests):
+        """The last list of the clone: {test: the paths it is for, or, after, what it waits for}; the clone."""
+        os.makedirs(self.clone, exist_ok=True)
+        path = proof.list_path(self.clone, self.side.data)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        run = [
+            {'test': name, 'paths': [], 'after': more['after']}
+            if isinstance(more, dict)
+            else {'test': name, 'paths': more}
+            for name, more in tests.items()
+        ]
+        with open(path, 'w', encoding='utf-8') as file:
+            json.dump({'run': run}, file)
+        return self.clone
 
 
 class Hooks(Workspace):
@@ -225,6 +242,16 @@ class Flows(unittest.TestCase):
                 self.assertEqual(set(states) & set(case['neverAt']), set())
                 for state, results in case['onlyResults'].items():
                     self.assertEqual(sorted(states[state]['results']), results, state)
+
+    def test_a_step_says_how_to_give_several_lines(self):
+        """In both ways, wherever it takes them."""
+        for name in ('request', 'merge'):
+            states = flow.load(os.path.join(HERE, '..', 'flows', f'{name}.json'))['states']
+            for state, step in states.items():
+                asked = {one for needs in step.get('needs', {}).values() for one in needs}
+                if asked & {'proofs', 'runner', 'answers', 'delivered'} or state == 'name-asks':
+                    with self.subTest(flow=name, state=state):
+                        self.assertIn(several.HOW, step['do'])
 
     def test_a_contradiction_goes_to_the_person(self):
         """Wherever it is found, the flow leads to a question, never to a step of the session."""
@@ -361,19 +388,95 @@ class Diff(Workspace):
         self.assertRaises(SideError, command.diff, self.side, ['ffffff-0'])
 
 
+class Behind(Workspace):
+    """The folder of the requests, when it is not at its remote."""
+
+    def test_the_request_is_the_one_in_doing(self):
+        """Where the remote has it, with why the folder could not follow."""
+        run = {'data': {'name': 'x', 'work': 'w'}}
+        with (
+            mock.patch.object(request_actions, 'delivered_all'),
+            mock.patch.object(request_actions, 'has_life', return_value=True),
+            mock.patch.object(request_actions, 'catch_up', return_value='a.md would be overwritten'),
+        ):
+            found = request_actions.find_record(self.side, run)['data']
+        self.assertEqual(found, {'request': 'custom/requests/doing/x.md', 'behind': 'a.md would be overwritten'})
+
+
 class Correction(Workspace):
     """Where a correction goes on."""
 
     def test_only_a_test_that_failed_runs_alone(self):
         """A blocker of the review has none: the list comes next, and nothing breaks with no failure on record."""
         self.assertEqual(request_actions.find_failed(self.side, {'data': {}})['result'], 'none')
-        self.assertEqual(request_actions.find_failed(self.side, {'data': {'failures': 'test_a'}})['result'], 'some')
+        with open(os.path.join(self.listed({'a': ['a.py'], 'b': ['gone.py']}), 'a.py'), 'w', encoding='utf-8'):
+            pass
+        for failures, verdict in ((['a'], 'some'), (['a', 'b'], 'none'), (['renamed'], 'none')):
+            run = {'data': {'clones': [self.clone], 'failures': failures}}
+            with self.subTest(failures=failures):
+                self.assertEqual(request_actions.find_failed(self.side, run)['result'], verdict)
         run = {'state': 'test-failed', 'data': {'clones': []}}
         self.assertEqual(request_actions.tests_recorded(self.side, run), '')
 
 
+class WrongLine(Workspace):
+    """A saved line that says how the project runs, and is what is wrong."""
+
+    def setUp(self):
+        """A work that learned two lines."""
+        super().setUp()
+        path = tests_of.learned(self.side, self.clone)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        part = {'tools': {'node': 'N {root}'}, 'runners': {'web': 'x {inside}'}}
+        with open(path, 'w', encoding='utf-8') as file:
+            json.dump({'billing-api': part}, file)
+
+    def test_it_is_found_from_the_tests_that_failed(self):
+        """Of a tool and of a folder; with a test no line made, it is the code."""
+        for failures, names, lines in cases('it_is_found_from_the_tests_that_failed'):
+            run = {'data': {'clones': [self.clone], 'failures': failures}}
+            for actions in (request_actions, merge_actions):
+                with self.subTest(failures=failures):
+                    self.assertEqual(bool(actions.PROOFS['runner-failed'](self.side, run)), not names)
+                    found = actions.ACTS['find-wrong-line'](self.side, run)['data']
+                    self.assertEqual((found['no_runner'], found['wrong_line']), (names, lines))
+
+    def test_the_new_line_takes_its_place(self):
+        """The folder written another way is the same one."""
+        data = {'clones': [self.clone], 'runner': 'tool:node => M {root}\nweb/ => y {inside}'}
+        request_actions.save_runner(self.side, {'data': data})
+        with open(tests_of.learned(self.side, self.clone), encoding='utf-8') as file:
+            part = json.load(file)['billing-api']
+        self.assertEqual((part['tools'], part['runners']), ({'node': 'M {root}'}, {'web': 'y {inside}'}))
+
+    def test_it_leads_only_to_another_line(self):
+        """In both flows, and to the person after some; no test, no gate and no list is skipped."""
+        for name in ('request', 'merge'):
+            states = flow.load(os.path.join(HERE, '..', 'flows', f'{name}.json'))['states']
+            self.assertEqual(states['fix']['results']['runner-wrong'], 'find-wrong-line')
+            self.assertEqual(states['find-wrong-line']['results'], {'found': 'find-runner'})
+            self.assertEqual(states['find-wrong-line']['over'], 'ask-person')
+            self.assertEqual(states['save-runner']['results'], {'saved': 'list-tests'})
+            again = 'commit' if name == 'request' else 'find-work'
+            self.assertLessEqual({'fix', 'find-wrong-line'}, set(states[again]['resets']))
+
+
 class Barred(Workspace):
     """A test a protection kept from running."""
+
+    def test_what_waits_for_it_did_not_have_to_pass(self):
+        """However many are between them; one that waits for none still has to. Without it, they leave the list too."""
+        self.listed({'install': [], 'build': {'after': ['install']}, 'unit': {'after': ['build']}, 'lint': []})
+        run = {'state': 'test', 'data': {'clones': [self.clone], 'tests': ['install', 'build', 'unit', 'lint']}}
+        run['data'].update(barred='install', refusal='git: refused')
+        with (
+            mock.patch.object(request_actions, 'not_barred', return_value=''),
+            mock.patch.object(request_actions, 'not_passed', return_value='') as asked,
+        ):
+            self.assertEqual(request_actions.tests_barred(self.side, run), '')
+        self.assertEqual(asked.call_args.args[2], ['lint'])
+        left = request_actions.leave_barred(self.side, run)['data']['unproven']
+        self.assertEqual(sorted(left), ['build', 'install', 'unit'])
 
     def test_the_others_pass_and_its_line_was_printed(self):
         """A test out of the step is none."""
@@ -781,6 +884,16 @@ class Pushed(unittest.TestCase):
         with mock.patch.dict(os.environ, self.env):
             self.assertEqual(request_actions.stop_written(side, run), '')
             self.assertIn('has no section', request_actions.stop_written(side, {'data': {**run['data'], 'step': 's2'}}))
+            with open(os.path.join(self.clone, 'of-another-session.md'), 'w', encoding='utf-8') as file:
+                file.write('open\n')
+            self.assertEqual(request_actions.stop_written(side, run), '')
+            self.commit('of-another-session-too')
+            self.assertEqual(request_actions.stop_written(side, run), '')
+            with open(os.path.join(self.clone, 'requests', 'x.md'), 'a', encoding='utf-8') as file:
+                file.write('more\n')
+            self.assertIn('not committed', request_actions.stop_written(side, run))
+            self.git('commit', '-q', '-m', 'more', '--', 'requests/x.md')
+            self.assertIn('not pushed', request_actions.stop_written(side, run))
 
     def test_a_file_not_committed(self):
         self.pushed()

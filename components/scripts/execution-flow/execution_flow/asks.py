@@ -24,6 +24,7 @@ import re
 from . import contradictions
 from .config import any_of, section
 from .machine import as_list
+from .several import ASK, HOW, NEVER, many
 from .side import git, not_clean, said
 
 LISTS = section('asks')
@@ -92,7 +93,7 @@ def parse(run, lines):
     for line in lines:
         match = LINE.fullmatch(str(line).strip())
         if not match:
-            raise ValueError(f'"{line}" is not "<number> => test|deliver|none: <what>"')
+            raise ValueError(f'"{line}" is not "<number> => test|deliver|none: <what>": {HOW}')
         ask = match['ask'].strip()
         if ask.isdigit():
             if not 0 < int(ask) <= len(asks):
@@ -124,7 +125,7 @@ def wrong(side, run, of_the_person=False):
     are in no text."""
     data = run['data']
     try:
-        lines = parse(run, as_list(data.get('asked', [])))
+        lines = parse(run, many(data.get('asked', []), ASK))
     except ValueError as error:
         return str(error)
     every = plain(' '.join(texts(side, run)))
@@ -141,7 +142,7 @@ def wrong(side, run, of_the_person=False):
 
 def kept(run):
     """What these answers add to the flow: {answered, asked_tests, deliveries}."""
-    data, lines = run['data'], parse(run, as_list(run['data'].get('asked', [])))
+    data, lines = run['data'], parse(run, many(run['data'].get('asked', []), ASK))
 
     def joined(name, more):
         """What was there, and what is new."""
@@ -190,7 +191,7 @@ def not_read_back(side, run):
     dirty = '\n'.join(filter(None, map(not_clean, data['clones'])))
     if dirty:
         return dirty
-    given = dict(plain(one).partition(ARROW)[::2] for one in as_list(data.get('delivered', [])))
+    given = dict(plain(one).partition(ARROW)[::2] for one in many(data.get('delivered', []), NEVER))
     # entering the step is the end of the one before; the record keeps whole seconds
     began = run['history'][-1]['at'] if run.get('history') else run['started']
     since = datetime.datetime.fromisoformat(began.replace('Z', '+00:00')).replace(microsecond=0)
