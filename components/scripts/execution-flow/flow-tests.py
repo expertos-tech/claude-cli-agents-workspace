@@ -66,6 +66,7 @@ from execution_flow.ledger import BUILD, Ledger, content_of  # noqa: E402
 
 LISTS = section('tests')
 NONE = ([], set(), [], [])
+GO = 'go test ./'  # as change-control guesses it: every test of a folder
 
 
 class Failed(Exception):
@@ -99,31 +100,37 @@ def of_change_control(options):
     return base, runners, tree.Tree(options.repo, None)
 
 
-def of_the_project(options, runners):
-    """by(test, path): [(test, path)] with the command of the project in place of the one change-control guessed for
-    each test file a runner line holds, whatever its kind (the nearest folder wins); [(test, path)] as they are for any
-    other. A guess of a folder (go test ./<folder>) or of a runner of a package (--only) is for each test file of its
-    own it was guessed for."""
+def of_the_project(options, runners, changed):
+    """by(test, path): [(test, path)], the line of the project in place of the command change-control guessed for each
+    test file a line holds, whatever its kind. One guess may run many files (go test ./<folder>, the runner of a
+    package): each of them gets its own line, so none is lost, and the guess stays only for those no line holds. That
+    runner itself is one of them only when it changed, or runs no other."""
     if not runners:
         return lambda test, path: [(test, path)]
     base, guess, now = of_change_control(options)
     tests = functools.cache(lambda: base.test_files(now))
+    command = functools.cache(lambda path: guess.test_command(now, path))
+
+    def files_of(test, path):
+        """The test files a guessed command runs; [] when it is no guess for a test file."""
+        if test.startswith(GO):
+            folder = '' if test == f'{GO}.' else test[len(GO) :]
+            return [one for one in tests() if os.path.dirname(one) == folder and command(one) == test]
+        if not test.startswith('bash '):
+            return [path] if path in tests() and command(path) == test else []
+        script = test[len('bash ') :].split(' --only ')[0]
+        folder = os.path.dirname(script)
+        under = [one for one in tests() if not folder or one.startswith(folder + '/')]
+        found = [one for one in under if command(one) == test or command(one).startswith(f'{test} --only ')]
+        others = [one for one in found if one != script]
+        return others if others and script not in changed else found
 
     def by(test, path):
         """The tests and their files, as the project runs them."""
-        if not path or test.startswith(test_runners.UNKNOWN):
-            return [(test, path)]
-        whole = os.path.join(options.repo, path)
-        if os.path.isdir(whole):
-            folder = '' if path == '.' else path
-            near = [one for one in tests() if os.path.dirname(one) == folder]
-        elif ' --only ' in test:
-            folder = os.path.dirname(path)
-            near = [one for one in tests() if not folder or one.startswith(folder + '/')]
-        else:
-            near = [path]
-        held = [one for one in near if test_runners.nearest(one, runners) and guess.test_command(now, one) == test]
-        return [(test_runners.UNKNOWN + one, one) for one in held] or [(test, path)]
+        files = files_of(test, path)
+        held = [one for one in files if test_runners.nearest(one, runners)]
+        rest = [(test, path)] if len(held) < len(files) or not files else []
+        return [*((test_runners.UNKNOWN + one, one) for one in held), *rest]
 
     return by
 
@@ -240,7 +247,7 @@ def choose(options):
     called, bare = tests_of_callers(options, report, changes, files)
     given, proven, gone = tests_of_config(options, config, changed, files)
     asked = tests_asked(options) if options.asked else {}
-    by_the_project = of_the_project(options, runners)
+    by_the_project = of_the_project(options, runners, changed)
     for test in sorted({*report['tests'], *called, *given, *asked}):
         path, reasons = selection.path_of(test, options.repo), report['tests'].get(test, [])
         kept, left = selection.judge(reasons, changes, path, files)
@@ -269,6 +276,10 @@ def choose(options):
                     continue
                 test, tool = of_kind[0]['test'], of_kind[0]['tool']
             paths = sorted({*kept, path} - {''})
+            same = next((item for item in run if item['test'] == test), None)
+            if same:  # two guesses may run one file: it runs once, for what both are for
+                same['paths'] = sorted({*same['paths'], *paths})
+                continue
             for source in {*paths} & {*changed} if path else ():
                 (gone_past if test in options.without else tests_of).setdefault(source, set()).add(path)
             held = ledger.holding(test, paths, now)

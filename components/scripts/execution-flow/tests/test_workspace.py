@@ -642,19 +642,13 @@ class WrongLine(Workspace):
                 self.assertEqual(
                     (state['needs'], state['proof']), ({'runner': ['runner']}, {'runner': 'runner-answered'})
                 )
-        guessed = ['test_a.py => python3 test_a.py']
-        for data, refused in (
-            ({'runner': '. => N run {path}'}, True),
-            ({'runner': '. => N run {path}', 'failures': ['python3 test_a.py']}, False),
-            ({'runner': '. => N run {path}', 'no_runner': ['test_a.py'], 'guessed': guessed}, False),
-            ({'runner': '. => python3 {path}', 'no_runner': ['test_a.py'], 'guessed': guessed}, True),
-            ({'runner': '. => N run {path} && true', 'failures': ['python3 test_a.py']}, True),
-            ({'runner': '. => python3 {path}', 'failures': ['python3 test_a.py']}, True),
-        ):
+        for data, why in cases('the_person_may_give_the_command'):
             run = {'data': {'clones': [self.clone], **data}}
             for actions in (request_actions, merge_actions):
                 with self.subTest(data=data):
-                    self.assertEqual(bool(actions.PROOFS['runner-answered'](self.side, run)), refused)
+                    said = actions.PROOFS['runner-answered'](self.side, run)
+                    self.assertEqual(bool(said), bool(why), said)
+                    self.assertIn(why, said)
 
     def test_the_third_wrong_line_goes_elsewhere(self):
         """The count starts again at the commit of a request, and with each work of a merge."""

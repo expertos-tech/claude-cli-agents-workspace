@@ -3,6 +3,7 @@
 Run by ../test-execution-flow.sh, or by name: python3 -m unittest test_tests.List (from this folder).
 """
 
+import itertools
 import json
 import os
 import re
@@ -20,20 +21,26 @@ import marks  # noqa: E402
 from cases import cases  # noqa: E402
 from execution_flow import (  # noqa: E402
     ledger,
+    merge_actions,
     mutation,
     projects,
     proof,
+    request_actions,
     selection,
     several,
     test_runners,
     tests_config,
     tests_of,
 )
+from execution_flow.machine import Machine, Refused  # noqa: E402
+from execution_flow.side import Side  # noqa: E402
+from execution_flow.store import Store  # noqa: E402
 
 PROGRAM = os.path.join(HERE, '..', 'flow-tests.py')
 PROOF = os.path.join(HERE, '..', 'diff-proof.py')
 CONTROL = os.path.join(HERE, '..', '..', 'change-control', 'change-control.py')
 ERRORS = os.path.join(HERE, 'fake-mutation.py')
+FLOWS = {'request': request_actions, 'merge': merge_actions}
 FREIGHT = 'python3 freight/tests/test_price.py'
 TEST = 'import sys, unittest\nsys.path.insert(0, {folder!r})\nimport price\n\n\nclass Price(unittest.TestCase):\n'
 TEST += '    def test_price(self):\n        self.assertEqual(price.price(1), {value})\n\n\n'
@@ -58,6 +65,27 @@ def build(root):
     marks.run_git(root, 'init', '-q', '-b', 'feat/price', repo)
     marks.run_git(repo, 'add', '-A')
     marks.run_git(repo, 'commit', '-q', '-m', 'feat: billing-api')
+
+
+class Here(Machine):
+    """The machine with the real actions of a flow, called here and not as a program. side, actions: of its flow."""
+
+    side = actions = None
+
+    def _call(self, run, *arguments):
+        """What the actions program answers."""
+        what, name = arguments
+        if what == 'act':
+            return self.actions.ACTS[name](self.side, run)
+        why = self.actions.PROOFS[name](self.side, run)
+        return {'ok': not why, 'why': why}
+
+    def at_fix(self, name, data):
+        """The token of a run of this flow, at the correction."""
+        run = {'id': 'abc123', 'flow': os.path.join(HERE, '..', 'flows', f'{name}.json'), 'skill': name, 'text': ''}
+        run |= {'session': '', 'token': 'abc123-0', 'state': 'fix', 'step': 1, 'back': None, 'started': '1'}
+        self.store.write({**run, 'visits': {'fix': 1}, 'refused': {}, 'outside': [], 'history': [], 'data': data})
+        return run['token']
 
 
 class List(unittest.TestCase):
@@ -174,6 +202,61 @@ class List(unittest.TestCase):
         self.assertEqual(
             [item['test'] for item in json.loads(self.call('list', *control, *other, '--json'))['run']], [FREIGHT]
         )
+
+    def test_each_file_of_a_guess_runs_by_its_line(self):
+        """One guess runs every test of a folder, or of a package: with a line, none of its files is left out."""
+        for changed, there, guessed, runners, by_line in cases('each_file_of_a_guess_runs_by_its_line'):
+            self.setUp()
+            for name, text in there.items():
+                self.write(name, text)
+            marks.run_git(self.repo, 'add', '-A')
+            marks.run_git(self.repo, 'commit', '-q', '--allow-empty', '-m', 'test: acme')
+            for name, text in changed.items():
+                self.write(name, text)
+            for config, tests in (({}, guessed), ({'runners': runners}, by_line)):
+                with self.subTest(changed=[*changed], config=config):
+                    line = ('list', '--change-control', CONTROL, *self.config(config), '--json')
+                    plan = json.loads(self.call(*line))
+                    self.assertEqual(sorted(item['test'] for item in plan['run']), tests)
+
+    def test_a_test_that_runs_only_in_its_image(self):
+        """From a module the machine does not have to a pass by the line of the project: by runner-wrong, and by the
+        answer of the person. The failure counts, its message points there, and the guess is never taken again."""
+        line, same = (f'img => {before}python3 -m unittest {{path}}' for before in ('bash img/in-image.sh ', ''))
+        self.write('img/in-image.sh', 'PYTHONPATH=img/inside exec "$@"\n')
+        self.write('img/inside/only_in_image.py', 'WIDTH = 3\n')
+        marks.run_git(self.repo, 'add', '-A')
+        marks.run_git(self.repo, 'commit', '-q', '-m', 'build: the image')
+        test = 'import unittest\n\nimport only_in_image\n\n\nclass Size(unittest.TestCase):\n'
+        test += '    def test_width(self):\n        self.assertEqual(only_in_image.WIDTH, 3)\n'
+        self.write('img/tests/test_size.py', test)
+        ways = (('runner-wrong', 'find-runner', 'found'), ('need-person', 'ask-person', 'runner'))
+        for (name, actions), (ends, state, gives) in itertools.product(FLOWS.items(), ways):
+            self.data = tempfile.mkdtemp()
+            os.makedirs(os.path.join(self.data, 'runs'))
+            side = Side(self.data, os.path.join(HERE, '..', 'sides', 'product.json'))
+            side.data, side.config['changeControl'] = self.data, CONTROL
+            based = mock.patch.object(actions, 'bases', lambda *_: {self.repo: 'HEAD'})
+            with self.subTest(flow=name, ends=ends), based:
+                _verdict, listed = tests_of.list_all(side, [self.repo], {self.repo: 'HEAD'}, name)
+                self.assertEqual(listed['tests'], ['python3 -m unittest img/tests/test_size.py'])
+                done = tests_of.call(side, 'run', self.repo, '--', *listed['tests'][0].split())
+                verdict, said = proof.judge(self.repo, self.data, listed['tests'][0], done)
+                self.assertEqual(verdict, 'failed')
+                for word in ("No module named 'only_in_image'", 'may be the environment', 'runner-wrong'):
+                    self.assertIn(word, said['message'])
+                machine = Here(Store(self.data))
+                machine.side, machine.actions = side, actions
+                data = {'work': 'w', 'clones': [self.repo], 'failures': listed['tests'], 'message': said['message']}
+                token = machine.at_fix(name, data)
+                run = machine.done(token, ends, {})
+                self.assertEqual(run['state'], state)
+                with self.assertRaisesRegex(Refused, 'is the command that failed'):
+                    machine.done(run['token'], gives, {'runner': same})
+                run = machine.done(run['token'], gives, {'runner': line})
+                by_line = 'bash img/in-image.sh python3 -m unittest img/tests/test_size.py'
+                self.assertEqual((run['state'], run['data']['tests']), ('test', [by_line]))
+                self.assertEqual(tests_of.call(side, 'run', self.repo, '--', *by_line.split()).returncode, 0)
 
     def test_a_barred_test_shows_the_line_that_says_so(self):
         """The line of its last run, on the content of now; never a short one, nor the one of a test that passed."""

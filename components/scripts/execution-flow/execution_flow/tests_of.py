@@ -9,6 +9,7 @@ import sys
 from . import proof, test_runners, tests_config
 from .config import section
 from .ledger import Ledger, content_of
+from .machine import as_list
 from .projects import TOOL
 from .several import HOW
 from .side import SideError, said
@@ -315,6 +316,35 @@ def runner_wrong(clones, lines, files, old=(), guessed=()):
         if not held:
             left.append(name)
     return f'no line of these is for {", ".join(left)} ({HOW})' if left else ''
+
+
+def answer_wrong(side, clones, lines, data):
+    """Why these lines, which the person gave, are no other way to run a test of data: one that failed, or that waits
+    for its line; '' when they are. Each line has to hold one of them, and may leave the others, which may be the code;
+    the line or the command that failed is refused here too."""
+    failures, waiting = as_list(data.get('failures', [])), as_list(data.get('no_runner', []))
+    names, old, guessed = lines_that_failed(side, clones, failures)
+    for name in failures:
+        clone, test = unlabel(clones, name)
+        path = last_items(side, clone).get(test, {}).get('path')
+        names += [label(clones, clone, path)] if path else []
+    names = list(dict.fromkeys([*waiting, *names]))
+    if not names:
+        return 'no test with a file failed, and none waits for its line: answered is the result'
+    why = runner_wrong(clones, lines, [])
+    if why:
+        return why
+    given = {unlabel(clones, line)[0]: set() for line in lines}
+    for line in lines:
+        clone, its = unlabel(clones, line)
+        given[clone].add(test_runners.parse(its)[0])
+        if all(runner_wrong(clones, [line], [name]) for name in names):
+            return f'"{line}" holds none of the tests that failed or wait for a line: {", ".join(names)}'
+    again = []
+    for name in [*as_list(data.get('wrong_line', [])), *old]:
+        clone, its = unlabel(clones, name)
+        again += [name] if test_runners.parse(its)[0] in given.get(clone, ()) else []
+    return runner_wrong(clones, lines, [], again, [*as_list(data.get('guessed', [])), *guessed])
 
 
 def keep_runners(side, clones, lines):

@@ -258,6 +258,37 @@
     [["tools/img => bash tools/img/in-image.sh python -m pytest {path}"], ""],
     [["web => x {path}"], "no line of these is for tools/img/tests/test_export.py"]
   ],
+  "the_person_may_give_the_command": [
+    [{ "runner": ". => N run {path}" }, "no test with a file failed"],
+    [{ "runner": ". => N run {path}", "failures": ["python3 test_a.py"] }, ""],
+    [{ "runner": ". => N run {path}", "no_runner": ["test_b.gd"] }, ""],
+    [{ "runner": "tool:node => M {root}", "failures": ["N web npm ci"] }, ""],
+    [{ "runner": "web => y {path}", "failures": ["x src/a.ts", "python3 test_a.py"] }, ""],
+    [{ "runner": "web => x {inside}", "failures": ["x src/a.ts"] }, "is the line that failed"],
+    [{ "runner": ". => python3 {path}", "failures": ["python3 test_a.py"] }, "is the command that failed"],
+    [{ "runner": "web => N run {path}", "failures": ["python3 test_a.py"] }, "holds none of the tests that failed"],
+    [{ "runner": ". => N run {path} && true", "failures": ["python3 test_a.py"] }, "runs with no shell"],
+    [{ "runner": ". => N run", "failures": ["python3 test_a.py"] }, "whole suite"]
+  ],
+  "each_file_of_a_guess_runs_by_its_line": [
+    [{ "svc/a_test.go": "package svc\n", "svc/b_test.go": "package svc\n" }, {},
+      ["go test ./svc"],
+      { "svc": "box {path}" }, ["box svc/a_test.go", "box svc/b_test.go"]],
+    [{ "a_test.go": "package acme\n", "b_test.go": "package acme\n" }, {},
+      ["go test ./."],
+      { ".": "box {path}" }, ["box a_test.go", "box b_test.go"]],
+    [{ "img/tests/test_a.py": "import unittest\n", "img/tests/test_b.py": "import unittest\n" },
+      { "img/tests/test-all.sh": "python3 -m unittest\n" },
+      ["bash img/tests/test-all.sh"],
+      { "img": "box {path}" }, ["box img/tests/test_a.py", "box img/tests/test_b.py"]],
+    [{ "img/tests/test_a.py": "import unittest\n", "img/tests/unit/test_b.py": "import unittest\n" },
+      { "img/tests/test-all.sh": "python3 -m unittest\n" },
+      ["bash img/tests/test-all.sh"],
+      { "img/tests/unit": "box {path}" }, ["bash img/tests/test-all.sh", "box img/tests/unit/test_b.py"]],
+    [{ "img/test-one.sh": "echo 1\n" }, {},
+      ["bash img/test-one.sh"],
+      { "img": "box {path}", ".": "other {path}" }, ["box img/test-one.sh"]]
+  ],
   "a_runner_of_the_whole_suite": [
     "web => npm test",
     "npm test {path}"

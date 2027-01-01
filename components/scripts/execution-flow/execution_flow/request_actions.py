@@ -13,6 +13,7 @@ from .several import PRINTED, many
 from .side import SideError, git, not_clean, quoted, said, slug_of, unsettled
 from .store import Store
 from .tests_of import (
+    answer_wrong,
     answers_of_now,
     answers_wrong,
     errors_of,
@@ -666,18 +667,13 @@ def runner_valid(_side, run):
     data = run['data']
     old = as_list(data.get('wrong_line', []))
     guessed = as_list(data.get('guessed', []))
-    return runner_wrong(data['clones'], many(data['runner']), as_list(data.get('no_runner', [])), old, guessed)
+    return runner_wrong(data['clones'], many(data['runner']), as_list(data['no_runner']), old, guessed)
 
 
 def runner_answered(side, run):
-    """The person gave the command of a test that failed or waits for one: a runner that runs one file, and holds every
-    test with none."""
+    """The command the person gave is another way to run a test that failed or waits for its line."""
     data = run['data']
-    failures = as_list(data.get('failures', []))
-    if not failures and not as_list(data.get('no_runner', [])):
-        return 'no test failed and none waits for its command: this answer is for the step before, answered'
-    guessed = lines_that_failed(side, data['clones'], failures)[2]
-    return runner_valid(side, {**run, 'data': {**data, 'guessed': [*as_list(data.get('guessed', [])), *guessed]}})
+    return answer_wrong(side, data['clones'], many(data['runner']), data)
 
 
 def proofs_valid(_side, run):
