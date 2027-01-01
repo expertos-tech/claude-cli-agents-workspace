@@ -1085,6 +1085,30 @@
     },
     {
       "kind": "request",
+      "name": "2026-12-31-flow-without-key",
+      "path": "maintainers/requests/doing/2026-12-31-flow-without-key.md",
+      "status": "doing",
+      "summary": "The flows keep going with no key: refused twice, the work goes on outside the flow and comes back to it",
+      "created": "2027-01-01",
+      "since": "2027-01-01",
+      "history": [
+        {
+          "at": "2027-01-01T02:46:21Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2027-01-01T02:46:21Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        }
+      ],
+      "ready": true
+    },
+    {
+      "kind": "request",
       "name": "accordion-motion",
       "path": "maintainers/requests/main/accordion-motion.md",
       "status": "main",
