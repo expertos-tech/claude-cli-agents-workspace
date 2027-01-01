@@ -97,6 +97,10 @@
     ["rm .work/flow/runs/abc123.json", true],
     ["sed -i 's/a/b/' .work/flow/runs/abc123.json", true],
     ["cat a | tee .work/flow/runs/abc123.json", true],
+    ["sort -o .work/flow/runs/abc123.json a", true],
+    ["sort .work/flow/tests/output/1e.log | uniq -c", false],
+    ["awk '{print > \".work/flow/runs/abc123.json\"}' a", true],
+    ["awk '/FAIL/' .work/flow/tests/output/1e.log", false],
     ["echo {} > .work/flow/runs/abc123.json", true],
     ["cd .work/flow/runs && rm abc123.json", true],
     ["cd .work/flow/runs; echo {} > abc123.json", true],
@@ -286,6 +290,9 @@
     [{"hours": 0, "data": {"name": "other"}}, {}, "found"],
     [{"hours": 30}, {"start_over": "from zero"}, "ask"]
   ],
+  "each_record_asks_for_what_was_done_outside": [
+    ["request", "write-stopped"], ["request", "update-draft"], ["merge", "write-execution"], ["merge", "write-record"]
+  ],
   "the_way_to_a_delivery": [
     ["work"], ["named", "words=publish-candidate"], ["written", "draft=d.md", "repos=billing-api", "type=fix"],
     ["named", "asked=1 => test: npm test", "asked=2 => deliver: the candidate"], ["done"], ["passed"], ["committed"], ["none"]
@@ -300,7 +307,10 @@
     ["commit", ["git", "-C", "x", "add", "a"], true],
     ["write-clone", ["git", "-C", "x", "add", "a"], false],
     ["run-test", ["pytest"], false],
-    ["commit", ["rm", "x"], false]
+    ["commit", ["rm", "x"], false],
+    ["commit", ["git", "-C", "x", "commit", "-m", "whatever"], false],
+    ["commit", ["git", "-C", "x", "commit", "--no-verify", "-m", "feat: x", "-m", "- y", "-m", "[#automatic-agent-commit]"], false],
+    ["commit", ["git", "-C", "x", "commit", "-m", "feat: x", "-m", "- y", "-m", "[#automatic-agent-commit]"], true]
   ],
   "files_of_the_languages": [
     "src/a.ts", "src/a.spec.ts", "src/b.tsx", "src/b.test.tsx", "src/deep/c.ts", "test/deep/c.test.ts",

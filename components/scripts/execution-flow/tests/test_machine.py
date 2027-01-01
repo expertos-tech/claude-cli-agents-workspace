@@ -215,6 +215,10 @@ class Token(Case):
         self.now = json.loads(self.call('done', 'abc', 'named', '--set', 'words=x', '--json', session='s1').stdout)
         self.at('write-draft')
         self.call('check', old, 'write-draft')
+        mine = self.now
+        self.start('another work', session='s2')
+        other = json.loads(self.call('where', mine['token'], '--json', session='s2').stdout)
+        self.assertEqual(other['run'], mine['run'], 'the token wins over the open flow of the session')
 
     def test_check_authorizes_only_what_the_step_does(self):
         self.to_test()

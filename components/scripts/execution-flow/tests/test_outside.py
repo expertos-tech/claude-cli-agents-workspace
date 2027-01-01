@@ -57,6 +57,14 @@ class Facade(Shared):
         self.facade(token, 'commit')
         self.assertEqual([line.split(': ')[1] for line in self.notes()], ['run-test test_all', 'commit'])
 
+    def test_what_is_of_a_merge_never_runs(self):
+        """In a flow of the development too, however many times it is asked."""
+        self.to_test()
+        for action in outside.LISTS['never']:
+            for _ in range(5):
+                self.assertIn('never goes outside', self.facade(self.now['token'], action, code=3))
+        self.assertEqual(self.notes(), [])
+
     def test_with_no_flow_nothing_runs(self):
         """It says how to open one."""
         self.to_test()
@@ -176,6 +184,7 @@ class Result(Shared):
         self.at('deliver')
         for _ in range(5):
             self.assertIn('nothing shows it', self.refused('delivered', '--set', 'delivered=the candidate => 1.4.0'))
+            self.assertIn('delivered needs --set delivered=', self.refused('delivered'))
 
 
 class Hand(Shared):
@@ -189,7 +198,10 @@ class Hand(Shared):
         self.done('named', 'words=x')
         draft = [part for pair in DRAFT for part in ('--set', pair)]
         self.call('done', self.now['token'], 'written', *draft, code=4)
-        self.call('done', self.now['token'], 'opened', '--set', 'clones=/w/by-hand', code=3)
+        opened = [part for pair in ('clones=/w/by-hand', 'work=w', 'branch=fix/x') for part in ('--set', pair)]
+        for _ in range(3):  # failed once, it is still of the program
+            once = self.call('done', self.now['token'], 'opened', *opened, code=3).stderr
+            self.assertIn('is a step of the program: call again', once)
         twice = self.call('again', self.now['token'], code=4).stderr
         self.assertIn('Do it yourself', twice)
         self.assertNotIn('Only the person', twice)
@@ -258,3 +270,25 @@ class Left(Shared):
                     self.assertFalse(self.now['mayEndTurn'], self.now['state'])
                 self.at('commit')
                 self.assertEqual(self.now['outside'], ['not proven, for the merge: x'])
+
+    def test_a_failure_with_no_end_ends_by_itself(self):
+        """The session tries another cause as often as its own step allows; then the flow goes on, with no person."""
+        note = {'result': 'left', 'data': {'unproven': ['test_order']}, 'outside': ['not proven, for the merge: x']}
+        listed = [FREE_TEXT['act list-tests'], {'result': 'none', 'data': {}}]
+        self.answers(FREE_TEXT, **{'act leave-unproven': note, 'act list-tests': listed})
+        self.to_test()
+        failed = ('failed', 'failures=test_order', 'message=x')
+        answers = {
+            'test': failed,
+            'test-failed': failed,
+            'fix': ('fixed',),
+            'stuck': ('another', 'cause=one more'),
+        }
+        passed = []
+        while self.now['state'] in answers and len(passed) < 40:
+            passed.append(self.now['state'])
+            self.assertFalse(self.now['mayEndTurn'])
+            self.done(*answers[self.now['state']])
+        self.at('commit')
+        self.assertEqual(passed.count('stuck'), 2)
+        self.assertEqual(self.now['outside'], ['not proven, for the merge: x'])

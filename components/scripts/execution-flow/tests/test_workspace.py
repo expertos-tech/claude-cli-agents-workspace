@@ -376,6 +376,19 @@ class Run(Workspace):
                     go.assert_not_called()
 
 
+class Gone(Workspace):
+    """The commands of the release."""
+
+    def test_they_are_no_command_and_the_answer_says_where(self):
+        """A usage error, which names the call that says the step."""
+        for name in ('free', 'ask'):
+            line = [sys.executable, '-I', os.path.join(HERE, '..', 'workspace-flow.py'), '--root', self.root]
+            done = subprocess.run([*line, '--side', SIDE, name, 'x'], capture_output=True, text=True, check=False)
+            with self.subTest(name=name):
+                self.assertEqual(done.returncode, 2)
+                self.assertIn('no such command: bash scripts/flow.sh where', done.stderr)
+
+
 class Prove(Workspace):
     """What the tests did, as the answer of the step."""
 
@@ -930,6 +943,40 @@ class Ending(Workspace):
                 self.assertTrue(all(one in board for one in case['with']), board)
                 self.assertFalse(any(one in board for one in case['without']), board)
                 self.assertNotRegex(board, r'\{\w+\}')
+
+    def test_what_was_done_outside_reaches_both_boards(self):
+        """The one of the work, from its own flow; the one of the merge, and its record, from every flow of the work."""
+        data = {**self.run_of['data'], 'work': 'w', 'branch': 'feat/x', 'name': 'x', 'clones': []}
+        self.at('end', data=data, outside=['commit: a test: pytest'])
+        self.at('end', id='def456', data=data, outside=['not proven, for the merge: y', 'commit: a test: pytest'])
+        self.at('end', id='aaa111', data={**data, 'work': 'z'}, outside=['of another work'])
+        self.at('end', id='bbb222', data=data, skill='merge', outside=['of a merge'])
+        notes = ending.outside_of(self.side, ['w'])
+        self.assertEqual(sorted(notes), ['commit: a test: pytest', 'not proven, for the merge: y'])
+        merged = {'entered': ['w'], 'delivered': 'x', 'commits': 'c', 'next': 'n', 'footers': []}
+        with (
+            mock.patch.multiple(ending, renamed=mock.DEFAULT, prompts_kept=mock.DEFAULT, of_work=mock.DEFAULT) as ends,
+            mock.patch.object(Side, 'item', return_value={'item': {'path': 'x.md'}}),
+            mock.patch.object(request_actions, 'next_of', return_value='n'),
+            mock.patch.object(request_actions, 'made', return_value=[]),
+            mock.patch.object(request_actions, 'has_life', return_value=False),
+            mock.patch.object(request_actions, 'delivered_all'),
+        ):
+            ends['renamed'].return_value, ends['of_work'].return_value = {}, 'the telemetry'
+            run = Store(self.side.data).read('abc123')
+            board = request_actions.ending_of(self.side, run)['data']['board']
+            self.assertIn('Outside:    commit: a test: pytest', board)
+            self.assertEqual(request_actions.find_record(self.side, run)['data']['outside'], run['outside'])
+            board = merge_actions.ending_of(self.side, {**run, 'data': merged})['data']['board']
+            self.assertIn(f'Outside:    {"; ".join(notes)}', board)
+            self.assertEqual(merge_actions.find_record(self.side, {'data': data})['data']['outside'], notes)
+
+    def test_each_record_asks_for_what_was_done_outside(self):
+        """The step that writes what was done names it, in both flows."""
+        for name, state in cases('each_record_asks_for_what_was_done_outside'):
+            with self.subTest(flow=name, state=state):
+                states = flow.load(os.path.join(HERE, '..', 'flows', f'{name}.json'))['states']
+                self.assertIn('each line of outside', states[state]['do'])
 
     def test_the_other_works_of_the_session(self):
         """Only the ones of this session that made something, never this one."""
