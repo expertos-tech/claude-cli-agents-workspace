@@ -83,6 +83,19 @@ class Words(Workspace):
                 said = {'ok': not why, 'why': why, 'never': way == 'never'}
                 self.assertEqual(self.proof('asks-named', {'text': 'Tests.', 'data': data}), said)
 
+    def test_one_wrong_line_hides_no_other(self):
+        """Every line is judged at once: what no second try takes makes the whole answer so, and all of it is said."""
+        data = {'clones': [self.clone, os.path.join(self.root, '.work/clones/w/web')]}
+        data['asks'] = ['1. Tests: all.', '2. Then the tests of the web.']
+        for case in cases('one_wrong_line_hides_no_other'):
+            run = {'text': 'Tests: all. Then the tests of the web.', 'data': {**data, 'asked': case['asked']}}
+            with self.subTest(asked=case['asked']):
+                why = asks.wrong(self.side, run)
+                self.assertEqual(isinstance(why, Never), case['never'], why)
+                self.assertEqual(bool(why), bool(case['says']), why)
+                for said in case['says']:
+                    self.assertIn(said, why)
+
     def proof(self, name, run):
         """What the machine is answered when it asks for a proof."""
         with (

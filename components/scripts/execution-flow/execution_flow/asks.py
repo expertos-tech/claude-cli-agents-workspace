@@ -27,6 +27,7 @@ from .machine import as_list
 from .outside import Never
 from .several import ASK, HOW, PRINTED, many
 from .side import git, not_clean, said
+from .test_runners import needs_shell
 
 LISTS = section('asks')
 ARROW = ' => '
@@ -118,29 +119,32 @@ def test_wrong(clones, what):
         why = f'{name}: no such file in {folders[0]}; a command goes with what it runs, as "pytest tests"'
         return '' if inside and os.path.isfile(whole) else Never(why)
     why = f'{name}: neither a test file nor a command that only runs tests'
-    if any_of(LISTS['notInACommand']).search(name):
-        return Never(why)
+    more = any_of(LISTS['notInACommand']).search(name)
+    never = f'take "{more[0].strip()}" out of it' if more else needs_shell(name)
+    if never:
+        return Never(f'{why}: {never}')
     return '' if any_of(section('hooks')['tests']).match(name.removeprefix('./')) else why
 
 
 def wrong(side, run, of_the_person=False):
-    """Why these answers cannot be kept; '' when they can. of_the_person: a step of the person gave them, so their words
-    are in no text."""
+    """Why these answers cannot be kept, for every line of them; '' when they can. What no second try takes comes first,
+    and makes the whole answer so. of_the_person: a step of the person gave them, so their words are in no text."""
     data = run['data']
     try:
         lines = parse(run, many(data.get('asked', []), ASK))
     except ValueError as error:
-        return str(error)
+        return Never(error)
     every = plain(' '.join(texts(side, run)))
     asks = [one.partition('. ')[2] for one in as_list(data.get('asks', []))]
-    for ask, kind, what in lines:
-        if not of_the_person and ask not in asks and ask not in every:
-            return f'"{ask}": these words are not of the request nor of the person'
-        why = test_wrong(data['clones'], what) if kind == 'test' else ''
-        if why:
-            return why
-    silent = [ask for ask in asks if ask not in [one for one, _kind, _what in lines]]
-    return f'nothing said of: {"; ".join(silent)}' if silent and not of_the_person else ''
+    whys = [test_wrong(data['clones'], what) for _ask, kind, what in lines if kind == 'test']
+    if not of_the_person:
+        others = [ask for ask, _kind, _what in lines if ask not in asks and ask not in every]
+        whys += [f'"{ask}": these words are not of the request nor of the person' for ask in others]
+        silent = [ask for ask in asks if ask not in [one for one, _kind, _what in lines]]
+        whys += [f'nothing said of: {"; ".join(silent)}'] if silent else []
+    never = [why for why in whys if isinstance(why, Never)]
+    said = '\n'.join([*never, *(why for why in whys if why and why not in never)])
+    return Never(said) if never else said
 
 
 def kept(run):

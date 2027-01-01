@@ -292,10 +292,22 @@
   ],
   "what_no_second_try_takes_as_a_test": [
     ["npm test", 1, "right"], ["test/contrast.test.ts", 1, "right"], ["billing-api: npm test", 2, "right"],
+    ["go test ./...", 1, "right"], ["dotnet test -c Release /p:CollectCoverage=true", 1, "right"],
+    ["npx playwright test -c e2e.config.ts", 1, "right"], ["python3 -m pytest -c a.cfg", 1, "right"],
+    ["dotnet test --filter \"Name~Order|Name~Tax\"", 1, "right"],
     ["npm run e2e", 1, "once"], ["make test", 1, "once"], ["billing-api: npm run e2e", 2, "once"],
     ["npm test", 2, "never"], ["test/gone.test.ts", 1, "never"], ["pytest", 1, "never"],
     ["npm test && npm publish", 1, "never"], ["npm run e2e; rm -r a", 1, "never"], ["npm publish .", 1, "never"],
-    ["bash /tmp/test-x.sh", 1, "never"]
+    ["bash /tmp/test-x.sh", 1, "never"], ["bash ../test-x.sh", 1, "never"], ["bash test-x.sh ..", 1, "never"],
+    ["bash -c \"npm test\"", 1, "never"], ["python3 -c \"test()\"", 1, "never"], ["npm test > a.log", 1, "never"]
+  ],
+  "one_wrong_line_hides_no_other": [
+    { "asked": ["1 => test: billing-api: npm run e2e", "2 => test: npm test"], "never": true, "says": ["npm test: with more", "npm run e2e: neither"] },
+    { "asked": ["run them all => test: npm test", "2 => none: x"], "never": true, "says": ["npm test: with more", "these words are not", "nothing said of: Tests: all."] },
+    { "asked": ["1 => test: billing-api: npm run e2e", "2 => none: x"], "never": false, "says": ["npm run e2e: neither"] },
+    { "asked": ["run them all => test: billing-api: npm test", "2 => none: x"], "never": false, "says": ["these words are not", "nothing said of: Tests: all."] },
+    { "asked": ["1: npm test"], "never": true, "says": ["is not \"<number>"] },
+    { "asked": ["1 => test: billing-api: npm test", "2 => test: web: npm test"], "never": false, "says": [] }
   ],
   "only_what_the_person_asks_for": ["start-over", "drop-request", "fix-docker", "give-up"],
   "a_step_done_by_hand_keeps_its_lists": [

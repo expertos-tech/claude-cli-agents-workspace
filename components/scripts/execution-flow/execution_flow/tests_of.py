@@ -55,6 +55,14 @@ def with_config(side, clone):
     return [*(word for path in files for word in ('--tests-config', path)), '--project', project_of(clone)]
 
 
+def wherever(clones, name):
+    """[(clone, test)] of a name the flow kept: of its clone, or of each one when it names none of them."""
+    try:
+        return [unlabel(clones, name)]
+    except SideError:
+        return [(clone, name) for clone in clones]
+
+
 def of_clone(clones, clone, names):
     """The tests named that are of a clone, as its own list has them."""
     return [test for at, test in (unlabel(clones, name) for name in names) if at == clone]

@@ -995,6 +995,17 @@ class Ending(Workspace):
                 with contextlib.suppress(FileNotFoundError):
                     os.remove(os.path.join(self.side.data, 'runs', f'{name}.json'))
 
+    def test_a_name_with_no_clone_holds_no_merge(self):
+        """Kept by a step done by hand: it is of each clone where it can run, and nothing breaks."""
+        clones = [self.clone, os.path.join(self.root, '.work/clones/w/web')]
+        os.makedirs(clones[1])
+        with open(os.path.join(clones[1], 'a.test.ts'), 'w', encoding='utf-8') as file:
+            file.write('test 1\n')
+        kept = ['npm test', 'a.test.ts', 'web: npm run e2e']
+        self.at('end', data={'work': 'w', 'clones': clones, 'asked_tests': kept}, outside=['x'])
+        found = merge_actions.asked_open(self.side, {'data': {'work': 'w', 'clones': clones}})
+        self.assertEqual(found, ['billing-api: npm test', 'web: npm test', 'web: a.test.ts', 'web: npm run e2e'])
+
     def test_what_was_done_outside_reaches_both_boards(self):
         """The one of the work, from its own flow; the one of the merge, and its record, from every flow of the work."""
         data = {**self.run_of['data'], 'work': 'w', 'branch': 'feat/x', 'name': 'x', 'clones': []}

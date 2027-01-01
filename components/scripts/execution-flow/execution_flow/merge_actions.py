@@ -30,7 +30,7 @@ from .request_actions import (
     tests_recorded,
 )
 from .side import SideError, git, not_clean, quoted, said, slug_of, unsettled
-from .tests_of import PROGRAM, answers_of_now, label, learned, list_all, of_clone, unlabel, with_config
+from .tests_of import PROGRAM, answers_of_now, label, learned, list_all, of_clone, wherever, with_config
 
 ENTER = re.compile(r'gate --merge \S+ (?P<sha>[0-9a-f]{40})')
 AUDIT = re.compile(r'^audit: (?P<path>\S+)$', re.MULTILINE)
@@ -139,11 +139,10 @@ def asked_open(side, run):
     for past in ending.flows_of(side, [run['data']['work']]):
         still = bool(past.get('outside')) or past['state'] != END
         for name in as_list(past['data'].get('asked_tests', [])):
-            clone, test = unlabel(as_list(past['data']['clones']), name)
-            at = now.get(os.path.basename(clone))
-            if at:
-                there = ' ' in test or os.path.isfile(os.path.join(at, test))
-                found[label(clones, at, test)] = still and there
+            for clone, test in wherever(as_list(past['data'].get('clones', [])), name):
+                at = now.get(os.path.basename(clone))
+                if at and (' ' in test or os.path.isfile(os.path.join(at, test))):
+                    found[label(clones, at, test)] = still
     return [name for name, still in found.items() if still]
 
 

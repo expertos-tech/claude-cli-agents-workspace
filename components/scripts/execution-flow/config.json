@@ -84,7 +84,10 @@
       "\\b(in|to|on|into|no|na|ao|para o)( the)? (\\w+ )?(feed|registry)\\b"
     ],
     "sends": ["(^|\\s)(publish|push|deploy|apply|upload|release create)(\\s|$)"],
-    "notInACommand": ["[;&|<>$`\\n]", "(^|\\s)-\\w*c(\\s|$)", "(^|[\\s='\"])[/~]", "\\.\\.", "(^|\\s)(publish|push|deploy|apply|upload)(\\s|$)"],
+    "notInACommand": [
+      "(^|\\s)(ba|da|z)?sh (.*\\s)?-\\w*c(\\s|$)", "(^|\\s)(python3?|npx) (-\\S+ )*-\\w*c(\\s|$)",
+      "(^|[\\s='\"])(~|/(?!\\w+:))", "(^|[\\s/='\"])\\.\\.([/\\s'\"]|$)", "(^|\\s)(publish|push|deploy|apply|upload)(\\s|$)"
+    ],
     "shortestLine": 3
   },
   "mutation": {
