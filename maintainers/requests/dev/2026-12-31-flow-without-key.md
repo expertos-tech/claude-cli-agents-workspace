@@ -234,6 +234,7 @@ Done in one stage by `/caw-request`, as a loose request born in `doing` on `fix/
   of `/new-request` says the notes; a delivery nobody read back never goes outside).
 - `646051c8`, `29c85748` the changelogs: the group "A flow that never stops the work (minor)" in both; the second commit
   puts back old lines the first had rewrapped.
+- `0ff3592d` the tests the `qa` of the merge found missing: the rules below were built and not protected.
 
 Decisions: target `both`, no rule specific to the maintenance (the owner, through `/caw-question`). AD-3 of the draft
 (raw commit and test denied forever) overridden: the same rule of two applies to them, since a denial with no end is the
@@ -244,15 +245,20 @@ Criteria:
 - AC-1 to AC-8, AC-10, AC-11, AC-13, AC-15 to AC-19: proven by `test_machine.py`, `test_outside.py` and
   `test_workspace.py` (the cases of `cases.json`), and AC-11 also by the replay `left`, whose board shows the `Outside:`
   line.
-- AC-9: proven by `test_flow_command.py` (no `flow.sh` deny rule, `Edit(/.work/flow/**)` kept) and a search of
+- AC-9: proven by `test_workspace.py` (`free` and `ask` exit 2 naming `where`), `test_flow_command.py` (no `flow.sh`
+  deny rule, `Edit(/.work/flow/**)` kept) and a search of
   `workspace/` and `components/scripts/` with no release, `free` or `ask` of a flow left.
-- AC-12: proven by the existing cases of the commit format (`--no-verify` and a message out of the format refused by
-  `run ... commit`), unchanged; the deny rules of secret files, the gate and the commit hooks unchanged (read).
+- AC-12: proven by the cases of `run ... commit` in `test_workspace.py` (a message out of the format and `--no-verify`
+  refused); the deny rules of secret files, the gate and the commit hooks unchanged (read).
 - AC-14: the modules of the component pass; `dead-ends.py` `lines`, `left` and `loose` passed in throwaway workspaces of
   `build-workspace.sh`, by hand (not in the execution record); the texts read.
 
-Tests seen, at level 3 on `29c85748` through the execution record: `test-execution-flow.sh` `test_machine`,
-`test_outside`, `test_workspace`, `test_tests`, `test_asks`, and `test_flow_command.py`, all passed. Lint: ruff check and
+The `qa` of the merge read the tests against the rules: no BLOCKER, ten rules with a change of the code no test would
+see. Each has its test now, and eight of those changes, made in a copy, each fail the test of its rule.
+
+Tests seen, at level 3 through the execution record: `test-execution-flow.sh` `test_tests` and `test_asks` and
+`test_flow_command.py` on `29c85748`, and `test_machine`, `test_outside` and `test_workspace` on the content of `0ff3592d`,
+all passed. Lint: ruff check and
 format of the changed Python, shellcheck and markdownlint of the changed shell and Markdown, passed in the stage. The
 validations of the merge: the closing board of `/caw-merge`.
 
