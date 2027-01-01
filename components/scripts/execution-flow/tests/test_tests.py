@@ -194,9 +194,16 @@ class List(unittest.TestCase):
         self.write('game/tests/test_player.gd', 'extends Node\n')
         none = ('fixtures/test_level.gd', 'helper.gd', 'setupTests.js', 'test_seed.sql', 'app-test.properties')
         of_a_tool = ('test_player.gd.uid', 'test_player.gd.acme', 'acme.test.tfvars', '.env.test.example')
-        others = {'test_input.json': '{}\n', 'conftest.py': 'import os\n', 'Acme.Tests.csproj': '<Project/>\n'}
+        others = {
+            'test_in': '1\n',
+            'test_input.json': '{}\n',
+            'conftest.py': 'import os\n',
+            'Acme.Tests.csproj': '<Project/>\n',
+        }
         for name, text in {**dict.fromkeys((*none, *of_a_tool), ''), **others}.items():
             self.write(f'game/tests/{name}', text)
+        for name in ('settings/test.py', 'config/test.exs', 'config/test.env'):  # how the tests are set up
+            self.write(name, '')
         control = ('--change-control', CONTROL)
         plan = json.loads(self.call('list', *control, '--json'))
         self.assertEqual(
@@ -237,6 +244,13 @@ class List(unittest.TestCase):
         plan = json.loads(self.call('list', '--change-control', CONTROL, *by_line, '--asked', inside, '--json'))
         self.assertEqual([item['test'] for item in plan['run']], [inside])
         os.remove(os.path.join(self.repo, test))
+        asked = ['game/tests/test-install', 'game/tests/test.gd']  # no extension, its shebang says it is code
+        for name in asked:
+            self.write(name, '#!/usr/bin/env bash\n')
+        plan = json.loads(self.call('list', '--change-control', CONTROL, '--json'))
+        self.assertEqual(plan['no_runner'], asked)
+        for name in asked:
+            os.remove(os.path.join(self.repo, name))
         self.assertEqual(json.loads(self.call('list', '--change-control', CONTROL, '--json'))['no_runner'], [])
 
     def test_the_line_of_the_project_wins_over_the_guess(self):

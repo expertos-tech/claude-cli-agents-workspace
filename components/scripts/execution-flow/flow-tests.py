@@ -129,16 +129,16 @@ def command_for(options, lines):
 def unlisted(options, report, tests, config, files):
     """The changed test files no test of the list runs, each as a test of a file of no kind the flows know: it runs by
     the line of its folder or by its project, else its runner is asked (no_runner), and never leaves in silence. tests:
-    the tests of the list; a file is run by one that names it, never by one of its folder. Only a file of code, or of a
-    kind change-control does not know (text), may be a test."""
-    may_be = {*of_change_control(options)[0].CODE_KINDS, 'text'}
+    the tests of the list; a file is run by one that names it, never by one of its folder. Only a file of code may be a test,
+    or one of an extension change-control does not know."""
+    code = of_change_control(options)[0].CODE_KINDS
     listed = {*report['test_files'], *(path for test in tests for path in selection.files_in(test, options.repo))}
     return {
         test_runners.UNKNOWN + one['path']
         for one in report['changes']
         if one['status'][0] != 'D'
         and one['path'] not in listed
-        and one['kind'] in may_be
+        and (one['kind'] in code or (one['kind'] == 'text' and os.path.splitext(one['path'])[1]))
         and 'fixture' not in one['roles']
         and selection.is_test_file(one['path'], files)
         and not tests_config.never_a_test(one['path'], config)

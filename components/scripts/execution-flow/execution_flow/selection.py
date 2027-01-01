@@ -98,12 +98,15 @@ def material(path, roles=()):
 def is_test_file(path, files):
     """Whether a file that may hold code is a test: named as one (files of the config), no test material that is none
     (notTests: a conftest, data of a kind nobody knows), and not what a tool keeps beside a test (test_a.gd.uid, with
-    test_a.gd in files, those of the repository). A folder of tests alone makes no test."""
-    named, (beside, _last) = any_of(LISTS['files']), os.path.splitext(path)
-    name = os.path.basename(path)
+    test_a.gd in files, those of the repository). A folder of tests alone makes no test, and a name that says only test
+    (onlyInFolders) needs one: settings/test.py is how the tests are set up."""
+    named, (beside, last) = any_of(LISTS['files']), os.path.splitext(path)
+    *folders, name = path.split('/')
     if not named.search(name) or any_of(LISTS['notTests']).search(name):
         return False
-    return not (named.search(os.path.basename(beside)) and beside in files)
+    if any_of(LISTS['onlyInFolders']).search(name) and not set(folders) & set(LISTS['folders']):
+        return False
+    return not (last and named.search(os.path.basename(beside)) and beside in files)
 
 
 def named_in(reasons, changes):
