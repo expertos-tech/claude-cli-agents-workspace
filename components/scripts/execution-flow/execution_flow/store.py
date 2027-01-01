@@ -13,6 +13,8 @@ import json
 import os
 import re
 
+from . import flow as flows
+
 RUN_ID = re.compile(r'[0-9a-f]{6}')
 
 
@@ -60,3 +62,14 @@ class Store:
         names = [name[:-5] for name in os.listdir(self.folder) if name.endswith('.json')]
         runs = [run for run in map(self.read, names) if run]
         return sorted(runs, key=lambda run: (run['started'], run['id']))
+
+    def open_of(self, session):
+        """The open flow of a session, the last one started; None with none."""
+        runs = [run for run in self.all() if session and run['session'] == session]
+        runs = [run for run in runs if run['state'] != flows.END and not run.get('left')]
+        return max(runs, key=lambda run: run['started']) if runs else None
+
+    def named(self, token, session=''):
+        """The run a token names, whatever the step it was given at; with a token of none, the open flow of the
+        session; None with neither."""
+        return self.read(token.partition('-')[0]) or self.open_of(session)

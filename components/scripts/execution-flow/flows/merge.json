@@ -2,7 +2,7 @@
   "skill": "merge",
   "purpose": "Take the works of this session, each into the branch it goes into, one at a time.",
   "source": "workspace/rules/skills/merge/procedure.md",
-  "release": false,
+  "outside": false,
   "first": "find-work",
   "states": {
     "find-work": {
@@ -214,14 +214,14 @@
     },
     "write-execution": {
       "who": "ai",
-      "do": "Append to the file of the request the section \"## Execution\": what was done with its commits, decisions, each criterion (proven, pending or failed), the tests and checks seen, the decision of each warning, and the errors put in the code: each line of explained, and what got none (not_mutated, broken). Only what was seen in this work.",
+      "do": "Append to the file of the request the section \"## Execution\": what was done with its commits, decisions, each criterion (proven, pending or failed), the tests and checks seen, the decision of each warning, and the errors put in the code: each line of explained, and what got none (not_mutated, broken); then each line of outside, when there: what the request did outside its flow, with what proved it here. Only what was seen in this work.",
       "allows": { "write-request": null },
       "results": { "written": "record" },
       "proof": { "written": "execution-written" }
     },
     "write-record": {
       "who": "ai",
-      "do": "The work came from a text, with no request. Write its file at request, with a title, \"## Requested\" (the words of the person) and \"## Execution\" (what was done, its commits, the tests seen, each line of explained, and what got no error: not_mutated, broken). It is recorded already concluded. summary: one line. keywords: one --set each. focus: the project.",
+      "do": "The work came from a text, with no request. Write its file at request, with a title, \"## Requested\" (the words of the person) and \"## Execution\" (what was done, its commits, the tests seen, each line of explained, and what got no error: not_mutated, broken; each line of outside, when there, with what proved it here). It is recorded already concluded. summary: one line. keywords: one --set each. focus: the project.",
       "allows": { "write-request": null },
       "results": { "written": "record" },
       "needs": { "written": ["summary", "keywords", "focus"] },
@@ -282,6 +282,6 @@
     { "id": "promote", "what": "Promote to qa or main: only the person types those commands. Publish or deploy as a part of the merge: what the person asks to publish is done apart, when they ask (rules/git.md, Publications and deploys)." },
     { "id": "retest", "what": "Run a test that is not in the list: what passed on the same content is proven." },
     { "id": "move-by-hand", "what": "Push or move developer, qa or main by hand." },
-    { "id": "release", "what": "Use a release of the development: a merge takes none." }
+    { "id": "outside", "what": "Go on outside the flow: what it refuses stays refused, and the person, who typed the command, decides." }
   ]
 }

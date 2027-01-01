@@ -5,9 +5,12 @@ what the hook prints, or None for no opinion.
              person, and brings it back to the session
     session  after a compaction or a resume, the open flow again
     stop     the turn does not end at a step the session has to do, but while a task of it works in the background
-    write    a file is written only where the step authorizes
-    bash     a commit, a test or a command of the workspace runs only as the step says; no long sleep; the release is
-             the person's
+    write    a file is written where the step authorizes
+    bash     a commit, a test or a command of the workspace runs as the step says; no long sleep
+
+What the step does not authorize is denied once, with the command of the flow for it; the same again at that step has no
+opinion, and the flow keeps a note of it (outside.py): the work never stops here. Denied every time: a write in the
+files of the flow, its inner programs, and what is of a merge.
 
 A hook that fails has no opinion: a mistake here never holds the work (main keeps it in <data>/hook-errors.log).
 """
@@ -20,8 +23,9 @@ import subprocess
 import sys
 
 from . import flow as flows
-from . import release
+from . import outside
 from .config import any_of, section
+from .machine import by_hand
 from .store import Store
 
 LISTS = section('hooks')
@@ -31,14 +35,15 @@ HEREDOC = re.compile(
     r"<<-?\s*(?P<quote>['\"]?)(?P<end>\w+)(?P=quote)(?P<rest>[^\n]*)\n.*?^\s*(?P=end)\b", re.DOTALL | re.MULTILINE
 )
 PART = re.compile(r"""(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^;&|\n"'\\])+""", re.DOTALL)
+NOWHERE = re.compile(r'\d?>&\d|[&\d]?>>?\s*/dev/null')
+REDIRECT = re.compile(r'>>?\s*(?P<to>["\']?[^\s;&|]+)')
+SHELL = re.compile(r'(^|[\s;&|(/])(ba|da|z)?sh\b[^;&|\n]*$')
 QUOTED = re.compile(r"""(?P<before>\S*\s*)(?P<text>"(?:\\.|[^"\\])*"|'[^']*')""")
 
 
 def current(side, session):
     """The open flow of a session, the last one started; None with none."""
-    runs = [run for run in Store(side.data).all() if run['session'] == session and session]
-    runs = [run for run in runs if run['state'] != flows.END and not run.get('left')]
-    return max(runs, key=lambda run: run['started']) if runs else None
+    return Store(side.data).open_of(session)
 
 
 def shown(side, *arguments, session=''):
@@ -99,16 +104,10 @@ def session(side, given):
     )
 
 
-def released(side, run):
-    """Whether the person released the flow."""
-    return bool(not run.get('locked') and release.of(side.data, run['id']))
-
-
 def stop(side, given):
     """Holds the end of the turn at a step of the session or of the program, at most stopsPerStep times each."""
     run = current(side, given.get('session_id', ''))
-    asked = run and any(one['name'] in (run['id'], release.WORKSPACE) for one in release.asked(side.data))
-    if run is None or asked or released(side, run) or run.get('broken', 0) > 1:
+    if run is None or (run.get('locked') and run.get('broken', 0) > 1):
         return None
     if flows.load(run['flow'])['states'][run['state']]['who'] == 'person':
         return None
@@ -134,15 +133,30 @@ def allowed(run):
     return flows.load(run['flow'])['states'][run['state']].get('allows', {})
 
 
-def refuse(side, run, what, actions):
-    """A deny, unless the step allows one of the actions."""
-    if released(side, run) or set(actions) & set(allowed(run)):
+def refuse(side, run, why, kind, never=False, done=''):
+    """A deny of what the step does not authorize; no opinion when the same was denied before at this step, or when the
+    session does this step by hand. done: what the note says besides the kind."""
+    if by_hand(run, flows.load(run['flow'])['states'][run['state']]) and not never:
         return None
-    may = ', '.join(allowed(run)) or 'nothing'
-    return deny(
-        f'The flow is at {run["state"]}, which does not authorize {what} (it authorizes: {may}). '
+    store = Store(side.data)
+    with store.locked(run['id']):
+        now = store.read(run['id'])
+        gone = not never and outside.passes(now, kind, why, done)
+        store.write(now)
+    return None if gone else deny(f'{why} {outside.way_on(run, never)}')
+
+
+def unless(side, run, actions, what, never=False):
+    """The same, unless the step allows one of the actions."""
+    may = allowed(run)
+    if set(actions) & set(may):
+        return None
+    why = (
+        f'The flow is at {run["state"]}, which does not authorize {what} '
+        f'(it authorizes: {", ".join(may) or "nothing"}). '
         f'{side.entry} where says the step and the call that ends it.'
     )
+    return refuse(side, run, why, what, never)
 
 
 def write(side, given):
@@ -158,11 +172,11 @@ def write(side, given):
     if run is None or inside.startswith('..'):
         return None
     if run['data'].get('request') and path == os.path.realpath(side.path(run['data']['request'])):
-        return refuse(side, run, 'writing the request', ['write-request'])
+        return unless(side, run, ['write-request'], 'writing the request')
     if inside.startswith(side.config['clones'] + '/'):
-        return refuse(side, run, 'writing in a clone', ['write-clone'])
+        return unless(side, run, ['write-clone'], 'writing in a clone')
     if inside.startswith(side.config['drafts'] + '/'):
-        return refuse(side, run, 'writing a draft', ['write-draft'])
+        return unless(side, run, ['write-draft'], 'writing a draft')
     return None
 
 
@@ -176,12 +190,35 @@ def bare(line):
     return QUOTED.sub(one, line)
 
 
+def without_heredocs(line):
+    """The line without the text of its heredocs, but for the ones a shell runs."""
+    return HEREDOC.sub(lambda found: found[0] if SHELL.search(line[: found.start()]) else found['rest'], line)
+
+
+def only_reads(side, line):
+    """Whether a command that names the files of the flow only reads them. After a cd into them, or with their path in a
+    variable, every part of it counts."""
+    here = re.compile(rf'{re.escape(side.config["data"])}|{re.escape(side.data)}')
+    words, others = any_of(LISTS['wordsOfAShell']), any_of(LISTS['notACommand'], before=r'\s*', after=r'\s*$')
+    readers = any_of(LISTS['readsTheFlow'], before=rf'\s*(?:(?:{words.pattern})\s*)*', after=r'(\s|$)')
+    parts = [part for part in PART.findall(NOWHERE.sub(' ', without_heredocs(line))) if part.strip()]
+    every = any(re.match(r'\s*(cd\s|\w+=)', part) and here.search(part) for part in parts)
+    for part in parts:
+        into = [found['to'].strip('"\'') for found in REDIRECT.finditer(part)]
+        if any(here.search(to) or (every and not to.startswith('/')) for to in into):
+            return False
+        if (every or here.search(part)) and not readers.match(part) and not others.match(part):
+            return False
+    return True
+
+
 def besides(side, line):
     """The line without its calls of the short command that a token judges: what is chained to one is judged too."""
     program, judged = re.escape(os.path.basename(side.entry)), '|'.join(LISTS['judgedByToken'])
     call = re.compile(rf'\s*(?:\w+=\S*\s+)*(?:ba)?sh\s+["\']?\S*{program}["\']?\s+(?:{judged})\b')
     if call.search(line):
         line = HEREDOC.sub(lambda found: found['rest'], line)  # the message of a commit
+    line = without_heredocs(line)
     return ' ; '.join(part for part in PART.findall(line) if not call.match(part))
 
 
@@ -191,15 +228,14 @@ def slept(line):
 
 
 def bash(side, given):
-    """A command: never the release nor the files of the flow; a commit, a test, what the program does: by the step."""
+    """A command: never a write in the files of the flow; a commit, a test, what the program does: by the step."""
     line = given.get('tool_input', {}).get('command', '')
     entry = re.escape(os.path.basename(side.entry))
-    if re.search(rf'free-flow\.py|{entry}["\']?\s+["\']?free\b', line):
+    if (side.config['data'] + '/' in line or side.data + '/' in line) and not only_reads(side, line):
         return deny(
-            f'Only the person releases a flow, in a terminal of their own: {side.entry} ask <token> asks for it.'
+            f'The files of the flow are written only by its program: {side.entry} where shows the flow, and cat, grep, '
+            'tail or sed -n reads a log of them.'
         )
-    if side.config['data'] + '/' in line or side.data + '/' in line:
-        return deny(f'The files of the flow are for its program: {side.entry} where shows it.')
     behind = any_of(LISTS['programs'])
     if re.search(rf'{entry}["\']?\s+["\']?_', line) or any(map(behind.match, PART.findall(line))):
         return deny(f'That is of the program itself, which no step authorizes: {side.entry} where says the call.')
@@ -214,7 +250,7 @@ def bash(side, given):
     gate = any_of(LISTS['gate'], after=r'\b')
     if any(gate.match(words) and '--help' not in words for words in called):
         return deny('The gate runs inside the flow of /merge, which the person types.')
-    if run is None or released(side, run):
+    if run is None:
         return None
     if slept(line) > LISTS['sleepSeconds']:
         return deny(
@@ -222,23 +258,34 @@ def bash(side, given):
             'To wait for an agent or a command in the background, end your turn now: '
             'you are called back when it ends. If it already ended, go on with its answer.'
         )
-    by_program = any_of(LISTS['byTheProgram'], after=r'\b')
+    by_program, never = (any_of(LISTS[kind], after=r'\b') for kind in ('byTheProgram', 'neverOutside'))
     for words in filter(by_program.match, called):
-        return refuse(side, run, f'{name} {words.split()[0]}: the program does it at its step', [])
+        what = f'{name} {words.split()[0]}: the program does it at its step'
+        denied = unless(side, run, [], what, never=bool(never.match(words)))
+        if denied:
+            return denied
     if COMMIT.search(line):
         if set(allowed(run)) & {'commit', 'commit-request'}:
-            return deny(f'The commit goes by the command of the step, which checks its message: {side.entry} where.')
-        return refuse(side, run, 'a commit', [])
+            why = f'The commit goes by the command of the step, which checks its message: {side.entry} where.'
+            denied = refuse(side, run, why, 'a commit')
+        else:
+            denied = unless(side, run, [], 'a commit')
+        if denied:
+            return denied
     if 'read-diff' in allowed(run) and any_of(LISTS['readsTheChange'], after=r'\b').search(line):
         # the session and its agents alike: by hand it would ask the person
-        return deny(f'The change is read by {side.entry} diff {run["token"]} [<path>]..., from the workspace root.')
+        why = f'The change is read by {side.entry} diff {run["token"]} [<path>]..., from the workspace root.'
+        denied = refuse(side, run, why, 'reading the change')
+        if denied:
+            return denied
     # a command that only reads: a test it names does not run
     reads = any_of(LISTS['readers'], before=r'\s*', after=r'\b')
     if any(any_of(LISTS['tests']).search(part) for part in re.split(r'[;&|]+', line) if not reads.match(part)):
-        return deny(
-            f'Tests run only from the list, by {side.entry} test <token> "<test>", at the step of the tests. '
-            'One a protection barred: end the step with barred, and the flow asks the person.'
+        why = (
+            f'Tests run from the list, by {side.entry} test {run["token"]} "<test>", at the step of the tests. '
+            'One a protection barred: end the step with barred, and the flow goes on.'
         )
+        return refuse(side, run, why, 'a test', done=' '.join(line.split())[: LISTS['noteLength']])
     return None
 
 

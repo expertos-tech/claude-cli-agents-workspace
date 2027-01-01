@@ -88,9 +88,24 @@
     ["bash scripts/aiwp-cmds.sh merged w/c", true],
     ["bash scripts/aiwp-cmds.sh index show x", false],
     ["bash scripts/aiwp-cmds.sh gate --merge w/c 0", true],
-    ["bash scripts/flow.sh free --all", true],
-    ["python3 a/free-flow.py --data x", true],
-    ["cat .work/flow/runs/abc123.json", true],
+    ["cat .work/flow/runs/abc123.json", false],
+    ["grep -n -A12 FAIL .work/flow/tests/output/1e.log | head -30; grep -n x .work/clones/w/a.cs", false],
+    ["sed 's/x//g' .work/flow/tests/output/1e.log | tail -60 | cut -c1-200", false],
+    ["cd .work/flow/tests/output; for l in 1e 2f; do echo \"== $l\"; grep -v '^#' $l.log 2>/dev/null | tail -3; done", false],
+    ["grep ERROR .work/flow/tests/output/1e.log > /tmp/errors.txt 2>&1", false],
+    ["L=.work/flow/tests/output/1e.log; tail -5 $L", false],
+    ["rm .work/flow/runs/abc123.json", true],
+    ["sed -i 's/a/b/' .work/flow/runs/abc123.json", true],
+    ["cat a | tee .work/flow/runs/abc123.json", true],
+    ["echo {} > .work/flow/runs/abc123.json", true],
+    ["cd .work/flow/runs && rm abc123.json", true],
+    ["cd .work/flow/runs; echo {} > abc123.json", true],
+    ["chmod --reference=scripts/test-site.sh scripts/test-site-browser.sh", false],
+    ["bash -n web/scripts/test-site.sh && git diff --stat", false],
+    ["python3 -I - <<'PY'\ns = open('a.md').read()\n# run bash scripts/test-a.sh or pytest\nPY", false],
+    ["cat > web/a.mjs <<'E'\n// node web/test.mjs runs it, and git commit keeps it\nE", false],
+    ["bash <<'E'\nbash tests/test-all.sh\nE", true],
+    ["/bin/bash tests/test-all.sh", true],
     ["bash scripts/flow.sh done abc123-0 some --set warnings='the git commit has no body, pytest too'", false],
     ["git -C \"a b\" commit -m \"the \\\"tests\\\" of x\"", true],
     ["bash -c \"git -C x commit -m y\"", true],
@@ -100,7 +115,6 @@
     ["bash scripts/flow.sh \"_test\" abc123 \"pytest -x\"", true],
     ["python3 -I -B scripts/components/execution-flow/workspace-flow.py --root . --side s.json _prove abc123-0", true],
     ["cat scripts/components/execution-flow/workspace-flow.py", false],
-    ["bash scripts/flow.sh \"free\"", true],
     ["bash scripts/flow.sh test abc123-0 \"test_a\"; git -C x commit -m y", true],
     ["bash scripts/flow.sh prove abc123-0 && pytest", true],
     ["bash scripts/flow.sh prove abc123-0\nbash scripts/aiwp-cmds.sh merged w/c", true],
@@ -256,21 +270,31 @@
     ["it holds the fixture b/run.sh", "c/test-all.sh", ["b/run.sh"]],
     ["config: b/run.sh and 1 more", "c/test-all.sh", ["a/flow.py", "b/run.sh"]]
   ],
-  "a_released_run_goes_on": [
-    "committed",
-    "none",
-    "written",
-    "ready"
+  "each_kind_of_what_is_left_with_no_proof": [
+    ["fix", {"failures": "build"}, ["build", "unit"]],
+    ["fix", {"message": ["a.md: dead link"]}, ["a.md: dead link"]],
+    ["find-wrong-line", {"failures": ["unit"], "unproven": ["old"]}, ["old", "unit"]],
+    ["choose-tests", {"not_tested": ["a.js"]}, ["a.js"]],
+    ["survivors", {"survivors": ["1 a.ts:3"]}, ["errors"]]
   ],
-  "what_a_release_leaves_said": [
-    "commit: test does not authorize",
-    "went to commit",
-    "1 file not committed"
+  "the_person_is_asked_only_with_something_to_decide": [
+    [{"hours": 0}, {}, "ask"],
+    [{"hours": 30}, {}, "found"],
+    [{"hours": 0, "left": true}, {}, "found"],
+    [{"hours": 0, "state": "end"}, {}, "found"],
+    [{"hours": 0, "session": "s1"}, {}, "found"],
+    [{"hours": 0, "data": {"name": "other"}}, {}, "found"],
+    [{"hours": 30}, {"start_over": "from zero"}, "ask"]
   ],
-  "the_person_chooses_then_says_yes_or_no": [
-    [["1", "n"], false],
-    [["9"], false],
-    [["1", "y"], true]
+  "the_way_to_a_delivery": [
+    ["work"], ["named", "words=publish-candidate"], ["written", "draft=d.md", "repos=billing-api", "type=fix"],
+    ["named", "asked=1 => test: npm test", "asked=2 => deliver: the candidate"], ["done"], ["passed"], ["committed"], ["none"]
+  ],
+  "the_ways_to_leave_a_test_with_no_proof": [
+    [["barred", "barred=test_order", "refusal=git: refused"]],
+    [["failed", "failures=test_order", "message=x"], ["leave", "why=the service is down"]],
+    [["failed", "failures=test_order", "message=x"], ["fixed"], ["failed", "failures=test_order", "message=x"], ["fixed"],
+      ["failed", "failures=test_order", "message=x"], ["go-on", "why=two causes tried"]]
   ],
   "nothing_but_a_commit": [
     ["commit", ["git", "-C", "x", "add", "a"], true],
@@ -543,9 +567,9 @@
     {"items": [{"name": "a", "focus": "billing-api", "summary": "one"}, {"name": "c", "focus": "billing-api"}], "says": "a, of billing-api: one (/request a)"}
   ],
   "a_line_with_nothing_is_left_out": [
-    {"board": "merge", "values": {"title": "x → developer", "commits": "c1", "requests": "x → dev", "open": "", "next": "b"}, "with": ["MERGED: x → developer", "Requests:   x → dev", "➜ Next: b"], "without": ["Open:"]},
-    {"values": {"title": "x", "commits": "c1", "copy": "", "delivered": "", "left": "", "request": "r.md", "next": "Approved: /merge", "discard": "d", "then": "b"}, "with": ["Commits:    c1", "Request:    r.md", "➜ Then: b"], "without": ["Copy:", "Delivered:", "Left:"]},
-    {"values": {"title": "x", "commits": "c1", "copy": "http://localhost:8080", "delivered": "the package => 1.4.0", "left": "step2", "request": "", "next": "Next step: /request x", "discard": "d", "then": "b"}, "with": ["Copy:       http://localhost:8080", "Delivered:  the package => 1.4.0", "Left:       step2"], "without": ["Request:"]}
+    {"board": "merge", "values": {"title": "x → developer", "commits": "c1", "requests": "x → dev", "open": "", "outside": "test: a test", "next": "b"}, "with": ["MERGED: x → developer", "Outside:    test: a test", "Requests:   x → dev", "➜ Next: b"], "without": ["Open:"]},
+    {"values": {"title": "x", "commits": "c1", "copy": "", "delivered": "", "outside": "", "left": "", "request": "r.md", "next": "Approved: /merge", "discard": "d", "then": "b"}, "with": ["Commits:    c1", "Request:    r.md", "➜ Then: b"], "without": ["Copy:", "Delivered:", "Outside:", "Left:"]},
+    {"values": {"title": "x", "commits": "c1", "copy": "http://localhost:8080", "delivered": "the package => 1.4.0", "outside": "", "left": "step2", "request": "", "next": "Next step: /request x", "discard": "d", "then": "b"}, "with": ["Copy:       http://localhost:8080", "Delivered:  the package => 1.4.0", "Left:       step2"], "without": ["Request:"]}
   ],
   "a_plan_not_merged_yet": [
     [".work/clones/w/custom/plans/planning/p.md", "p"],
@@ -606,9 +630,9 @@
     ["bash scripts/flow.sh _prove x", "bash scripts/flow.sh where"]
   ],
   "what_each_flow_never_does": [
-    {"flow": "merge", "release": false, "neverAllows": ["publish"], "neverAt": [], "onlyResults": {"find-wrong-line": ["found"], "fix": ["barred", "fixed", "need-person", "runner-wrong"], "ask-barred": ["allowed", "defect", "run-again"], "ask-tests": ["run", "stop"], "warnings": ["none", "some"]}},
-    {"flow": "new-request", "release": true, "neverAllows": ["write-clone", "commit", "prove", "run-test", "publish"], "neverAt": ["implement", "test", "enter", "start-request"], "onlyResults": {}},
-    {"flow": "request", "release": true, "neverAllows": [], "neverAt": ["enter", "record"], "onlyResults": {}}
+    {"flow": "merge", "outside": false, "neverAllows": ["publish"], "neverAt": [], "onlyResults": {"find-wrong-line": ["found"], "fix": ["barred", "fixed", "need-person", "runner-wrong"], "ask-barred": ["allowed", "defect", "run-again"], "ask-tests": ["run", "stop"], "warnings": ["none", "some"]}},
+    {"flow": "new-request", "outside": true, "neverAllows": ["write-clone", "commit", "prove", "run-test", "publish"], "neverAt": ["implement", "test", "enter", "start-request"], "onlyResults": {}},
+    {"flow": "request", "outside": true, "neverAllows": [], "neverAt": ["enter", "record"], "onlyResults": {}}
   ],
   "each_place_that_reads_a_request": [
     ["The freight is free over 100 reais.", false],

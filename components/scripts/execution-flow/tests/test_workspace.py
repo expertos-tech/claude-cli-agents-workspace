@@ -5,6 +5,7 @@ Run by ../test-execution-flow.sh, or by name: python3 -m unittest test_workspace
 """
 
 import contextlib
+import datetime
 import importlib.util
 import io
 import json
@@ -29,7 +30,6 @@ from execution_flow import (  # noqa: E402
     new_request_actions,
     next_request,
     proof,
-    release,
     request_actions,
     several,
     tests_of,
@@ -159,12 +159,13 @@ class Hooks(Workspace):
         self.at('write-stopped')
         self.assertEqual([self.denied('write', file_path=path) for path in (code, request)], [True, False])
         self.assertFalse(self.denied('write', session='s2', file_path=code))
-        self.assertTrue(self.denied('write', session='s2', file_path=f'{self.side.data}/free/x.json'))
+        for _ in range(3):
+            self.assertTrue(self.denied('write', session='s2', file_path=f'{self.side.data}/runs/x.json'))
 
     def test_a_command_only_as_the_step_says(self):
         """The step is the one of the tests: they run by the short command only."""
-        self.at('test')
         for line, denied in cases('a_command_only_as_the_step_says'):
+            self.at('test')
             with self.subTest(line=line):
                 self.assertEqual(self.denied('bash', command=line), denied)
         self.at('commit')
@@ -189,16 +190,37 @@ class Hooks(Workspace):
         self.assertFalse(self.denied('bash', command='bash scripts/flow.sh run abc123-0 commit -- git add a'))
         self.assertFalse(self.denied('bash', command='bash /other/scripts/flow.sh where'))
 
-    def test_a_release_opens_the_development_and_never_the_merge(self):
-        """The gate stays closed, and the release stays the person's."""
-        self.at('test')
-        release.grant(self.side.data, 'abc123', 'wrong flow')
-        self.assertFalse(self.denied('bash', command='python3 -m unittest test_a.py'))
-        self.assertFalse(self.denied('write', file_path=f'{self.clone}/a.py'))
-        self.assertTrue(self.denied('bash', command='bash scripts/aiwp-cmds.sh gate --merge w/c 0'))
-        self.assertTrue(self.denied('bash', command='bash scripts/flow.sh free'))
-        self.at('test', locked=True)
-        self.assertTrue(self.denied('bash', command='python3 -m unittest test_a.py'))
+    def test_the_same_again_goes_on_outside(self):
+        """Each kind once at each step, with a note; never the gate nor the end of a merge, and nothing in a merge."""
+        cases_of = [
+            ('bash', {'command': 'python3 -m unittest test_a.py'}),
+            ('bash', {'command': 'git -C x commit -m y'}),
+            ('bash', {'command': 'bash scripts/aiwp-cmds.sh step start w'}),
+            ('write', {'file_path': f'{self.clone}/a.py'}),
+        ]
+        for event, values in cases_of:
+            self.at('review')
+            with self.subTest(values=values):
+                self.assertEqual([self.denied(event, **values) for _ in range(3)], [True, False, False])
+                notes = Store(self.side.data).read('abc123')['outside']
+                self.assertEqual(len(notes), 1)
+                self.assertTrue(event == 'write' or 'test' not in str(values) or values['command'] in notes[0], notes)
+            self.at('review', locked=True)
+            self.assertEqual([self.denied(event, **values) for _ in range(3)], [True] * 3)
+        for words in ('gate --merge w/c 0', 'merged w/c', 'close w --discard'):
+            self.at('test')
+            with self.subTest(words=words):
+                line = f'bash scripts/aiwp-cmds.sh {words}'
+                self.assertEqual([self.denied('bash', command=line) for _ in range(5)], [True] * 5)
+
+    def test_a_step_done_by_hand_denies_nothing(self):
+        """The program failed twice there: the session has its commands, but the ones of a merge."""
+        self.at('start-step', broken=2)
+        self.assertFalse(self.denied('bash', command='bash scripts/aiwp-cmds.sh step start w'))
+        self.assertTrue(self.denied('bash', command='bash scripts/aiwp-cmds.sh merged w/c'))
+        self.assertTrue(self.denied('stop'), 'the turn goes on')
+        self.at('start-step', broken=2, locked=True, token='abc123-1')
+        self.assertFalse(self.denied('stop'), 'it is for the person')
 
     def test_the_turn_ends_at_the_person_or_at_the_end(self):
         """At a step of the session it is held, not for ever."""
@@ -208,11 +230,6 @@ class Hooks(Workspace):
         self.at('implement', token='abc123-7')
         for status, held in cases('the_turn_ends_while_a_task_works'):
             self.assertEqual(self.stopped([{'type': 'subagent', 'status': status}]), held, status)
-        self.at('implement', token='abc123-8')
-        release.ask(self.side.data, 'abc123', 'it breaks')
-        self.assertFalse(self.denied('stop'), 'it waits for the person')
-        release.grant(self.side.data, 'abc123', 'it breaks')
-        release.end(self.side.data, 'abc123')
         self.at('implement', token='abc123-9')
         self.assertEqual([self.denied('stop') for _ in range(4)], [True, True, False, False])
 
@@ -230,13 +247,13 @@ class Flows(unittest.TestCase):
     """What the real flows never have, whatever their steps become."""
 
     def test_what_each_flow_never_does(self):
-        """A merge takes no release, goes on past no barred test and never offers to run only some tests; a new request
-        touches no code."""
+        """A merge never goes outside its flow, goes on past no barred test and never offers to run only some tests;
+        a new request touches no code."""
         for case in cases('what_each_flow_never_does'):
             real = flow.load(os.path.join(HERE, '..', 'flows', f'{case["flow"]}.json'))
             states = real['states']
             with self.subTest(flow=case['flow']):
-                self.assertEqual(real.get('release', True), case['release'])
+                self.assertEqual(real.get('outside', True), case['outside'])
                 allowed = {action for state in states.values() for action in state.get('allows', {})}
                 self.assertEqual(allowed & set(case['neverAllows']), set())
                 self.assertEqual(set(states) & set(case['neverAt']), set())
@@ -411,6 +428,7 @@ class Behind(Workspace):
             mock.patch.object(request_actions, 'catch_up', return_value='a.md would be overwritten'),
         ):
             found = request_actions.find_record(self.side, run)['data']
+        self.assertEqual(found.pop('outside'), [])
         self.assertEqual(found, {'request': 'custom/requests/doing/x.md', 'behind': 'a.md would be overwritten'})
 
     def test_it_follows_the_remote_or_says_why(self):
@@ -492,6 +510,33 @@ class Behind(Workspace):
                 self.assertNotIn('index steps-left', asked[: asked.index('remote')])
 
 
+class Resume(Workspace):
+    """A request in progress."""
+
+    def test_the_person_is_asked_only_with_something_to_decide(self):
+        """Another session on it now, or their own words; an old flow, one left or one that ended are nobody."""
+        now = datetime.datetime.now(datetime.timezone.utc)
+        for other, data, verdict in cases('the_person_is_asked_only_with_something_to_decide'):
+            at = (now - datetime.timedelta(hours=other.pop('hours'))).strftime('%Y-%m-%dT%H:%M:%SZ')
+            one = {'session': 's2', 'state': 'implement', 'data': {'name': 'x'}, 'history': [{'at': at}], **other}
+            Store(self.side.data).write({**self.run_of, 'id': 'def456', **one})
+            run = {**self.run_of, 'data': {'name': 'x', 'repos': ['billing-api'], **data}}
+            with self.subTest(other=other, data=data), mock.patch.object(request_actions, 'find_work') as work:
+                work.return_value = ('', [])
+                found = request_actions.find_progress(self.side, run)
+                self.assertEqual(found['result'], verdict)
+        states = flow.load(FLOW)['states']
+        self.assertEqual(states['find-progress']['results'], {'found': 'resume', 'ask': 'show-progress'})
+
+    def test_no_step_before_the_end_of_the_work_calls_the_person_by_its_limit(self):
+        """In a request, a limit leads to the session, and the limit of that one goes on."""
+        states = flow.load(FLOW)['states']
+        over = {name: state['over'] for name, state in states.items() if 'over' in state and state['who'] != 'person'}
+        self.assertEqual(set(over.values()), {'stuck', 'leave-unproven'})
+        self.assertEqual(over['stuck'], 'leave-unproven')
+        self.assertEqual(states['leave-unproven']['results'], {'left': 'list-tests'})
+
+
 class Correction(Workspace):
     """Where a correction goes on."""
 
@@ -557,22 +602,23 @@ class WrongLine(Workspace):
         self.assertEqual(tests_of.lines_that_failed(self.side, [self.clone], ['y src/a.ts'])[1], ['web/ => y {inside}'])
 
     def test_it_leads_only_to_another_line(self):
-        """In both flows, and to the person after some; no test, no gate and no list is skipped."""
+        """In both flows, and after some to the session, or to the person at a merge."""
         for name in ('request', 'merge'):
             states = flow.load(os.path.join(HERE, '..', 'flows', f'{name}.json'))['states']
             self.assertEqual(states['fix']['results']['runner-wrong'], 'find-wrong-line')
             self.assertEqual(states['find-wrong-line']['results'], {'found': 'find-runner'})
             self.assertEqual(
-                (states['find-wrong-line']['over'], states['find-wrong-line']['maxVisits']), ('ask-person', 2)
+                (states['find-wrong-line']['over'], states['find-wrong-line']['maxVisits']),
+                ('stuck' if name == 'request' else 'ask-person', 2),
             )
             self.assertEqual(states['save-runner']['results'], {'saved': 'list-tests'})
             again = 'commit' if name == 'request' else 'find-work'
             self.assertLessEqual({'fix', 'find-wrong-line'}, set(states[again]['resets']))
 
-    def test_the_third_wrong_line_is_for_the_person(self):
+    def test_the_third_wrong_line_goes_elsewhere(self):
         """The count starts again at the commit of a request, and with each work of a merge."""
         machine = Machine(Store(self.side.data))
-        for name, again in (('request', 'commit'), ('merge', 'find-work')):
+        for name, again, over in (('request', 'commit', 'stuck'), ('merge', 'find-work', 'ask-person')):
             path = os.path.join(HERE, '..', 'flows', f'{name}.json')
             whole, run = flow.load(path), {**self.run_of, 'flow': path, 'visits': {}, 'history': [], 'step': 0}
             seen = []
@@ -582,7 +628,8 @@ class WrongLine(Workspace):
                 if state == again:
                     machine._leave(whole, run, next(iter(whole['states'][again]['results'])), {})
             with self.subTest(flow=name):
-                self.assertEqual(seen, ['find-wrong-line'] * 2 + [again] + ['find-wrong-line'] * 2 + ['ask-person'])
+                self.assertEqual(seen, ['find-wrong-line'] * 2 + [again] + ['find-wrong-line'] * 2 + [over])
+                self.assertEqual(run['limited'], 'find-wrong-line')
 
 
 class Barred(Workspace):
@@ -634,7 +681,8 @@ class Barred(Workspace):
             self.assertEqual(actions.ACTS['find-waiting'](self.side, run)['data'], {'waiting': ['unit']})
             states = flow.load(os.path.join(HERE, '..', 'flows', f'{name}.json'))['states']
             to = {state['results']['barred'] for state in states.values() if 'barred' in state.get('results', {})}
-            self.assertEqual((to, states['find-waiting']['results']), ({'find-waiting'}, {'found': 'ask-barred'}))
+            asked = 'leave-barred' if name == 'request' else 'ask-barred'
+            self.assertEqual((to, states['find-waiting']['results']), ({'find-waiting'}, {'found': asked}))
 
     def test_the_others_pass_and_its_line_was_printed(self):
         """A test out of the step is none."""
@@ -654,29 +702,26 @@ class Barred(Workspace):
 
     def test_the_person_runs_it_by_the_command_that_records(self):
         """Only the barred one; then the list is made again, and the pass is out of it."""
-        for skill in ('request', 'merge'):
-            path = os.path.join(HERE, '..', 'flows', f'{skill}.json')
-            data = {'clones': ['x'], 'tests': ['a', 'b'], 'barred': 'a'}
-            self.at('ask-barred', flow=path, data=data, token='abc123-1')
-            machine = Machine(Store(self.side.data))
-            with self.subTest(skill=skill):
-                self.assertTrue(machine.check('abc123-1', 'run-test', 'a'))
-                self.assertRaises(Refused, machine.check, 'abc123-1', 'run-test', 'b')
-                self.assertEqual(flow.load(path)['states']['ask-barred']['results']['run-again'], 'list-tests')
+        path = os.path.join(HERE, '..', 'flows', 'merge.json')
+        data = {'clones': ['x'], 'tests': ['a', 'b'], 'barred': 'a'}
+        self.at('ask-barred', flow=path, data=data, token='abc123-1', locked=True)
+        machine = Machine(Store(self.side.data))
+        self.assertTrue(machine.check('abc123-1', 'run-test', 'a'))
+        for _ in range(3):
+            self.assertRaises(Refused, machine.check, 'abc123-1', 'run-test', 'b')
+        self.assertEqual(flow.load(path)['states']['ask-barred']['results']['run-again'], 'list-tests')
 
     def test_the_person_says_yes_and_the_flow_runs_it(self):
         """Only a barred test, added to the ones allowed before; then the list is made again."""
-        for actions in (request_actions, merge_actions):
-            run = {**self.run_of, 'data': {'barred': ['a', 'c'], 'allow': 'a', 'allowed': ['z']}}
-            self.assertEqual(actions.PROOFS['allowed-barred'](self.side, run), '')
-            self.assertEqual(actions.ACTS['keep-allowed'](self.side, run)['data'], {'allowed': ['a', 'z']})
-            run['data']['allow'] = ['a', 'b']
-            self.assertIn('not a barred test of this step: b', actions.PROOFS['allowed-barred'](self.side, run))
-        for skill in ('request', 'merge'):
-            states = flow.load(os.path.join(HERE, '..', 'flows', f'{skill}.json'))['states']
-            self.assertEqual(states['ask-barred']['results']['allowed'], 'keep-allowed')
-            self.assertEqual(states['keep-allowed']['results'], {'kept': 'list-tests'})
-            self.assertIn('/question', states['ask-barred']['do'])
+        run = {**self.run_of, 'data': {'barred': ['a', 'c'], 'allow': 'a', 'allowed': ['z']}}
+        self.assertEqual(merge_actions.PROOFS['allowed-barred'](self.side, run), '')
+        self.assertEqual(merge_actions.ACTS['keep-allowed'](self.side, run)['data'], {'allowed': ['a', 'z']})
+        run['data']['allow'] = ['a', 'b']
+        self.assertIn('not a barred test of this step: b', merge_actions.PROOFS['allowed-barred'](self.side, run))
+        states = flow.load(os.path.join(HERE, '..', 'flows', 'merge.json'))['states']
+        self.assertEqual(states['ask-barred']['results']['allowed'], 'keep-allowed')
+        self.assertEqual(states['keep-allowed']['results'], {'kept': 'list-tests'})
+        self.assertIn('/question', states['ask-barred']['do'])
 
     def test_only_an_allowed_test_runs_with_no_judge(self):
         """The execution record alone runs it; every other test goes through the command that judges it."""
@@ -703,6 +748,31 @@ class Barred(Workspace):
         run = {**self.run_of, 'data': {'clones': [self.clone], 'barred': 'unit'}}
         self.assertEqual(request_actions.ACTS['find-waiting'](self.side, run)['data'], {'waiting': ['errors', 'other']})
         self.assertEqual(request_actions.leave_barred(self.side, run)['data']['unproven'], ['other', 'unit'])
+
+    def test_each_kind_of_what_is_left_with_no_proof(self):
+        """By the step that was over its limit, with a note for the board; the merge lists it again."""
+        listed = {'build': {}, 'unit': {'after': ['build']}, 'errors': {'step': 'mutation'}}
+        self.listed(listed)
+        for limited, data, names in cases('each_kind_of_what_is_left_with_no_proof'):
+            last = {'state': 'stuck', 'result': 'go-on'}
+            run = {**self.run_of, 'limited': limited, 'history': [last], 'data': {'clones': [self.clone], **data}}
+            with self.subTest(limited=limited, data=data):
+                left = request_actions.leave_unproven(self.side, run)
+                self.assertEqual(left['data']['unproven'], names)
+                self.assertEqual(len(left['outside']), 1)
+                self.assertTrue(all(name in left['outside'][0] for name in {*names} - {*data.get('unproven', [])}))
+        run.update(history=[{'state': 'fix', 'result': 'leave'}], limited='survivors')
+        run['data'].update(failures='build', why='the service is down')
+        left = request_actions.leave_unproven(self.side, run)
+        self.assertEqual(left['outside'], ['not proven, for the merge: build, unit: the service is down'])
+
+    def test_a_line_left_with_no_proof_stops_no_list(self):
+        """The line of a check, or a file with no test, as it was said."""
+        plan = cases('the_time_of_the_errors_is_said_apart')[0][0]
+        for name, verdict in (('checks', 'failed'), ('not_tested', 'not-tested')):
+            one = {**plan, name: ['a.md: dead link']}
+            self.assertEqual(self.two_listed([one, plan])[0], verdict)
+            self.assertNotEqual(self.two_listed([one, plan], without=['api: a.md: dead link'])[0], verdict)
 
     def test_what_the_person_goes_on_without_leaves_the_list(self):
         """And it is said among what did not run."""
@@ -806,7 +876,8 @@ class Names(Workspace):
         self.at('test', data={**self.run_of['data'], 'tests': ['bash a/test-a.sh', 'bash a/test-b.sh']})
         for given, found in cases('they_may_come_inside_the_quotes'):
             self.assertEqual(program().listed(self.side, 'abc123-0', given), found)
-        self.assertEqual(program().listed(self.side, 'ffffff-0', 'bash a/test-a.sh x'), ['bash a/test-a.sh x'])
+        with self.assertRaisesRegex(SideError, 'names no flow'):
+            program().listed(self.side, 'ffffff-0', 'bash a/test-a.sh x')
 
 
 class Group(Workspace):
@@ -980,6 +1051,8 @@ class Instructions(Workspace):
             ({'wanted_step': 'step2'}, False),
             ({'wanted_branch': 'feat/x', 'branch_quote': 'branch feat/x'}, False),
             ({'wanted_branch': 'feat/lorem-ipsum', 'branch_quote': 'na branch feat/lorem-ipsum'}, True),
+            ({'start_over': 'vamos para o segundo passo'}, True),
+            ({'start_over': 'começa do zero'}, False),
         ):
             run = {'data': {**given, **more}}
             with (

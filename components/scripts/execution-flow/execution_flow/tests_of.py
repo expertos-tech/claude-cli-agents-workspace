@@ -85,9 +85,9 @@ def about(seconds, unknown):
 
 def list_all(side, clones, bases, by, asked=(), without=()):
     """The list of every clone, from its base, for who asks, the skill, with the tests the person asked for and without
-    the ones they went on without: (verdict, {tests, suites, not_run, no_runner, not_tested, not_mutated, gone, message,
-    time}). The errors put in the code that a list keeps apart are out of the minutes after which the person is asked,
-    and time says them after the rest."""
+    the ones they went on without, or that a step left with no proof, a file or a line of a check too: (verdict, {tests,
+    suites, not_run, no_runner, not_tested, not_mutated, gone, message, time}). The errors put in the code that a list
+    keeps apart are out of the minutes after which the person is asked, and time says them after the rest."""
     of_plan_too = ('no_runner', 'not_tested', 'not_mutated', 'gone')
     data = {name: [] for name in ('tests', 'suites', 'not_run', 'message', *of_plan_too)}
     seconds, unknown = 0, 0
@@ -106,7 +106,8 @@ def list_all(side, clones, bases, by, asked=(), without=()):
         data['not_run'] += [f'{label(clones, clone, item["test"])}: {item["why"]}' for item in plan['skip']]
         data['not_run'] += [label(clones, clone, line) for line in plan['only_judged']]
         for name, of_plan in (('message', 'checks'), *((one, one) for one in of_plan_too)):
-            data[name] += [label(clones, clone, line) for line in plan[of_plan]]
+            lines = [label(clones, clone, line) for line in plan[of_plan]]
+            data[name] += [line for line in lines if line not in without]
     data['time'] = about(seconds, unknown)
     if apart['tests']:
         errors = about(apart['seconds'], apart['unknown'])

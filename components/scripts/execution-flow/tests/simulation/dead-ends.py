@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """Replays, on the real commands of a throwaway workspace, the wrong answers of real sessions that once held a flow
-until the person released it: each one has to be corrected by the flow itself, with no release. No Docker, no network.
+until the person came: each one has to be corrected by the flow itself, with nobody asked and nothing done outside it.
+No Docker, no network.
 
 Usage: python3 dead-ends.py <workspace> [lines|left|record|loose]...    a workspace of build-workspace.sh, made for this
 run, since it is changed; each replay alone, for one workspace each at the same time; none: all of them
 
   lines    how the project runs Node, written for a shell; then on a folder only read; in /request and in /merge; the
-           install refused by a protection; several lines in one value; scripts/test.sh as the test asked for
-  left     the person goes on with no proof of a barred install, nor of what waits for it
+           install refused by a protection, in /merge; several lines in one value; scripts/test.sh as the test asked for
+  left     /request goes on with no proof of a barred install, nor of what waits for it, and says so
   record   the section of a step with a file of another session open in custom/, from the beginning
   loose    a file not committed as the next step starts, as it ends and as /merge starts (after record)
 
 Exit: 0 every flow went on by itself; 1 one did not, with its last answer; 2 a usage error.
 """
 
+import glob
 import json
 import os
 import re
@@ -46,6 +48,9 @@ READ_ONLY, OUTSIDE, GOOD = (
 )
 
 
+STOPPED = '\n---\n\n## Stopped — {} — 2026-12-31\n\nCriteria: AC-{}: proven, by the test of the report.\n'
+
+
 class Stopped(Exception):
     """A flow that did not go on by itself."""
 
@@ -72,10 +77,14 @@ class Flow:
         self.token = (re.findall(r'\b[0-9a-f]{6}-[0-9a-f]{12}\b', self.said) or [self.token])[-1]
         return done.returncode
 
+    def run(self):
+        """The flow, as its file has it."""
+        with open(f'{self.workspace}/.work/flow/runs/{self.token.partition("-")[0]}.json', encoding='utf-8') as file:
+            return json.load(file)
+
     def data(self):
         """What the flow keeps."""
-        with open(f'{self.workspace}/.work/flow/runs/{self.token.partition("-")[0]}.json', encoding='utf-8') as file:
-            return json.load(file)['data']
+        return self.run()['data']
 
     def at(self, state):
         """The flow has to be at a step."""
@@ -170,15 +179,10 @@ def lists_and_runner(workspace):
     flow.done('answered', 'test', proofs='; '.join([*(f'{one} => scripts/test.sh' for one in files[:-1]), last]))
     flow.prove('fix').done('runner-wrong', 'find-runner')
     flow.refused('found', 'is the line that failed', runner=READ_ONLY)
-    flow.done('found', 'test', runner=OUTSIDE).prove('ask-barred')
-    waiting = flow.data()['waiting']
-    if not waiting:
-        raise Stopped('nothing says what waits for the barred install')
-    flow.done('defect', 'fix', failures=flow.data()['barred'], message='it mounts a folder out of the clone')
-    flow.done('runner-wrong', 'find-runner').done('found', 'test', runner=GOOD).prove('commit')
+    flow.done('found', 'test', runner=GOOD).prove('commit')
     flow.commit(clone, 'feat(page): show the freight')
     flow.done('committed', 'warnings')
-    print('PASSED runner, barred (another line), lists: /request')
+    print('PASSED runner, lists: /request')
     in_merge(workspace, os.path.basename(os.path.dirname(clone)), clone)
 
 
@@ -194,16 +198,22 @@ def in_merge(workspace, work, clone):
     write(clone, {'CHANGELOG.md': '# Changelog\n\n## [Unreleased]\n\n### Added\n\n- The page shows the freight.\n'})
     flow.commit(clone, 'docs(changelog): the freight on the page')
     flow.done('written', 'test').prove('fix').done('runner-wrong', 'find-runner')
+    flow.done('found', 'test', runner=OUTSIDE).prove('ask-barred')
+    if not flow.data()['waiting']:
+        raise Stopped('nothing says what waits for the barred install')
+    flow.done('defect', 'fix', failures=flow.data()['barred'], message='it mounts a folder out of the clone')
+    flow.done('runner-wrong', 'find-runner')
     flow.call('done', flow.token, 'found', '--set', f'runner={GOOD}')
     if flow.state == 'test':  # what passed with this line on the same content does not run again
         flow.call('prove', flow.token)
     if flow.state in ('fix', 'test', 'ask-barred', 'find-runner'):
         raise Stopped(f'the merge stayed at {flow.state}:\n{flow.said[-2500:]}')
-    print(f'PASSED runner: /merge (at {flow.state})')
+    print(f'PASSED runner, barred (another line): /merge (at {flow.state})')
 
 
 def barred_and_left(workspace):
-    """The person goes on with no proof of the barred install: what waits for it goes too, the rest is proven."""
+    """Nobody is asked about the barred install: it is left with what waits for it, each one noted and on the board; the
+    rest is proven."""
     flow = (
         Flow(workspace, 'request', 'free-freight', 'replay-left')
         .at('read-request')
@@ -215,8 +225,15 @@ def barred_and_left(workspace):
         file.write('\n\nFREE_FROM = 100\n')
     flow.done('done', 'find-runner').done('found', 'choose-tests', runner=OUTSIDE)
     lines = [f'{one} => none: a stand-in' for one in flow.data()['not_tested']]
-    flow.done('answered', 'test', proofs='\n'.join(lines)).prove('ask-barred').done('go-on', 'commit')
-    print('PASSED barred (the person goes on)')
+    flow.done('answered', 'test', proofs='\n'.join(lines)).prove('commit')
+    left = flow.data()['unproven']
+    if not any('npm ci' in name for name in left) or not all(name in flow.run()['outside'][0] for name in left):
+        raise Stopped(f'what was left is not said: {left}, {flow.run()["outside"]}')
+    flow.commit(clone, 'feat(freight): the price that pays none')
+    flow.done('committed', 'warnings').done('none', 'close')
+    if 'Outside:    not proven, for the merge: bash scripts/node.sh' not in flow.said:
+        raise Stopped(f'the board does not say what was left:\n{flow.said[-2500:]}')
+    print('PASSED barred (left for the merge)')
 
 
 def record(workspace):
@@ -241,8 +258,7 @@ def record(workspace):
     request = f'{workspace}/{flow.data()["request"]}'
     if not os.path.isfile(request) or '/doing/' not in request:
         raise Stopped(f'the file of the request is not there: {request}')
-    with open(request, 'a', encoding='utf-8') as file:
-        file.write('\n---\n\n## Stopped — step1 — 2026-12-31\n\nCriteria: AC-1: proven, by the test of the report.\n')
+    append(workspace, flow.data()['request'], STOPPED.format('step1', 1))
     flow.refused('written', 'its changes are not committed')
     flow.commit(custom, 'docs(requests): the stop of step1', 'commit-request')
     flow.refused('written', 'not pushed')
@@ -266,8 +282,7 @@ def loose(workspace):
     session stays open in custom/ meanwhile, and holds neither the next step nor the merge."""
     clone = record(workspace).done('ready', 'end').data()['clones'][0]
     append(clone, 'freight.py', '\n\nFREE_FROM = 100\n')
-    flow = Flow(workspace, 'request', 'report-currency', 'replay-record').at('show-progress')
-    flow.done('shown', 'ask-resume').done('resume', 'settle-clone')
+    flow = Flow(workspace, 'request', 'report-currency', 'replay-record').at('settle-clone')
     if 'M freight.py' not in flow.said:
         raise Stopped(f'the loose file is not named:\n{flow.said[-2500:]}')
     flow.refused('settled', 'files not committed')
@@ -286,8 +301,7 @@ def loose(workspace):
             raise Stopped(f'{name} is not in the tests of the step: {flow.data()["tests"]}')
     flow.prove('commit').commit(clone, 'feat(report): show the total')
     flow.done('committed', 'review').done('approved', 'warnings').done('none', 'write-stopped')
-    with open(f'{workspace}/{flow.data()["request"]}', 'a', encoding='utf-8') as file:
-        file.write('\n---\n\n## Stopped — step2 — 2026-12-31\n\nCriteria: AC-2: proven, by the test of the report.\n')
+    append(workspace, flow.data()['request'], STOPPED.format('step2', 2))
     flow.commit(f'{workspace}/custom', 'docs(requests): the stop of step2', 'commit-request')
     flow.git(f'{workspace}/custom', 'push', '-q', 'origin', 'developer')
     append(clone, 'freight.py', 'LIGHT = 1\n')
@@ -320,9 +334,12 @@ def main():
         except Stopped as error:
             left = 1
             print(f'FAILED {name}: {error}')
-    if os.path.exists(f'{workspace}/.work/flow/free'):
-        left = 1
-        print('FAILED a release was asked for')
+    for path in glob.glob(f'{workspace}/.work/flow/runs/*.json'):
+        with open(path, encoding='utf-8') as file:
+            notes = [note for note in json.load(file).get('outside', []) if not note.startswith('not proven')]
+        if notes:
+            left = 1
+            print(f'FAILED something was done outside the flow: {notes}')
     return left
 
 

@@ -9,18 +9,18 @@ Commands of a session:
   done <token> <result> [--set <name>=<value>]...     the next step
   where [<token>]                                     the current step again, after the context was lost
   again <token>                                       once more a step of the program that failed
-  run <token> commit|commit-request -- <command>      git add or git commit, when the step authorizes it
+  done <token> --goto <state>                         another step, when none of the results leads where the work is
+  run <token> commit|commit-request -- <command>      git add or git commit
   prove <token>                                       runs the tests of the step, then goes to the next one
   copy <token>                                        publishes the Docker copy of the work, then goes to the next step
   test <token> "<test>" [<argument>]...               a test of the list, alone: one of a suite, with its cases
   diff <token> [<path>]...                            what the work changed, from its base: only read
-  ask <token>|all "<what is wrong>"                   asks the person to release a flow that is wrong
 Command of the hooks: hook prompt|session|stop|write|bash (execution_flow/hooks.py)
-Command of the person, in a terminal of their own:
-  free [--all | --lock]                               answers those requests
 
-Exit: the one of the program behind each command (execution-flow.py, flow-facade.py, flow-tests.py, ask-free.py,
-free-flow.py); 2 a usage error.
+The flow is tried first and never stops the work: what a step does not authorize is refused once, and the same again
+runs outside the flow, with a note of it. Any token of a flow names it, whatever the step.
+
+Exit: the one of the program behind each command (execution-flow.py, flow-facade.py, flow-tests.py); 2 a usage error.
 """
 
 import argparse
@@ -47,6 +47,16 @@ def go(program, *arguments):
 def myself(side):
     """This program with its workspace, as a command line."""
     return [*PYTHON, os.path.abspath(__file__), '--root', side.root, '--side', side.config_path]
+
+
+def run_of(side, token):
+    """The flow a token names, or the open one of the session."""
+    from execution_flow.store import Store
+
+    run = Store(side.data).named(token, os.environ.get('CLAUDE_CODE_SESSION_ID', ''))
+    if run is None:
+        raise SideError(f'{token} names no flow, and this session has none open: {side.entry} start opens one')
+    return run
 
 
 def actions_of(skill):
@@ -86,9 +96,8 @@ def run_script(side, words):
 def listed(side, token, given):
     """A test as the step lists it, then the arguments given with it; as given when the list has none like it."""
     from execution_flow.machine import as_list
-    from execution_flow.store import Store
 
-    data = (Store(side.data).read(token.partition('-')[0]) or {'data': {}})['data']
+    data = run_of(side, token)['data']
     names = [name for key in ('tests', 'failures') for name in as_list(data.get(key, []))]
     found = [name for name in names if given == name or given.startswith(name + ' ')]
     if not found:
@@ -100,9 +109,17 @@ def listed(side, token, given):
 def test(side, words):
     """A test of the list, behind the facade. What follows it may come inside its quotes: --only <case> goes on as one
     argument each."""
-    words = [words[0], *listed(side, words[0], words[1]), *words[2:]]
+    from execution_flow.asks import test_wrong
+    from execution_flow.machine import as_list
+
+    words, run = [words[0], *listed(side, words[0], words[1]), *words[2:]], run_of(side, words[0])
+    known = [name for key in ('tests', 'failures', 'barred') for name in as_list(run['data'].get(key, []))]
+    # out of the list it may run outside the flow, where nobody is asked: only a test does
+    why = '' if words[1] in known else test_wrong(run['data'].get('clones', []), ' '.join(words[1:]))
+    if why:
+        raise SideError(f'it did not run: {why}')
     line = ['--data', side.data, '--token', words[0], '--action', 'run-test', '--target', words[1]]
-    go('flow-facade.py', *line, '--', *myself(side), '_test', words[0].partition('-')[0], *words[1:])
+    go('flow-facade.py', *line, '--', *myself(side), '_test', run['id'], *words[1:])
 
 
 def level_of(run):
@@ -131,9 +148,8 @@ def run_prove(side, words):
     """The tests themselves, then the answer of the step by what they did; it stays there when a suite is left."""
     from execution_flow import tests_of
     from execution_flow.request_actions import tests_of_step
-    from execution_flow.store import Store
 
-    run = Store(side.data).read(words[0].partition('-')[0])
+    run = run_of(side, words[0])
     found = tests_of.prove(
         side,
         run['data']['clones'],
@@ -181,19 +197,17 @@ def copy(side, words):
 def run_copy(side, words):
     """The copy itself, then the answer of the step by what it did."""
     from execution_flow.request_actions import publish
-    from execution_flow.store import Store
 
-    answer, gave = publish(side, Store(side.data).read(words[0].partition('-')[0]))
+    answer, gave = publish(side, run_of(side, words[0]))
     given = [word for name, value in gave.items() for word in ('--set', f'{name}={value}')]
     go('execution-flow.py', 'done', '--given', '--data', side.data, words[0], answer, *given)
 
 
 def run_test(side, words):
     """The test itself, through the execution record of the workspace."""
-    from execution_flow.store import Store
     from execution_flow.tests_of import unlabel
 
-    run = Store(side.data).read(words[0])
+    run = run_of(side, words[0])
     clone, command = unlabel(run['data']['clones'], words[1])
     runs = by_record if words[1] in run['data'].get('allowed', []) else through
     line = ['--repo', clone, '--data', side.data, '--through', runs(side, run, clone)]
@@ -203,11 +217,9 @@ def run_test(side, words):
 
 def diff(side, words):
     """What the clones of a run changed, from the base of the step or of the merge, for who reviews it."""
-    from execution_flow.store import Store
-
-    run = Store(side.data).read(words[0].partition('-')[0])
-    if run is None or not run['data'].get('clones'):
-        raise SideError(f'{words[0]}: no flow with a clone has this token')
+    run = run_of(side, words[0])
+    if not run['data'].get('clones'):
+        raise SideError(f'{run["token"]}: this flow has no clone yet')
     for clone, base in actions_of(run['skill']).bases(side, run).items():
         start = git(clone, 'merge-base', base, 'HEAD')
         print(f'{side.name_of(clone)}: {start}..')
@@ -260,17 +272,12 @@ def main():
         if options.command in ('done', 'where', 'again'):
             session = ['--session', os.environ.get('CLAUDE_CODE_SESSION_ID', '')] if options.command == 'where' else []
             go('execution-flow.py', options.command, '--data', side.data, *session, *words)
-        elif options.command == 'ask':
-            token = [] if words[0] == 'all' else ['--token', words[0]]
-            go('ask-free.py', '--data', side.data, '--command', f'{side.entry} free', *token, words[1])
         elif options.command == 'hook':
             from execution_flow import hooks
 
             hooks.main(side, words[0])
             return 0
-        elif options.command == 'free':
-            go('free-flow.py', '--data', side.data, *words)
-        parser.error(f'{options.command}: no such command')
+        parser.error(f'{options.command}: no such command: {side.entry} where says the step and its call')
     except (IndexError, ValueError):
         parser.error(f'{options.command}: see --help')
     except (SideError, KeyError, OSError) as error:

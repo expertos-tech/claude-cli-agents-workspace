@@ -19,15 +19,17 @@ Commands:
   where   the current step again, changing nothing: after the context was lost, or when in doubt. With no token, the
           runs not ended, of one session or of all
   again   runs once more a step of the program that failed (exit 4)
-  check   for a script, before it acts: exit 0 when the current step authorizes the action, on that target
+  check   for a script, before it acts: exit 0 when the current step authorizes the action, on that target, or when it
+          was refused once already at this step
   verify  whether a flow file can be used
 
-The token of each step comes only from the answer of this program, and is valid only while the flow is at that step.
-Pass it to the scripts the step authorizes. Never invent one, never reuse an old one.
+The token names the flow and is no key: one of a step before is taken at the step where the flow is, and one of no flow
+means the open flow of the session (CLAUDE_CODE_SESSION_ID).
 
-A flow that is wrong never holds the work: the person releases it (free-flow.py, never run by a session). Its token
-then is one, "<run>-all-<hash>", good for every script up to the end; any result is taken, and --goto goes to any
-step.
+The flow is tried first and never stops the work. What a step refuses is refused once, with what it expects; the same
+again at that step is taken, or runs, outside the flow, and the flow keeps a note of it, shown by where and at the end.
+--goto leads to any step by the same rule. A step of the program that fails twice is done by the session, which gives
+its result. A flow with "outside": false, a merge, has none of this.
 
 Inputs:
   --data <dir>         where the runs are kept (<dir>/runs/<run>.json); created when missing
@@ -54,12 +56,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from execution_flow import flow as flows  # noqa: E402
-from execution_flow import release  # noqa: E402
+from execution_flow import outside  # noqa: E402
 from execution_flow.config import section  # noqa: E402
-from execution_flow.machine import ActionError, Machine, Refused  # noqa: E402
+from execution_flow.machine import ActionError, Machine, Refused, by_hand  # noqa: E402
 from execution_flow.store import Store  # noqa: E402
 
 LINE = '\n         '
+
+
+class UsageError(Exception):
+    """A call that is not written as the command takes it."""
 
 
 def given(data):
@@ -72,14 +78,12 @@ def view(run, data_dir):
     """What the caller needs to know of a run: its step, what it may do, and the call that answers it."""
     flow = flows.load(run['flow'])
     state = flow['states'][run['state']]
-    free = None if run.get('locked') else release.of(data_dir, run['id'])
-    token = free['token'] if free else run['token']
-    failed = not free and state['who'] == 'program' and run['state'] != flows.END
+    token, hand = run['token'], by_hand(run, state)
+    failed = state['who'] == 'program' and run['state'] != flows.END and not hand
     stuck = failed and run.get('broken', 0) > 1
-    by_hand = bool(free) and state['who'] == 'program' and run['state'] != flows.END
     answers = {}
     for result in [] if failed else state.get('results', {}):
-        needs = state.get('saves', []) if by_hand else state.get('needs', {}).get(result, [])
+        needs = state.get('saves', []) if hand else state.get('needs', {}).get(result, [])
         answers[result] = ' '.join(f'--set {name}=<{name}>' for name in needs)
     allows = {}
     for action, source in ({} if failed else state.get('allows', {})).items():
@@ -102,7 +106,7 @@ def view(run, data_dir):
         'run': run['id'],
         'step': run['step'],
         'state': run['state'],
-        'who': 'by hand' if by_hand else state['who'],
+        'who': 'by hand' if hand else state['who'],
         'do': state['do'],
         'text': run['text'],
         'doneByProgram': by_program,
@@ -111,13 +115,12 @@ def view(run, data_dir):
         'past': [f'{past["state"]}: {past["result"]}{given(past["data"])}' for past in run['history']],
         'allows': allows,
         'token': token,
-        'free': free['reason'] if free else '',
         'outside': run.get('outside', []),
         'call': '' if run['state'] == flows.END or stuck else call,
         'stuck': stuck,
         'results': answers,
         'never': [rule['what'] for rule in flow.get('never', [])],
-        'mayEndTurn': stuck or bool(free) or state['who'] == 'person' or run['state'] == flows.END,
+        'mayEndTurn': stuck or state['who'] == 'person' or run['state'] == flows.END,
     }
 
 
@@ -131,22 +134,17 @@ def show(seen, whole):
         'ai': '',
         'person': 'Ask the person, then give the answer: ',
         'program': 'The program itself failed at this step, not you; what you gave before was kept: ',
-        'by hand': 'The program should do this step. Do it yourself, then give its result and what it leaves: ',
+        'by hand': 'The program failed twice at this step. Do it yourself, by the commands of the workspace, then give '
+        'its result and what it leaves (again tries the program once more): ',
     }
     print(f'DO     {"" if seen["state"] == flows.END else who[seen["who"]]}{seen["do"]}')
     if seen['stuck']:
         print('STOP   It failed twice: do not repair it, do not go around it. Only the person goes on from here.')
-    for done in seen['outside']:
-        print(f'OUTSIDE THE FLOW: {done}')
-    if seen['outside']:
-        print('Say it in your reply: the flow is wrong there, and stays so until it is fixed.')
-    if seen['free']:
-        print(f'FREE   the person released this flow to its end: {seen["free"]}')
-    if seen['free'] and whole:
-        print(
-            '       The step is a suggestion: any result is taken, --goto <state> goes to any step, and this token is'
-        )
-        print(f'       good for every script: {seen["token"]}')
+    if whole or seen['state'] == flows.END:
+        for done in seen['outside']:
+            print(f'OUTSIDE THE FLOW: {done}')
+        if seen['outside']:
+            print('Say it in your last reply: the person decides what is left of it, at the merge.')
     if whole:
         print(f'TEXT   {seen["text"]}')
         for rule in seen['never']:
@@ -186,7 +184,7 @@ def settings(pairs):
     for pair in pairs:
         name, equal, value = pair.partition('=')
         if not name or not equal:
-            raise ValueError(f'--set {pair}: not <name>=<value>')
+            raise UsageError(f'--set {pair}: not <name>=<value>')
         if name in data:
             data[name] = (data[name] if isinstance(data[name], list) else [data[name]]) + [value]
         else:
@@ -202,18 +200,15 @@ def actions_of(options):
 def where(machine, options):
     """The command where."""
     if options.token:
-        run = machine.store.read(options.token.partition('-')[0])
+        run = machine.store.named(options.token, machine.session)
         if run is None:
-            raise Refused(f'{options.token} is not a token of any flow')
+            raise Refused(f'{options.token} names no flow, and this session has none open', never=True)
         return answer(run, options, whole=True)
     runs = [run for run in machine.store.all() if run['state'] != flows.END]
     if options.session:
         runs = [run for run in runs if run['session'] == options.session] or runs
     if len(runs) == 1:
         return answer(runs[0], options, whole=True)
-    everything = release.of(options.data, release.WORKSPACE)
-    if everything and not options.json:
-        print(f'FREE   every script until {everything["until"]}, token {everything["token"]}: {everything["reason"]}')
     if options.json:
         return print(json.dumps([view(run, options.data) for run in runs], ensure_ascii=False, indent=2))
     print(f'{len(runs)} flows not ended' + (': where <token> shows one' if runs else ''))
@@ -264,7 +259,7 @@ def run_command(options):
     if options.command == 'verify':
         flows.load(options.flow)
         return print('ok')
-    machine = Machine(Store(options.data))
+    machine = Machine(Store(options.data), os.environ.get('CLAUDE_CODE_SESSION_ID', ''))
     if options.command == 'start':
         answer(
             machine.start(options.flow, actions_of(options), ' '.join(options.text), options.session, options.entry),
@@ -273,7 +268,7 @@ def run_command(options):
         )
     elif options.command == 'done':
         if bool(options.result) == bool(options.goto):
-            raise ValueError('done takes a result, or --goto')
+            raise UsageError('done takes a result, or --goto')
         answer(machine.done(options.token, options.result, settings(options.set), options.goto), options)
     elif options.command == 'again':
         answer(machine.again(options.token), options)
@@ -284,22 +279,12 @@ def run_command(options):
         where(machine, options)
 
 
-def way_out(options, run=None):
-    """What to do when the flow itself is wrong."""
-    token = run['token'] if run else getattr(options, 'token', None) or '<token>'
-    print(release.way_out(options.data, token, HERE, run), file=sys.stderr)
-
-
 def main():
     """The command line."""
     options = parser().parse_args()
     try:
         run_command(options)
-    except json.JSONDecodeError as error:
-        print(f'failed: a run cannot be read: {error}', file=sys.stderr)
-        way_out(options)
-        return 4
-    except (flows.FlowError, ValueError) as error:
+    except (flows.FlowError, UsageError) as error:
         print(f'error: {error}', file=sys.stderr)
         return 2
     except (Refused, ActionError) as error:
@@ -310,8 +295,13 @@ def main():
             sys.stdout, out = sys.stderr, sys.stdout
             show(view(error.run, options.data), whole=True)
             sys.stdout = out
-        way_out(options, error.run)
+        if not failed or error.run.get('locked'):
+            print(outside.way_on(error.run, getattr(error, 'never', False)), file=sys.stderr)
         return 4 if failed else 3
+    except Exception as error:  # a run that cannot be read, a step an update took away: the work goes on
+        print(f'THE FLOW IS BROKEN: {type(error).__name__}: {error}', file=sys.stderr)
+        print(outside.BROKEN, file=sys.stderr)
+        return 4
     return 0
 
 

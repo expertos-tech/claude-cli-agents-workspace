@@ -56,13 +56,14 @@ class Case(unittest.TestCase):
         with open(os.path.join(self.folder, 'answers.json'), 'w', encoding='utf-8') as file:
             json.dump({**table, **more}, file)
 
-    def call(self, command, *arguments, code=0):
+    def call(self, command, *arguments, code=0, session=''):
         done = subprocess.run(
             [sys.executable, '-I', ENTRY, command, '--data', self.data, *arguments],
             capture_output=True,
             text=True,
             check=False,
             cwd=self.folder,
+            env={**os.environ, 'CLAUDE_CODE_SESSION_ID': session},
         )
         self.assertEqual(done.returncode, code, done.stdout + done.stderr)
         return done
@@ -145,7 +146,8 @@ class FreeText(Case):
         self.done('passed')
         refused = self.call('done', self.now['token'], 'committed', code=3)
         self.assertIn('1 file not committed', refused.stderr)
-        self.assertEqual(json.loads(self.call('where', self.now['token'], '--json').stdout), self.now)
+        now = json.loads(self.call('where', self.now['token'], '--json').stdout)
+        self.assertEqual((now['state'], now['token'], now['outside']), ('commit', self.now['token'], []))
 
     def test_what_a_program_answers_is_shown(self):
         """The session did not write it: with --given it is in the answer; without, only what is new is."""
@@ -164,7 +166,8 @@ class FreeText(Case):
             with self.subTest(option):
                 self.assertEqual('message = 86 != 100' in said, shown)
 
-    def test_a_fix_runs_only_what_failed_and_stops_after_two(self):
+    def test_a_fix_runs_only_what_failed_and_after_two_the_session_decides(self):
+        """Nobody is asked: another cause goes back to the correction, and go-on leaves it with no proof."""
         self.to_test()
         self.done('failed', 'failures=test_order', 'message=86 != 100')
         self.at('fix')
@@ -177,9 +180,9 @@ class FreeText(Case):
         self.at('fix')
         self.done('fixed')
         self.done('failed', 'failures=test_order', 'message=86 != 100')
-        self.at('ask-person')
-        self.assertTrue(self.now['mayEndTurn'])
-        self.done('answered')
+        self.at('stuck')
+        self.assertFalse(self.now['mayEndTurn'])
+        self.done('another', 'cause=the discount')
         self.at('fix')
         self.done('fixed')
         past = 'PAST   test: failed (failures=test_order, message=86 != 100)'
@@ -199,15 +202,19 @@ class FreeText(Case):
 
 
 class Token(Case):
-    def test_an_invented_an_old_and_a_foreign_token_are_refused(self):
+    def test_any_token_of_a_run_names_it(self):
+        """One of a step before, and one with any other end; one of no run is the open flow of the session, if any."""
         self.start()
         old = self.now['token']
         self.done('work')
-        for token in ('abc', 'a1b2c3-0123456789ab', old, self.now['run'] + '-0123456789ab', '../../x-1'):
-            self.assertIn('NOT A VALID FLOW', self.call('done', token, 'named', '--set', 'words=x', code=3).stderr)
-            self.call('check', token, 'write-draft', code=3)
-        self.assertIn(self.now['token'], self.call('done', old, 'work', code=3).stderr)
-        self.done('named', 'words=x')
+        for token, action in ((old, 'commit'), (self.now['run'] + '-000000000000', 'prove')):
+            self.call('check', token, action, code=3)  # by the step it is at
+            self.assertIn('work is no result of name-session', self.call('done', token, 'work', code=3).stderr)
+        for token in ('abc', 'a1b2c3-0123456789ab', '../../x-1'):
+            self.assertIn('names no flow', self.call('done', token, 'named', '--set', 'words=x', code=3).stderr)
+        self.now = json.loads(self.call('done', 'abc', 'named', '--set', 'words=x', '--json', session='s1').stdout)
+        self.at('write-draft')
+        self.call('check', old, 'write-draft')
 
     def test_check_authorizes_only_what_the_step_does(self):
         self.to_test()

@@ -103,7 +103,7 @@
     },
     "close": {
       "who": "ai",
-      "do": "Get the summary ready, in plain words, for a person who did not follow the work: first what the request asks and what changes for who uses it, then the decisions you assumed, what the person authorized, the file, and the next commands for the person to type: /merge, then /request <name>. After it, probes and telemetry, as they are, each in a text code block. renamed, when there: do it first. Answer ready first; then it is your final reply.",
+      "do": "Get the summary ready, in plain words, for a person who did not follow the work: first what the request asks and what changes for who uses it, then the decisions you assumed, what the person authorized, each OUTSIDE THE FLOW line, the file, and the next commands for the person to type: /merge, then /request <name>. After it, probes and telemetry, as they are, each in a text code block. renamed, when there: do it first. Answer ready first; then it is your final reply.",
       "results": { "ready": "end" }
     },
     "show-status": {

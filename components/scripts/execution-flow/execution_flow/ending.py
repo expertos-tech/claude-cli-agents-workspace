@@ -114,6 +114,12 @@ def earlier(side, run):
     ]
 
 
+def outside_of(side, works):
+    """What the flows that made these works did outside their steps, or left with no proof."""
+    found = [one for one in Store(side.data).all() if one['skill'] != 'merge' and one['data'].get('work') in works]
+    return list(dict.fromkeys(line for one in found for line in one.get('outside', [])))
+
+
 def board(name, values, *telemetry):
     """A board filled, with no line the program has nothing for, and the telemetry closing it."""
     line, lines = '━' * BOARDS['width'], []

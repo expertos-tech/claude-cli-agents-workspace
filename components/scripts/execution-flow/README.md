@@ -7,21 +7,26 @@ JSON file per skill, not in the memory of the session.
 - A step belongs to the AI, to the person (a question) or to the program, which does it alone and goes on.
 - A result is accepted only when the step has it, with what it needs, and when its proof holds: a commit reported with
   files not committed does not advance.
-- Each step has a token, valid only while the flow is at that step. A facade asks for it before it runs a script: an
-  invented token, an old one, or an action the step does not authorize is refused, and the script does not run.
+- Each step says what it authorizes. A facade asks before it runs a script: an action the step does not authorize is
+  refused, and the script does not run.
+- The flow is mandatory and always tried first, and it never stops the work. The first refusal says why and what the step
+  expects; the same again at that step goes on outside the flow, and the flow keeps a note of it. Entering a step makes it
+  strict again. A refusal whose reason changes each time is progress, and has a limit of its own (`outside`, in
+  `config.json`).
+- There is no key. The token of a call names the flow, not the step: an old one is taken where the flow is, and one of no
+  flow means the open flow of the session.
 - The scripts behind the facade know nothing of the flow and never change for it: the flow is a rule of the workspace
   that uses them, not of the scripts.
-- A flow that is wrong never holds the work: the session asks, and the person says yes or no in a terminal. A yes is
-  one token good for every script to the end. The release does not go through the machine, so it holds when the machine
-  is what is broken.
+- A step of the program that fails twice is done by the session, which gives its result.
 - The tests of a change come as a closed list, with why each one runs and why each other one does not: what passed on
   the same content never runs again, in any clone, and a test that only shares a name with what changed is left out.
 - After the context was lost, `where` gives the current step again, with everything the flow kept.
-- A flow may refuse any release (`"release": false`): the merge does.
+- A flow may have no way outside (`"outside": false`): the merge has none, and its actions never go outside in any flow. A
+  result may have none either (`strict`): a delivery nobody read back.
 - What belongs to one workspace (open a clone, list the tests, prove a commit) is a program given as input, the
   actions. The machine knows no path, no command and no rule of a side.
 
-The token prevents mistakes, not a hostile caller: whoever can read the data folder can read the token.
+The flow prevents mistakes, not a hostile caller.
 
 How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md).
 
@@ -33,13 +38,11 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/flow-facade.py` | Runs a script, unchanged, only when the current step authorizes it |
 | `./execution-flow/flow-tests.py` | The list of tests of a change, one test run with its result kept, and whether they passed; `change-control`, which it asks, does not change |
 | `./execution-flow/workspace-flow.py` | The flows on a workspace, by one short command |
-| `./execution-flow/ask-free.py` | The request of a session to release a flow that is wrong |
-| `./execution-flow/free-flow.py` | The answer to those requests, yes or no, for the person alone: it refuses a session |
 | `./execution-flow/execution_flow/config.py` | Reads that file |
 | `./execution-flow/execution_flow/flow.py` | Reads a flow and names what is wrong with it: a state never reached, one with no way to the end |
 | `./execution-flow/execution_flow/store.py` | The runs on disk, one file each |
 | `./execution-flow/execution_flow/machine.py` | The state machine: start, done, again, check |
-| `./execution-flow/execution_flow/release.py` | The releases of the person and what was done under them |
+| `./execution-flow/execution_flow/outside.py` | What goes on outside the flow, and the notes of it |
 | `./execution-flow/execution_flow/selection.py` | Which tests have something to do with a change, from the reasons change-control gives |
 | `./execution-flow/execution_flow/tests_config.py` | The tests the languages and the project give to a changed file |
 | `./execution-flow/execution_flow/proof.py` | What the run of a test says: passed, barred, or failed and why |
@@ -65,22 +68,28 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/flows/rules.json` | The rules a request may contradict |
 | `./execution-flow/test-execution-flow.sh` | Its tests (`--tmp <dir>`, then the names of the ones to run) |
 | `./execution-flow/tests/cases.json` | The tables of cases of the tests |
-| `./execution-flow/tests/simulation/` | A throwaway workspace to prove a flow with an agent that has no context (`build.sh --help`), one on the real scripts of the product (`build-workspace.sh --help`), the wrong answers of real sessions replayed on it, which the flow has to correct with no release (`dead-ends.py --help`), and a simulated terminal, which runs a real session and answers its question box and its permission requests from a JSON (`terminal.py --help`, `answers.json`) |
+| `./execution-flow/tests/simulation/` | A throwaway workspace to prove a flow with an agent that has no context (`build.sh --help`), one on the real scripts of the product (`build-workspace.sh --help`), the wrong answers of real sessions replayed on it, which the flow has to correct by itself, with nothing outside (`dead-ends.py --help`), and a simulated terminal, which runs a real session and answers its question box and its permission requests from a JSON (`terminal.py --help`, `answers.json`) |
 
 ## On a workspace
 
 `workspace-flow.py` runs the flows on a workspace by one short command, which the workspace names (`scripts/flow.sh`):
 its side file (`./sides/product.json`) says where things are and which command opens a clone, and nothing else here
 does. The product holds the rest: `workspace/scripts/flow.sh`, the hooks in `workspace/rules/agents/settings.json`, what
-a session may run in `workspace/scripts/setup-claude.sh`, and the short skills of `workspace/rules/skills/`, which say how
-to follow a flow and hold no step. The hooks (`./execution_flow/hooks.py`) start the flow when the person types the command, bring the
-step back after the context was lost, hold the end of the turn at a step not done, and refuse a file, a commit or a
-test the step does not authorize. They also refuse a `sleep` over 30 seconds, and let the turn end while an agent or
-a command works in the background: Claude Code calls the session back when it ends. A hook that fails has no opinion: it never holds the work.
+a session may run in `workspace/scripts/setup-claude.sh`, and the short skills of `workspace/rules/skills/`, which say
+how to follow a flow and hold no step. The hooks (`./execution_flow/hooks.py`) start the flow when the person types the
+command, bring the step back after the context was lost, hold the end of the turn at a step not done, and refuse, once
+at each step, a file, a commit or a test the step does not authorize. The files of the flow may be read, as the log of a
+test, and only its program writes them. They also refuse a `sleep` over 30 seconds, and let the turn end while an agent
+or a command works in the background: Claude Code calls the session back when it ends. A hook that fails has no opinion:
+it never holds the work.
 
 - `/request`: by its name (with its steps, the review and the record of each one), by a file, or by a text, which gets
   no entry in the index until the merge.
-- `/merge`: one work at a time through the gate of the workspace. It takes no release, and no test runs again: the gate
+- From its start to its board, `/request` asks the person only what is theirs to decide. A request in progress is resumed,
+  and the person is asked only when they want it started over, or when a flow of another session worked on it in the last
+  hours (`resume`). A step over its limit of visits goes to the session (`stuck`): another cause, or go on with what is
+  left named as not proven. The merge lists that again, and enters nothing without it.
+- `/merge`: one work at a time through the gate of the workspace. It has no way outside, and no test runs again: the gate
   asks whether something is left to run on that content.
 - `/new-request`: it writes and never runs. What contradicts a rule (`./flows/rules.json`), in the words of the person
   or in the request, is asked: follow the rule, or keep it on purpose, written in the request. `/request` asks the same
@@ -89,12 +98,12 @@ a command works in the background: Claude Code calls the session back when it en
   and refuses a message out of the format of the workspace before the
   commit exists: once pushed, it stays in the history.
 - A test a protection kept from running (a hook, a guard, a permission) is `barred`, never failed: the session names it
-  with the line that says so, the program checks that line in what the test printed, and the person decides. What
-  waits for it (a build, for the install) never started, so nobody asks it to pass, and the person sees its name. With
-  their yes (`allowed`, only for a test shown as barred), the flow itself runs that test through the execution record
-  alone, and it counts as any other. In `/request` they may go on with no proof of it nor of what waits for it (the
-  errors put in the code still run, with the tests left); the merge asks for it again and enters nothing without it. A
-  run of the person in a terminal counts only by `test <token> "<the test>"`, which records it.
+  with the line that says so, and the program checks that line in what the test printed. In `/request` the work goes on
+  with no proof of it nor of what waits for it, and nobody is asked: the errors put in the code still run, with the tests
+  left. At the merge the person decides: with their yes (`allowed`, only for a test shown as barred), the flow itself runs
+  that test through the execution record alone, and it counts as any other; nothing enters without it. What waits for it
+  (a build, for the install) never started, so nobody asks it to pass, and the person sees its name. A run of the person
+  in a terminal counts only by `test <token> "<the test>"`, which records it.
 - One call proves a change: `prove <token>`, over `diff-proof.py`, which also runs alone. It finds the tests, runs each
   one not proven on this content yet, keeps the result and answers the step by itself: the session reads only what
   failed, and why.

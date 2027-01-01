@@ -1,17 +1,21 @@
 """The state machine: it starts a run, takes the result of each step, and says the next one.
 
-Each step has a token, "<run id>-<hash>", valid only while the run is at that step. The hash comes from the step before
-it and from a random value, so a token is only known by who read the answer of the machine: a call with an invented
-or an old one is refused.
+Each step has a token, "<run id>-<hash>". It names the run and is no key: any token of a run is taken at the step where
+the run is, and a token of no run means the open flow of the session.
+
+The flow is tried first and never stops the work: what a step refuses is refused once, and the same again goes on
+outside the flow, with a note (outside.py). A step of the program that fails twice is done by the session.
 
 What belongs to one workspace (open a clone, list the tests, prove a commit) is a program given as input, the actions:
-    <actions> act <state>      does the work of a state of the program; prints {"result": ..., "data": {...}}
+    <actions> act <state>      does the work of a state of the program; prints {"result": ..., "data": {...}}, and
+                               "outside": [...] with what it leaves out of the flow, for the notes
     <actions> proof <name>     checks a result; prints {"ok": true|false, "why": ...}
     <actions> commands         what to run or write for each action a step authorizes: {"<action>": "<command>"},
                                with {token}, and {<name>} for what the flow keeps under it; asked once, at the start
 All read the run, as JSON, on the standard input. <actions> is a file, or a command line with its arguments.
 
-A flow with "release": false takes no release of the person: only its own tokens, step by step.
+A flow with "outside": false takes no way outside: what it refuses stays refused, and a step of its program that fails
+twice is for the person.
 
 Example:
     machine = Machine(Store("/tmp/data"))
@@ -28,17 +32,19 @@ import shlex
 import subprocess
 
 from . import flow as flows
-from . import release
+from . import outside
 
 QUOTE_IN_TEXT = 'quote-in-text'  # the one proof the machine makes itself: the text is in the run
 
 
 class Refused(Exception):
-    """A call that is not valid now. run: where the flow is, when the call named a run."""
+    """A call that is not valid now. run: where the flow is, when the call named a run; never: the same again is refused
+    too, since it has no way outside the flow."""
 
-    def __init__(self, why, run=None):
+    def __init__(self, why, run=None, never=False):
         super().__init__(why)
         self.run = run
+        self.never = never
 
 
 class ActionError(Exception):
@@ -49,9 +55,12 @@ class ActionError(Exception):
         self.run = run
 
 
+TIME = '%Y-%m-%dT%H:%M:%SZ'
+
+
 def now():
     """The time, as the runs keep it."""
-    return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    return datetime.datetime.now(datetime.timezone.utc).strftime(TIME)
 
 
 def as_list(value):
@@ -59,11 +68,18 @@ def as_list(value):
     return value if isinstance(value, list) else [value]
 
 
-class Machine:
-    """The state machine over the runs of a store."""
+def by_hand(run, state):
+    """Whether this step of the program failed twice, so the session does it."""
+    failed = state['who'] == 'program' and run['state'] != flows.END and run.get('broken', 0) > 1
+    return failed and not run.get('locked')
 
-    def __init__(self, store):
+
+class Machine:
+    """The state machine over the runs of a store. session: whose open flow a token of no run means."""
+
+    def __init__(self, store, session=''):
         self.store = store
+        self.session = session
 
     # the calls
 
@@ -77,7 +93,7 @@ class Machine:
             'actions': actions,
             'session': session,
             'entry': entry,
-            'locked': flow.get('release') is False,
+            'locked': flow.get('outside') is False,
             'started': now(),
             'text': text,
             'step': 0,
@@ -85,6 +101,8 @@ class Machine:
             'state': '',
             'back': None,
             'visits': {},
+            'refused': {},
+            'outside': [],
             'data': {},
             'commands': {},
             'history': [],
@@ -95,29 +113,24 @@ class Machine:
             return self._advance(flow, run)
 
     def done(self, token, result, data, goto=None):
-        """The result of the current step; returns the run at the next one. Under a release of the person any result of
-        the step is taken, what would refuse it only noted, and goto leads to any step."""
+        """The result of the current step; returns the run at the next one. What refuses it does so once: the same again
+        is taken, with a note. goto: another step, by the same rule."""
         run_id = self._current(token)['id']
         with self.store.locked(run_id):
             run = self._current(token)
             flow = flows.load(run['flow'])
-            free = self.free(run)
-            if free and goto:
-                return self._go(flow, run, goto, data, free)
             if goto:
-                raise Refused('only a flow the person released goes to any step', run)
+                return self._go(flow, run, goto, data)
             state = flow['states'][run['state']]
-            if free and state['who'] == 'program' and result in state.get('results', {}):
-                release.note(self.store.data, free['token'], f'{run["state"]}: done by the session, not by the program')
-                self._leave(flow, run, result, data, who='ai')
-                return self._advance(flow, run)
+            hand = by_hand(run, state)
             try:
-                self._accept(run, state, result, data)
+                self._accept(flow, run, result, data)
             except (Refused, ActionError) as error:
-                if not free or result not in state.get('results', {}):
+                if getattr(error, 'never', False) or not self._passes(run, result, str(error)):
                     raise
-                release.note(self.store.data, free['token'], f'{run["state"]}: {result}: {error}')
-            self._leave(flow, run, result, data)
+            if hand:
+                outside.note(run, f'{run["state"]}: done by the session, not by the program: {result}')
+            self._leave(flow, run, result, data, who='ai' if hand else None)
             return self._advance(flow, run)
 
     def again(self, token):
@@ -127,47 +140,66 @@ class Machine:
             run = self._current(token)
             return self._advance(flows.load(run['flow']), run)
 
-    def check(self, token, action, target=None, strict=False):
-        """Whether this step authorizes the action of a script, on that target; Refused when not. strict:
-        what the step says even when the person released the flow."""
-        run = self._current(token)
-        if not strict and self.free(run):
+    def check(self, token, action, target=None):
+        """The run, when the step authorizes the action of a script, on that target, or when the same was refused
+        before at this step; else Refused."""
+        run_id = self._current(token)['id']
+        with self.store.locked(run_id):
+            run = self._current(token)
+            why = self._not_allowed(run, action, target)
+            if not why:
+                return run
+            never = action in outside.LISTS['never']
+            if never or not self._passes(run, f'{action} {target or ""}'.strip(), why):
+                raise Refused(why, run, never)
             return run
-        allows = flows.load(run['flow'])['states'][run['state']].get('allows', {})
-        if action not in allows:
-            may = ', '.join(sorted(allows)) or 'nothing'
-            raise Refused(f'{run["state"]} does not authorize {action}; it authorizes: {may}', run)
-        if allows[action] is not None:
-            listed = as_list(run['data'].get(allows[action], []))
-            if target not in listed:
-                raise Refused(f'{action} {target}: not in the {allows[action]} of this step: {", ".join(listed)}', run)
-        return run
-
-    def free(self, run):
-        """The release in force for a run, or None."""
-        return None if run.get('locked') else release.of(self.store.data, run['id'])
 
     # inside
 
     def _current(self, token):
-        """The run whose current step has this token."""
-        run = self.store.read(token.partition('-')[0])
+        """The run this token names, whatever the step it was given at; with a token of none, the open flow of the
+        session."""
+        run = self.store.named(token, self.session)
         if run is None:
-            raise Refused(f'{token} is not a token of any flow: only the answer of this program gives one')
-        if token != run['token'] and (run.get('locked') or not release.find(self.store.data, token)):
-            raise Refused(f'{token} is not the token of the current step', run)
+            why = f'{token} names no flow, and this session has none open: start opens one, where shows them'
+            raise Refused(why, never=True)
         return run
 
-    def _accept(self, run, state, result, data):
+    def _passes(self, run, kind, why):
+        """Whether what was refused goes on outside the flow; the run keeps the refusal, or the note."""
+        gone = outside.passes(run, kind, why)
+        self.store.write(run)
+        return gone
+
+    def _not_allowed(self, run, action, target):
+        """Why this step does not authorize the action, on that target; '' when it does."""
+        allows = flows.load(run['flow'])['states'][run['state']].get('allows', {})
+        if action not in allows:
+            return (
+                f'{run["state"]} does not authorize {action}; it authorizes: {", ".join(sorted(allows)) or "nothing"}'
+            )
+        listed = [] if allows[action] is None else as_list(run['data'].get(allows[action], []))
+        if allows[action] is not None and target not in listed:
+            return f'{action} {target}: not in the {allows[action]} of this step: {", ".join(listed)}'
+        return ''
+
+    def _accept(self, flow, run, result, data):
         """Refuses a result the state does not have, that lacks what it needs, or that its proof denies."""
-        if state['who'] == 'program' and run['state'] != flows.END:
-            raise Refused(f'{run["state"]} is a step of the program: call again', run)
+        state, hand = flow['states'][run['state']], by_hand(run, flow['states'][run['state']])
+        if state['who'] == 'program' and run['state'] != flows.END and not hand:
+            raise Refused(f'{run["state"]} is a step of the program: call again', run, never=True)
         results = state.get('results', {})
         if result not in results:
-            raise Refused(f'{result} is no result of {run["state"]}: {", ".join(results) or "it is the end"}', run)
-        missing = [name for name in state.get('needs', {}).get(result, []) if not data.get(name)]
+            mine = f'{result} is no result of {run["state"]}: {", ".join(results) or "it is the end"}'
+            others = [name for name, other in flow['states'].items() if result in other.get('results', {})]
+            if others and run['state'] != flows.END and not run.get('locked'):
+                mine += f'. It is of {", ".join(others)}: --goto <step> leads there'
+            raise Refused(mine, run, never=True)
+        needs = state.get('saves', []) if hand else state.get('needs', {}).get(result, [])
+        missing = [name for name in needs if not data.get(name)]
+        strict = result in state.get('strict', [])
         if missing:
-            raise Refused(f'{result} needs {" ".join(f"--set {name}=<value>" for name in missing)}', run)
+            raise Refused(f'{result} needs {" ".join(f"--set {name}=<value>" for name in missing)}', run, strict)
         proof = state.get('proof', {}).get(result)
         if proof == QUOTE_IN_TEXT:
             if ' '.join(data['quote'].split()) not in ' '.join(run['text'].split()):
@@ -175,14 +207,17 @@ class Machine:
         elif proof:
             answer = self._call(dict(run, data={**run['data'], **data}), 'proof', proof)
             if answer.get('ok') is not True:
-                raise Refused(f'{result} is not proven ({proof}): {answer.get("why", "no reason given")}', run)
+                why = answer.get('why', 'no reason given')
+                raise Refused(f'{result} is not proven ({proof}): {why}', run, strict)
 
-    def _go(self, flow, run, goto, data, free):
-        """To any step, under a release."""
+    def _go(self, flow, run, goto, data):
+        """To any step, outside the order of the flow."""
         if goto not in flow['states']:
-            raise Refused(f'{goto} is no step: {", ".join(flow["states"])}', run)
-        release.note(self.store.data, free['token'], f'{run["state"]}: went to {goto}')
-        entry = {'at': now(), 'step': run['step'], 'state': run['state'], 'who': 'person'}
+            raise Refused(f'{goto} is no step: {", ".join(flow["states"])}', run, never=True)
+        why = f'{run["state"]} does not lead there by itself: its results do'
+        if not self._passes(run, f'--goto {goto}', why):
+            raise Refused(f'--goto {goto}: {why}', run)
+        entry = {'at': now(), 'step': run['step'], 'state': run['state'], 'who': 'ai'}
         run['history'].append({**entry, 'result': f'to {goto}', 'data': data})
         run['data'].update(data)
         self._enter(flow, run, goto)
@@ -202,25 +237,25 @@ class Machine:
         self._enter(flow, run, run['back'] if to == flows.BACK else to)
 
     def _enter(self, flow, run, name):
-        """The run at a state, with a new token. Over its visits, it goes to the state "over", which comes back here."""
-        before = run['state']
-        free = self.free(run)
-        limit = None if free else flow['states'][name].get('maxVisits')
-        if limit and run['visits'].get(name, 0) >= limit:
+        """The run at a state, with a new token and nothing refused yet. Over its visits, it goes to the state "over",
+        which comes back here; limited keeps the first one that was over, for who reads why."""
+        before, states = run['state'], flow['states']
+        over = None
+        while states[name].get('maxVisits') and run['visits'].get(name, 0) >= states[name]['maxVisits']:
             run['visits'].pop(name)
-            before, name = name, flow['states'][name]['over']
-        else:
-            run['visits'][name] = run['visits'].get(name, 0) + 1
-        if flows.BACK in flow['states'][name].get('results', {}).values():
+            over = over or name
+            before, name = name, states[name]['over']
+        if over:
+            run['limited'] = over
+        run['visits'][name] = run['visits'].get(name, 0) + 1
+        if flows.BACK in states[name].get('results', {}).values():
             run['back'] = before
         run['step'] += 1
         run['broken'] = 0
+        run['refused'] = {}
         run['state'] = name
         seed = f'{run["token"]} {run["step"]} {name} {secrets.token_hex(8)}'
         run['token'] = f'{run["id"]}-{hashlib.sha256(seed.encode()).hexdigest()[:12]}'
-        if name == flows.END and free:
-            run['outside'] = release.notes(self.store.data, free['token'])
-            release.end(self.store.data, run['id'])
         self.store.write(run)
 
     def _advance(self, flow, run):
@@ -235,6 +270,8 @@ class Machine:
                 run['broken'] = run.get('broken', 0) + 1
                 self.store.write(run)
                 raise
+            for what in answer.get('outside', []):
+                outside.note(run, what)
             self._leave(flow, run, result, data)
         return run
 

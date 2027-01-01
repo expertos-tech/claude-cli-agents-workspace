@@ -17,17 +17,25 @@
       "gradlew? .*test",
       "\\b(npm|pnpm|yarn)( run)? test",
       "\\bnpx (jest|vitest|playwright)",
-      "\\b(bash|sh|python3?) (-\\S+ )*\\S*\\btest[-_][\\w.-]+",
-      "(?<![\\w./-])(bash|sh|python3?|node) (-\\S+ )*(\\S*/)?test\\.\\w+(?![\\w./-])"
+      "(?<![\\w.-])(bash|sh|python3?) (?!-n )(-\\S+ )*\\S*\\btest[-_][\\w.-]+",
+      "(?<![\\w./-])(bash|sh|python3?|node) (?!-n )(-\\S+ )*(\\S*/)?test\\.\\w+(?![\\w./-])"
     ],
     "readers": ["cat", "ls", "wc", "head", "tail", "grep", "sed -n", "git", "diff", "stat", "file", "less", "sort", "echo"],
+    "readsTheFlow": [
+      "cat", "cd", "cut", "diff", "echo", "file", "grep", "egrep", "head", "jq", "less", "ls", "nl", "rg", "stat", "tail", "tr", "uniq", "wc",
+      "awk(?!.*>)", "sed(?!.*\\s(-[a-zA-Z]*i|--in-place))", "sort(?!.*\\s(-[a-zA-Z]*o|--output))"
+    ],
+    "wordsOfAShell": ["do", "then", "else", "if", "while", "until", "\\(", "\\{"],
+    "notACommand": ["for\\b.*", "done", "fi", "\\)", "\\}", "\\w+=\\S*"],
     "readsTheChange": ["\\bgit( -\\S+| -C \\S+)* (diff|show)"],
     "judgedByToken": ["run", "test", "prove", "copy", "diff"],
     "programs": [
-      "\\s*(\\w+=\\S*\\s+)*((timeout \\S+|env|exec|nohup|(ba)?sh( -\\w+)*) +[\"']?)*(python3?(\\.\\d+)? (-\\S+ )*)?\\S*\\b(workspace-flow|execution-flow|flow-facade|flow-tests|ask-free)\\.py\\b"
+      "\\s*(\\w+=\\S*\\s+)*((timeout \\S+|env|exec|nohup|(ba)?sh( -\\w+)*) +[\"']?)*(python3?(\\.\\d+)? (-\\S+ )*)?\\S*\\b(workspace-flow|execution-flow|flow-facade|flow-tests)\\.py\\b"
     ],
     "byTheProgram": ["open", "start", "step (start|done)", "merged", "close", "drop", "repair", "index (add|set|move)"],
-    "gate": ["gate"]
+    "gate": ["gate"],
+    "neverOutside": ["merged", "close"],
+    "noteLength": 160
   },
   "commit": {
     "actions": ["commit", "commit-request"],
@@ -38,7 +46,7 @@
     "notInShell": ["\\$", "`", "[<>]", "[()]"]
   },
   "tests": {
-    "ownFailure": "the flow itself failed here, not the project: change nothing in it, and answer need-person with this line:",
+    "ownFailure": "the flow itself failed here, not the project: change nothing in it, and answer leave, or need-person in a merge, with this line:",
     "askAfterMinutes": 15,
     "shortestLine": 12,
     "folders": ["test", "tests", "__tests__", "spec", "specs"],
@@ -114,11 +122,11 @@
     "linesShown": ["^(group|published|network|attention|error|refused|blocked|playground)", "https?://"]
   },
   "newRequest": { "fields": ["summary", "keywords", "focus", "type", "steps", "criticality", "priority"] },
-  "release": {
-    "neverReleased": ["gate", "gate-merge", "merged", "close-work"],
-    "hoursOfAll": 24,
-    "yes": ["y", "yes", "s", "sim"],
-    "sessionVariables": ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID"]
+  "outside": {
+    "sameReason": 2,
+    "anyReason": 4,
+    "never": ["gate", "gate-merge", "merged", "close-work"]
   },
+  "resume": { "otherSessionHours": 3 },
   "stepsShown": 20
 }

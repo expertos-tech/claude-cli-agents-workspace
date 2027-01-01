@@ -23,8 +23,8 @@ python3 ./execution-flow/flow-facade.py --data <dir> --token <token> --action ru
   python3 -m unittest test_freight
 ```
 
-Its exit is the one of the command; 3: refused, 4: the flow cannot be read, and in both the command did not run.
-`execution-flow.py check` answers the same question without running anything.
+Its exit is the one of the command; 3: refused, and the command did not run. A flow that cannot be read holds nothing: the
+command runs, and says so. `execution-flow.py check` answers the same question without running anything.
 
 ## The tests of a change
 
@@ -44,32 +44,24 @@ changed. `run` takes only a test of the last list. What change-control names is 
 | It is the test, by name, of a file that calls what changed | It is added, one level only; a caller with no test is named |
 
 `--asked <test>` (repeated) adds a test the person asked for, a file or a command: it runs whole, with nothing of the
-code changed too, and again after any change of the repository. `--without <test>` (repeated) takes out one a protection
-barred and the person went on without: nothing waits for it, and no error put in the code runs it.
+code changed too, and again after any change of the repository. `--without <test>` (repeated) takes out one left
+with no proof, as a test a protection barred: nothing waits for it, and no error put in the code runs it.
 
 Over 15 minutes, by the time each one took last, the verdict is `too-long`: the person decides with both lists. At
 `/merge` the choice is only to run them all or stop: the gate requires every test, so none is left out. The errors put
 in the code count in the time of a merge, never in that of a request: they run last, in the background (`APART`).
 
-## The release
+## Outside the flow
 
-When the flow is wrong, the session asks:
+The flow is tried first, and it never stops the work. Nobody asks for a key:
 
-```sh
-python3 ./execution-flow/ask-free.py --data <dir> --token <token> "<what is wrong>"
-```
-
-The person answers, in a terminal of their own: the requests are shown, one is chosen, then `y` or `n`.
-
-```sh
-python3 ./execution-flow/free-flow.py --data <dir>          # the requests
-python3 ./execution-flow/free-flow.py --data <dir> --all    # every flow, for 24 hours, with no request
-python3 ./execution-flow/free-flow.py --data <dir> --lock   # ends every release
-```
-
-- `y` gives one token, `<run>-all-<hash>` or `all-<hash>`. The session finds it with `where`.
-- Under it every script runs, any result of the step is taken, and `done <token> --goto <state>` goes to any step.
-- What the flow would have refused is kept in `<dir>/free/log.jsonl` and shown at the end: what the flow has to learn.
+- What a step refuses is refused once, with what the step expects. The same call again at that step runs, or its result is
+  taken, outside the flow. `config.json`, `outside`, has both limits: `sameReason`, and `anyReason` for a refusal whose
+  reason changes each time.
+- `done <token> --goto <state>` goes to any step, by the same rule.
+- Entering a step makes the flow strict again.
+- Each one leaves a note, shown by `where` and at the end as `OUTSIDE THE FLOW`, and in the closing board.
+- A merge has none of it, and its actions (`never`) never go outside in any flow.
 
 ## The exit codes
 
@@ -78,7 +70,7 @@ python3 ./execution-flow/free-flow.py --data <dir> --lock   # ends every release
 | 0 | Done |
 | 2 | A usage error, or a flow that cannot be used |
 | 3 | Refused: not valid at this step; nothing changed |
-| 4 | The actions program failed; the flow stays at that step, and `again` runs it once more |
+| 4 | The actions program failed; the flow stays at that step, and `again` runs it once more. Failed twice, the session does that step and gives its result |
 
 ## On a workspace
 
@@ -90,7 +82,7 @@ bash scripts/flow.sh done <token> <result> [--set <name>=<value>]...
 bash scripts/flow.sh test <token> "<test>"
 bash scripts/flow.sh run <token> commit -- git -C <clone> commit -m "<message>"
 bash scripts/flow.sh where
-bash scripts/flow.sh ask <token> "<what is wrong>"
+bash scripts/flow.sh done <token> --goto <step>
 ```
 
 A test, or something to publish or deploy, that the request or the person asks for is named at its step, or while the
@@ -119,13 +111,12 @@ bash scripts/flow.sh run <token> commit -- git -C <clone> commit -m "<message>"
 bash scripts/flow.sh done <token> settled
 ```
 
-The person answers a request of release with `bash scripts/flow.sh free`, in a terminal. `hook <event>` is what
-`./execution-flow/hooks.json` calls.
+`hook <event>` is what `./execution-flow/hooks.json` calls.
 
 ## A flow
 
-`first` names the first state, `never` lists what the skill never does, `release: false` refuses any release of the
-person, and `states` holds each step:
+`first` names the first state, `never` lists what the skill never does, `outside: false` leaves it with no way
+outside, and `states` holds each step:
 
 | Key | What it says |
 | --- | --- |
@@ -134,6 +125,7 @@ person, and `states` holds each step:
 | `results` | Each possible result and the state it leads to; `@back`: the state that led here |
 | `allows` | The actions the step authorizes; with a name, only on the targets the flow keeps under it (`"run-test": "tests"`) |
 | `needs` | What a result has to give (`--set`) |
+| `strict` | The results that never go outside the flow without their proof |
 | `proof` | The proof a result has to pass, asked of the actions; `quote-in-text` is made by the machine |
 | `saves` | What a step of the program leaves in the flow, for who reads it |
 | `clears` | What the flow kept that is no longer true once this step ends |
@@ -149,7 +141,7 @@ The program that does what belongs to one workspace. It reads the run as JSON on
 | Call | What it prints |
 | --- | --- |
 | `<program> commands` | `{"<action>": "<command>"}`: what to run or write for each action, with `{token}`, and `{<name>}` for what the flow keeps under it; asked once, at the start |
-| `<program> act <state>` | `{"result": "<result>", "data": {...}}`: it did a step of the program |
+| `<program> act <state>` | `{"result": "<result>", "data": {...}}`: it did a step of the program; `"outside": [...]` adds notes |
 | `<program> proof <name>` | `{"ok": true}` or `{"ok": false, "why": "<reason>"}` |
 
 An example: `./execution-flow/tests/simulation/actions.py`.

@@ -1,15 +1,17 @@
 """The actions of /request on a real workspace: what the program does alone (ACTS) and what a result has to prove
 (PROOFS), each a function of the side and the run (see machine.py)."""
 
+import datetime
 import os
 import re
 
 from . import asks, commit_message, contradictions, ending, next_request
 from .commit_message import sample
 from .config import any_of, section
-from .machine import as_list
+from .machine import TIME, as_list
 from .several import PRINTED, many
 from .side import SideError, git, not_clean, quoted, said, slug_of, unsettled
+from .store import Store
 from .tests_of import (
     answers_of_now,
     answers_wrong,
@@ -171,8 +173,22 @@ def find_work(side, run):
     return found[0]['work'] if found else '', found
 
 
+def others_on(side, run):
+    """The flows of other sessions that worked on the same request in the last hours, one line each."""
+    since = datetime.datetime.now(datetime.timezone.utc)
+    since = (since - datetime.timedelta(hours=section('resume')['otherSessionHours'])).strftime(TIME)
+    found = []
+    for one in Store(side.data).all():
+        last = one['history'][-1]['at'] if one.get('history') else one['started']
+        same = one['data'].get('name') == run['data']['name'] and one['session'] != run.get('session')
+        if same and one['state'] != 'end' and not one.get('left') and last >= since:
+            found.append(f'a flow of another session is at {one["state"]}, since {last}')
+    return found
+
+
 def find_progress(side, run):
-    """What is known of a request in progress."""
+    """What is known of a request in progress: to ask the person only when they want it started over, or when another
+    session is on it."""
     work, clones = find_work(side, run)
     lines = []
     for entry in clones:
@@ -183,7 +199,10 @@ def find_progress(side, run):
         )
     repos = [os.path.basename(entry['path']).replace('--', '/') for entry in clones]
     branch = clones[0]['branch'] if clones else run['data'].get('wanted_branch') or branch_of(run['data'])
-    return result('found', work=work, branch=branch, repos=repos or run['data']['repos'], progress=lines or 'no clone')
+    asked, busy = run['data'].get('start_over'), others_on(side, run)
+    lines = [*(lines or ['no clone']), *busy, *([f'the person asks to start over: {asked}'] if asked else [])]
+    given = {'work': work, 'branch': branch, 'repos': repos or run['data']['repos'], 'progress': lines}
+    return result('ask' if asked or busy else 'found', **given)
 
 
 def resume(side, run):
@@ -291,8 +310,8 @@ def save_asks(_side, run):
 
 
 def list_tests(side, run):
-    """The tests of what changed and the ones that were asked for, less the ones a protection barred and the person
-    went on without."""
+    """The tests of what changed and the ones that were asked for, less what was left with no proof: a test a protection
+    barred, and what a step over its limit did not settle."""
     asked, without = (run['data'].get(name, []) for name in ('asked_tests', 'unproven'))
     verdict, data = list_all(side, run['data']['clones'], bases(side, run), run['skill'], asked, without)
     return result(verdict, **data, failures=[])
@@ -329,13 +348,34 @@ def find_waiting(side, run):
     return result('found', waiting=waiting_for(side, run['data']['clones'], as_list(run['data']['barred'])))
 
 
+def leave(verdict, run, names, why):
+    """These out of the list, with no proof: one note for the board, and the merge lists them again."""
+    notes = [f'not proven, for the merge: {", ".join(names)}: {why}'] if names else []
+    return {**result(verdict, unproven=sorted({*run['data'].get('unproven', []), *names})), 'outside': notes}
+
+
 def leave_barred(side, run):
-    """What the person goes on without, with what waits for it, but the errors put in the code: they wait for it no
-    more (flow-tests.py --without), and run; the merge lists it again."""
+    """The barred tests with what waits for them, but the errors put in the code: they wait for it no more
+    (flow-tests.py --without), and run."""
     barred, clones = as_list(run['data']['barred']), run['data']['clones']
     waiting = [name for name in waiting_for(side, clones, barred) if name not in errors_of(side, clones)]
-    names = [*run['data'].get('unproven', []), *barred, *waiting]
-    return result('left', unproven=sorted(set(names)))
+    why = f'a protection barred it, or what it waits for: {"; ".join(as_list(run["data"].get("refusal", [])))}'
+    return leave('left', run, [*barred, *waiting], why)
+
+
+def leave_unproven(side, run):
+    """What a step did not settle: the tests that failed with what waits for them, the line of a check, the files with
+    no test, or the errors put in the code."""
+    data, clones, last = run['data'], run['data']['clones'], run['history'][-1]
+    limited = 'fix' if (last['state'], last['result']) == ('fix', 'leave') else run.get('limited', 'fix')
+    if limited == 'choose-tests':
+        names = as_list(data.get('not_tested', []))
+    elif limited == 'survivors':
+        names = errors_of(side, clones)
+    else:
+        failures = as_list(data.get('failures', []))
+        names = [*failures, *waiting_for(side, clones, failures)] or as_list(data.get('message', []))
+    return leave('left', run, names, data.get('why') or f'over the limit of {limited}')
 
 
 def keep_allowed(_side, run):
@@ -470,6 +510,7 @@ def ending_of(side, run):
         'commits': '; '.join(commits),
         'copy': data.get('copy', ''),
         'delivered': '; '.join([*as_list(data.get('proven', [])), *data.get('not_delivered', [])]),
+        'outside': '; '.join(run.get('outside', [])),
         'left': left or '<what was asked and not done, with why>',
         'request': path,
         'next': f'Next step: /request {name}' if left and name else 'Approved: /merge',
@@ -506,10 +547,11 @@ def find_record(side, run):
         name = run['data']['name']
         in_doing = f'{side.config["custom"]}/requests/doing/{name}.md'
         path = in_doing if behind else side.item('request', name)['item']['path']
-        return result('step', request=path, behind=behind)
+        return result('step', request=path, behind=behind, outside=run.get('outside', []))
     if run['data'].get('step'):
         side.must('index', 'set', run['data']['name'], '--step', run['data']['step'], 'status=done')
-    return result('draft' if run['data'].get('draft') else 'file', next=next_of(side, run))
+    where = 'draft' if run['data'].get('draft') else 'file'
+    return result(where, next=next_of(side, run), outside=run.get('outside', []))
 
 
 def finish_step(side, run):
@@ -705,6 +747,8 @@ def instructions_quoted(side, run):
         words = ' '.join(str(run['data'].get(quote, '')).split())
         if not words or words not in text:
             return f'{value} needs {quote}: the words of the instructions that name it'
+    if ' '.join(str(run['data'].get('start_over', '')).split()) not in text:
+        return 'start_over: not the words of the instructions'
     return ''
 
 
@@ -731,7 +775,7 @@ ACTS = {
     'save-runner': save_runner,
     'save-proofs': save_proofs,
     'leave-barred': leave_barred,
-    'keep-allowed': keep_allowed,
+    'leave-unproven': leave_unproven,
     'find-failed': find_failed,
     'find-review': find_review,
     'find-copy': find_copy,
@@ -755,7 +799,6 @@ PROOFS = {
     'read-back': read_back,
     'tests-recorded': tests_recorded,
     'tests-barred': tests_barred,
-    'allowed-barred': allowed_barred,
     'answers-given': answers_given,
     'runner-failed': runner_failed,
     'runner-valid': runner_valid,

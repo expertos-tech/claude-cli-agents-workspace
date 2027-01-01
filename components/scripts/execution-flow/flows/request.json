@@ -11,7 +11,7 @@
     },
     "read-instructions": {
       "who": "ai",
-      "do": "After the name of the request the person wrote instructions for this run (instructions): they complement the request, never replace it. A step they name: wanted_step, its id in the index (step2), with step_quote, their words that name it. A branch they name: wanted_branch, as written, with branch_quote. Everything else is context for the work, read with the request. Never infer one: a step or a branch their words do not name is not given.",
+      "do": "After the name of the request the person wrote instructions for this run (instructions): they complement the request, never replace it. A step they name: wanted_step, its id in the index (step2), with step_quote, their words that name it. A branch they name: wanted_branch, as written, with branch_quote. They ask to start the work over: start_over, their words that say so. Everything else is context for the work, read with the request. Never infer one: a step or a branch their words do not name is not given.",
       "results": { "read": "check-instructions" },
       "proof": { "read": "instructions-quoted" }
     },
@@ -125,8 +125,8 @@
     },
     "find-progress": {
       "who": "program",
-      "do": "Find the work of the request in progress.",
-      "results": { "found": "show-progress" },
+      "do": "Find the work of the request in progress. It is resumed; the person is asked only when they asked to start over, or when another session is working on it.",
+      "results": { "found": "resume", "ask": "show-progress" },
       "saves": ["work", "branch", "repos", "progress"]
     },
     "show-progress": {
@@ -136,7 +136,7 @@
     },
     "ask-resume": {
       "who": "person",
-      "do": "The request was started and not finished. Resume, or start over?",
+      "do": "The request was started and not finished, and progress says why this is asked: the person asked to start over, or a flow of another session is working on it. Resume, or start over?",
       "results": { "resume": "resume", "start-over": "start-over" }
     },
     "resume": {
@@ -232,7 +232,7 @@
       "results": { "found": "find-runner" },
       "saves": ["no_runner", "wrong_line"],
       "maxVisits": 2,
-      "over": "ask-person"
+      "over": "stuck"
     },
     "save-runner": {
       "who": "program",
@@ -249,7 +249,7 @@
       "needs": { "answered": ["proofs"] },
       "proof": { "answered": "proofs-valid" },
       "maxVisits": 3,
-      "over": "ask-person"
+      "over": "stuck"
     },
     "save-proofs": {
       "who": "program",
@@ -281,7 +281,7 @@
       "needs": { "answered": ["answers"] },
       "proof": { "answered": "answers-given" },
       "maxVisits": 3,
-      "over": "ask-person"
+      "over": "stuck"
     },
     "save-answers": {
       "who": "program",
@@ -293,45 +293,46 @@
     "find-waiting": {
       "who": "program",
       "do": "Find the tests that wait for a barred one.",
-      "results": { "found": "ask-barred" },
+      "results": { "found": "leave-barred" },
       "saves": ["waiting"]
-    },
-    "ask-barred": {
-      "who": "person",
-      "do": "Each barred test proved nothing. Ask the person by /question, one question for each reason of the lines: the test, what it does out of the clone or of what the work made, and what is lost if it runs. allowed: they said yes, with these tests (allow); the program runs each one as it is, once in the list, and it counts. run-again: the person removed what barred it, or it is barred only in a session and they ran it in a terminal with the command of run-test, which records it: give that command whole. The list is made again, and what passed there is out of it. go-on: with no proof of it nor of what waits for it, which the merge asks for again; the errors put in the code still run, with the tests left. defect: it is the code, or the line that says how the project runs, to fix. waiting: the tests that wait for a barred one, and did not start.",
-      "allows": { "run-test": "barred" },
-      "results": { "allowed": "keep-allowed", "run-again": "list-tests", "defect": "fix", "go-on": "leave-barred" },
-      "needs": { "allowed": ["allow"], "defect": ["failures", "message"] },
-      "proof": { "allowed": "allowed-barred" }
-    },
-    "keep-allowed": {
-      "who": "program",
-      "do": "Keep the tests the person allowed: from now on this flow runs them through the execution record alone.",
-      "results": { "kept": "list-tests" },
-      "saves": ["allowed"],
-      "clears": ["allow", "barred", "refusal", "waiting"]
     },
     "leave-barred": {
       "who": "program",
-      "do": "Leave the barred tests, and the ones that wait for them, out of the list of this request.",
+      "do": "Leave the barred tests, and the ones that wait for them, out of the list of this request, with no proof: the merge asks the person about them.",
       "results": { "left": "list-tests" },
       "saves": ["unproven"],
       "clears": ["barred", "refusal", "waiting"]
     },
+    "stuck": {
+      "who": "ai",
+      "do": "That step is over its limit, and nobody is asked before the merge: you decide. another: a cause you did not try yet, in cause, never one of the PAST that where shows; the step starts again. go-on: it is not settled here, with why; what is left has no proof, the board names it, and the merge asks for it again and enters nothing without it. A decision that only the person can take, as two rules of the business that contradict each other: another, then need-person there.",
+      "results": { "another": "@back", "go-on": "leave-unproven" },
+      "needs": { "another": ["cause"], "go-on": ["why"] },
+      "maxVisits": 2,
+      "over": "leave-unproven"
+    },
+    "leave-unproven": {
+      "who": "program",
+      "do": "Leave what was not settled out of the list of this request, with no proof: the merge lists it again.",
+      "results": { "left": "list-tests" },
+      "saves": ["unproven"],
+      "clears": ["failures", "message", "survivors", "why", "cause"]
+    },
     "fix": {
       "who": "ai",
-      "do": "Read the code of the failure, then fix it. A test file you take away: say it in your last reply. Message says why it failed, and names its log. One that says the flow itself failed: need-person, and nothing changed in the project. It was a protection (a hook, a guard, a permission) and not the code: barred, with the tests and the line that says so. It was the line that says how the project runs its tests or a tool (tool:node, a folder), and not the code: runner-wrong; you give another one, and the tests run again.",
+      "do": "Read the code of the failure, then fix it. A test file you take away: say it in your last reply. Message says why it failed, and names its log. Neither the code nor anything you can change here makes it, as the flow itself that failed or a service that is down: leave, with why, and nothing changed in the project. It was a protection (a hook, a guard, a permission) and not the code: barred, with the tests and the line that says so. It was the line that says how the project runs its tests or a tool (tool:node, a folder), and not the code: runner-wrong; you give another one, and the tests run again.",
       "allows": { "write-clone": null },
       "results": {
         "fixed": "find-failed",
         "runner-wrong": "find-wrong-line",
         "barred": "find-waiting",
+        "leave": "leave-unproven",
         "need-person": "ask-person"
       },
-      "needs": { "barred": ["barred", "refusal"] },
+      "needs": { "leave": ["why"], "barred": ["barred", "refusal"] },
       "proof": { "barred": "tests-barred", "runner-wrong": "runner-failed" },
       "maxVisits": 2,
-      "over": "ask-person"
+      "over": "stuck"
     },
     "find-failed": {
       "who": "program",
@@ -354,7 +355,7 @@
       "results": { "committed": "find-review", "committed-more-to-do": "implement", "refused": "fix" },
       "proof": { "committed": "clone-clean-and-pushed", "committed-more-to-do": "clone-clean-and-pushed" },
       "clears": ["not_run", "suites"],
-      "resets": ["fix", "choose-tests", "find-wrong-line", "survivors"]
+      "resets": ["fix", "choose-tests", "find-wrong-line", "survivors", "stuck"]
     },
     "find-review": {
       "who": "program",
@@ -437,6 +438,7 @@
       "allows": { "deliver": null },
       "results": { "delivered": "find-delivery", "change": "implement", "failed": "ask-delivery" },
       "needs": { "delivered": ["delivered"], "failed": ["why"] },
+      "strict": ["delivered"],
       "proof": { "delivered": "read-back" }
     },
     "ask-delivery": {
@@ -470,7 +472,7 @@
     },
     "write-stopped": {
       "who": "ai",
-      "do": "Append to the file of the request, after a ---, the section \"## Stopped — <step> — <yyyy-mm-dd>\": Built, Criteria, Commits, Decisions, Pending, Warnings, Review, Tests, Delivered, Next step must know. Tests also has the errors put in the code: each line of explained, and the files that got none (not_mutated, broken). Criteria has each criterion the step covers: AC-1: proven, and how; AC-2: pending, and what is missing; AC-3: failed, and why. Then commit it. With behind, that folder is not at its remote, for the reason it says: bring it up to date first, and keep what other sessions have open in it. One that is not proven: open.",
+      "do": "Append to the file of the request, after a ---, the section \"## Stopped — <step> — <yyyy-mm-dd>\": Built, Criteria, Commits, Decisions, Pending, Warnings, Review, Tests, Delivered, Next step must know. Tests also has the errors put in the code: each line of explained, and the files that got none (not_mutated, broken). Pending also has each line of outside, what was done outside the flow or left with no proof. Criteria has each criterion the step covers: AC-1: proven, and how; AC-2: pending, and what is missing; AC-3: failed, and why. Then commit it. With behind, that folder is not at its remote, for the reason it says: bring it up to date first, and keep what other sessions have open in it. One that is not proven: open.",
       "allows": { "write-request": null, "commit-request": null },
       "results": { "written": "finish-step", "open": "ask-open" },
       "needs": { "open": ["criteria"] },
@@ -491,7 +493,7 @@
     },
     "update-draft": {
       "who": "ai",
-      "do": "Write in the draft what was decided and done. The merge records it straight in dev, already concluded.",
+      "do": "Write in the draft what was decided and done, and each line of outside, when there: what was done outside the flow or left with no proof. The merge records it straight in dev, already concluded.",
       "allows": { "write-draft": null },
       "results": { "written": "ending" },
       "proof": { "written": "draft-updated" }

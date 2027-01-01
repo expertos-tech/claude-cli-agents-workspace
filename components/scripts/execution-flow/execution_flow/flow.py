@@ -55,6 +55,7 @@ def problems(flow):
             ]
         if ('maxVisits' in state) != ('over' in state):
             found.append(f'{name}: maxVisits and over go together')
+        found += [f'{name}: strict {one}, which is no result' for one in state.get('strict', []) if one not in results]
         found += [f'{name}: resets {to}, which does not exist' for to in state.get('resets', []) if to not in states]
     if found:
         return found

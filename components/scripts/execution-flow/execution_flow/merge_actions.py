@@ -206,15 +206,15 @@ def draft_of(side, clones):
 
 def find_record(side, run):
     """The request the work ran, or the file its text gets now, already concluded."""
-    data = run['data']
+    data, outside = run['data'], ending.outside_of(side, [run['data'].get('work')])
     if data['name']:
-        return result('request', request=side.item('request', data['name'])['item']['path'])
+        return result('request', request=side.item('request', data['name'])['item']['path'], outside=outside)
     if all(only_requests(side, clone) for clone in data['clones']):
         return result('docs')
     draft, text = draft_of(side, data['clones'])
     name = f'{datetime.date.today()}-{slug_of(data["branch"].partition("/")[2])}'
     path = f'{side.config["custom"]}/requests/to-do/{name}.md'
-    return result('draft', name=name, request=path, draft=draft, words=text)
+    return result('draft', name=name, request=path, draft=draft, words=text, outside=outside)
 
 
 def publish_config(side, clones):
@@ -278,6 +278,7 @@ def ending_of(side, run):
     values = {
         'title': '; '.join(as_list(data['delivered'])),
         'commits': '; '.join(as_list(data['commits'])),
+        'outside': '; '.join(ending.outside_of(side, as_list(data.get('entered', [])))),
         'requests': '; '.join(f'{name} → dev' for name in moved),
         'open': '; '.join(as_list(data.get('open', []))),
         'next': data['next'],
