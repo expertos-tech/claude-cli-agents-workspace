@@ -11,6 +11,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - A person who answers a question of `/request`, `/merge` or `/new-request` with "wait, I will send the points one at
   a time" is waited for: the turn ends, and their next message takes the work back where it stopped; the Stop hook no
   longer holds the turn and loops on the question.
+- An answer or a wait no longer counts as a failed try of a correction, which took the work away from it too early.
 
 ## [0.50.0-rc.1] - 2027-01-01
 
