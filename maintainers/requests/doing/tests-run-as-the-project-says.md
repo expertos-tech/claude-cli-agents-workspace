@@ -138,3 +138,35 @@ Tests: `bash components/scripts/execution-flow/test-execution-flow.sh --tmp <fol
 Next step must know: the list is made in `choose()` of `flow-tests.py`; `change_control.selection.test_files()` gives
 only the kinds of `CODE_KINDS`, so a `.gd` is no test to it, and `selection.material()` takes it out of `changed` in
 silence.
+
+## Stopped — step2 — 2027-01-01
+
+Built: `unlisted()` of `flow-tests.py` adds to the list each changed, not deleted test file that no test of the list
+runs. It runs by the line of its folder or by its project; with neither, it is in `no_runner` and the list does not
+pass. What a test file is: `selection.is_test_file` and the lists `files`, `onlyInFolders` and `notTests` of
+`execution-flow/config.json`, with the kind change-control gives and `tests_config.never_a_test`.
+
+Criteria:
+
+- AC-5: proven, `test_tests.List.test_every_changed_test_file_is_in_the_list` and
+  `test_a_test_file_is_asked_for_its_runner_only_when_nothing_runs_it`.
+
+Commits: 509510e0, ee77cc58, 9037dd73, a13306fc and 63c23db2, in `fix/tests-run-as-the-project-says`.
+
+Decisions:
+
+- The name makes a test, of a file of code or of an extension change-control does not know; a folder of tests alone
+  makes none, and a bare `test.<ext>` needs one (`settings/test.py` is how the tests are set up).
+- A file of data is none, whatever its name: a `.sql` is data, so a pgTAP test stays out of the list, as before.
+- `find-runner` got no answer "this is no test": AC-5 asks that the list does not pass without the line. A name guessed
+  wrong is undone by `none` of the tests config of the project.
+
+Pending: nothing.
+
+Review: the qa found one BLOCKER (a data file a tool keeps beside a test) and the reviewer three in two rounds (project
+files, a test in `test/data/`, the settings of the test environment), all corrected; then APPROVED with no warning, and
+its last two small fixes were applied after it.
+
+Tests: `bash components/scripts/execution-flow/test-execution-flow.sh --tmp <folder> <module>.<Class>.<test>`.
+
+Next step must know: nothing of this step is used by `workbranch`; step3 changes only `close` there.
