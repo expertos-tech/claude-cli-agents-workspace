@@ -9647,6 +9647,71 @@
     },
     {
       "kind": "request",
+      "name": "tests-run-as-the-project-says",
+      "path": "maintainers/requests/to-do/tests-run-as-the-project-says.md",
+      "status": "to-do",
+      "summary": "A test runs as its project says: a runner line wins over the guessed command, a wrong one is always correctable, every changed test file is listed, and close says what it could not delete",
+      "keywords": [
+        "runner",
+        "test command",
+        "runner-wrong",
+        "docker image",
+        "environment failure",
+        "no module named",
+        "changed test file",
+        "close",
+        "execution-flow",
+        "merge"
+      ],
+      "created": "2027-01-01",
+      "since": "2027-01-01",
+      "history": [
+        {
+          "at": "2027-01-01T20:45:11Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "tools",
+      "criticality": "high",
+      "criticalityInferred": true,
+      "priority": "high",
+      "target": "both",
+      "ready": true,
+      "type": "fix",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "tools-hub",
       "path": "maintainers/requests/to-do/tools-hub.md",
       "status": "to-do",

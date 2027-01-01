@@ -1,0 +1,107 @@
+# A test runs as its project says: the flows never run it on the host by a guess that cannot be corrected
+
+**Session:** rq-comando-teste-projeto | rq-testes-na-imagem
+
+This prompt is a development environment; our only concern is the security of the data.
+
+## Requested
+
+A report of a real `/merge` of an installed workspace (names replaced by invented ones), which the owner asked to turn
+into a request:
+
+> `/merge`: the Python tests ran on the host, and the flow does not take a correction of the command. The step `test`
+> listed two tests with the host's Python (`python3 -m pytest tools/img/tests/test_export.py`: `No module named
+> pytest`; `python3 img/hazards/tests/test_hazards.py`: `No module named 'numpy'`). The project runs them in its own
+> Docker image, `bash tools/img/in-image.sh python -m pytest <file>`: the failure was of the environment, not of the
+> code. Running them in the image was refused by the hook; `runner-wrong` was refused ("no test that failed was made by
+> a line that says how the project runs its tests or tools: it is the code"); the person chose, at `need-person`, to run
+> them in the image, and the flow went back to `fix` with no result that applied it. The way around was installing
+> numpy and pytest on the host, with other versions than the image's. Done when a test that only runs in the image of
+> its project passes through `/merge` on a machine with neither numpy nor pytest, with nothing installed on the host.
+> Also seen: a changed test file (a `.gd` of a game) left out of the list, which entered with no run; and `close`
+> failing on files of another user in a folder of the clone (`infra/.terraform`), removed by the person with sudo.
+
+Target: both (the components `execution-flow` and `change-control`, which the product's flows run, and `workbranch`,
+whose `close` the maintenance runs too). Rules specific to the maintenance: none.
+
+Read in the code of `v0.50.0-rc.1` and reproduced on a throwaway repository: a runner line of the project
+(`runners` of `custom/tests-config.json`, "<folder> => <command>") is read only for a file `change-control` has no
+command for. A Python, shell or Go test always gets the command `change-control` guesses, whatever line the project
+gives for its folder; and the proof of `runner-wrong` takes only a test made by a line, so a guessed command can never
+be corrected. A test file of a kind `change-control` does not know as code (`.gd`) is no test to it, and the list says
+nothing of it.
+
+## 1. Objective
+
+A test runs the way its project says, and a wrong command is always correctable in the flow itself: a project whose
+tests run only in its own image goes from `/request` through `/merge` with nothing installed on the host and nobody
+asked for more than the command, once.
+
+## 3. Business rules
+
+- BR-1: A runner line of the project wins over the command the flows would guess for every test file of its folder,
+  whatever its kind (Python, shell, Go or any other); the nearest folder wins, as today. A file no line holds keeps
+  today's command.
+- BR-2: At `fix`, `runner-wrong` is also taken when a failed test ran by a command the flows guessed: the step that
+  follows asks for a runner line of the test's folder, in place of the guess; once kept, it is the project's line of
+  BR-1, kept where the work keeps what it learned. The same limits as today: the new line needs no shell, the same
+  command is refused, the tests run again and have to pass.
+- BR-3: A failure whose output says a module, a package or a program is missing (`No module named`, `ModuleNotFoundError`,
+  `command not found`, the hints `config.json` already keeps for Node) is named in the failure as possibly of the
+  environment, pointing to `runner-wrong` and to the command of the project, before any change of the code. The
+  patterns live in `config.json`. It only says so: the failure still counts, and no test is skipped for it.
+- BR-4: The answer of the person at `ask-person` is applied: a command they give for a test is taken as the runner line
+  of BR-2, with no other step for it.
+- BR-5: Every test file the work changed is in the list: a file named as a test (the names and folders of tests the
+  flows already know) that no command runs asks for its runner line (`no-runner`), as a file of an unknown kind does
+  today; it never leaves the list silently. A fixture or data file in a test folder is no test file.
+- BR-6: `close` of a work whose folder holds files it cannot delete (another owner, no permission) names each top
+  folder left, with its owner, and the command the person can run for them, and says that nothing else was kept. What
+  it could delete is deleted; the branch and the record are handled as today.
+
+## 4. Acceptance criteria
+
+- AC-1: Given a Python test under a folder with the runner line `<folder> => bash tools/img/in-image.sh python -m pytest
+  {path}`, when the list is made, then it runs by that line, never by `python3`.
+- AC-2: Given a failed test that ran by a guessed command, when the session ends `fix` with `runner-wrong` and gives a
+  runner line of its folder, then it is taken, kept for the project, and the test runs again by it.
+- AC-3: Given a failure that prints `No module named 'numpy'`, when the flow gives it to `fix`, then the message names a
+  possible failure of the environment and `runner-wrong`, and the test still counts as failed.
+- AC-4: Given `ask-person` after a failed test, when the person answers with a command for that test, then the flow
+  keeps it as the runner line and the tests run again, with no return to the same `fix`.
+- AC-5: Given a changed `.gd` test file and no command known for it, when the list is made, then it is named for a
+  runner line and the list does not pass without it.
+- AC-6: Given a work folder with a folder owned by another user, when `close` runs, then it removes the rest, names that
+  folder, its owner and the command to remove it, and ends with a non-zero exit.
+
+## 7. Out of scope
+
+- A state of the flow for waiting on the person: a step of the person already ends the turn.
+- The text of a question that only names a test: no longer refused as a test since `v0.50.0-rc.1`.
+- Deleting files of another user: `close` only says which and how.
+
+## 11. Steps and effort
+
+### step1: the command of the project wins, and a wrong one is always correctable
+
+Why: the report's main failure, one chain of the list and of `fix`. Covers: BR-1, BR-2, BR-3, BR-4, AC-1, AC-2, AC-3,
+AC-4.
+
+### step2: every changed test file is in the list
+
+Why: a test that entered with no run; its own part of the list. Covers: BR-5, AC-5.
+
+### step3: close says what it could not delete
+
+Why: another component, `workbranch`. Covers: BR-6, AC-6.
+
+## Assumed decisions
+
+- Open: where the command of a folder is declared. Decided: the runner lines that already exist (`runners`), read for
+  every kind. Reason: the projects already write them, and the report asks for a line per folder.
+- Open: what a missing module does. Decided: it is named, never skipped or reclassified. Reason: a test that cannot run
+  proves nothing.
+- Open: what a test file is. Decided: the names and folders of tests the flows already know, fixtures and data left out.
+  Reason: the `.gd` of the report fits them.
+- Open: acceptance criteria. Decided: AC-1 to AC-6, derived from the rules. Reason: the report brings the rules and one
+  "done when".
