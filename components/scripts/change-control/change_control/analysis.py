@@ -3,7 +3,8 @@
 analyse() reads the changes (changes.read_changes), runs the checks of each changed file, finds the conflicts to read,
 what a deleted or renamed path broke, the dependents of each Markdown, code and configuration file, the lint commands
 and the tests to run, and returns the report as a dict: compared, changes, checks_ran, checks_to_run, tests,
-write_a_test, no_test, dependents, conflicts, broken and blocking (true when a check failed or a reference is broken).
+test_files (each test file chosen, with its command and its reasons: one command may run many), write_a_test, no_test,
+dependents, conflicts, broken and blocking (true when a check failed or a reference is broken).
 args carries the options of the command line: commit, base and exclude.
 
 Alone, with the folder ./change-control/ on sys.path (repo: the top folder of the repository):

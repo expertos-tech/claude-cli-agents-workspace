@@ -238,6 +238,11 @@ def choose(options):
     called, bare = tests_of_callers(options, report, changes, files, how)
     given, proven, gone = tests_of_config(options, config, changed, files, how)
     asked = tests_asked(options, how) if options.asked else {}
+    lines = [test for test in {*named_by, *called, *given} if test.startswith(test_runners.UNKNOWN)]
+    for test in lines:  # the very command a line makes, asked for: one test, never two
+        for_all = asked.pop(test_runners.command_of(test, runners), None)
+        if for_all:
+            asked[test] = (selection.path_of(test, options.repo), *for_all[1:])
     for test in sorted({*named_by, *called, *given, *asked}):
         path, reasons = selection.path_of(test, options.repo), named_by.get(test, [])
         kept, left = selection.judge(reasons, changes, path, files)

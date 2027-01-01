@@ -226,13 +226,18 @@ class List(unittest.TestCase):
         marks.run_git(self.repo, 'add', '-A')
         marks.run_git(self.repo, 'commit', '-q', '-m', 'test: the export')
         self.write('img/export.py', 'WIDTH = 3\n')
-        line = {'runners': {'img': 'box {path}'}}
+        by_line = {'runners': {'img': 'box {path}'}}
         named = {'paths': {'img/export.py': ['img/check_export.py']}}
-        for config, asked in (({**line, **named}, ()), (line, ('--asked', 'img/check_export.py'))):
+        for config, asked in (({**by_line, **named}, ()), (by_line, ('--asked', 'img/check_export.py'))):
             with self.subTest(config=config):
                 line = ('list', '--change-control', CONTROL, *self.config(config), *asked, '--json')
                 plan = json.loads(self.call(*line))
                 self.assertEqual([item['test'] for item in plan['run']], ['box img/check_export.py'])
+        line = ('list', '--change-control', CONTROL, *self.config({**by_line, **named}))
+        plan = json.loads(self.call(*line, '--asked', 'box img/check_export.py', '--json'))
+        (one,) = plan['run']
+        self.assertEqual((one['test'], one['path']), ('box img/check_export.py', 'img/check_export.py'))
+        self.assertEqual(one['paths'], ['.', 'img/check_export.py', 'img/export.py'])
 
     def test_a_test_that_runs_only_in_its_image(self):
         """From a module the machine does not have to a pass by the line of the project: by runner-wrong, and by the

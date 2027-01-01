@@ -332,7 +332,7 @@ def save_runner(side, run):
 
 
 def find_wrong_line(side, run):
-    """The lines that say how the project runs its tests and tools and made the ones that failed: each needs another."""
+    """The lines and the guessed commands that made the tests that failed: each may need another."""
     names, lines, guessed = lines_that_failed(side, run['data']['clones'], as_list(run['data'].get('failures', [])))
     return result('found', no_runner=names, wrong_line=lines, guessed=guessed)
 

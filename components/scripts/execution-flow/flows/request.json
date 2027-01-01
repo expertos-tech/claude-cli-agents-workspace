@@ -230,7 +230,7 @@
     },
     "find-wrong-line": {
       "who": "program",
-      "do": "Find the lines that say how the project runs its tests and tools and made the tests that failed, and the tests that failed by a command the flows guessed: each needs a line of the project.",
+      "do": "Find the lines that say how the project runs its tests and tools and made the tests that failed, and the tests that failed by a command the flows guessed: each may need the command of the project.",
       "results": { "found": "find-runner" },
       "saves": ["no_runner", "wrong_line", "guessed"],
       "maxVisits": 2,
