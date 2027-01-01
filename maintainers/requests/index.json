@@ -1136,8 +1136,8 @@
     {
       "kind": "request",
       "name": "2027-01-01-flow-wait-for-the-person",
-      "path": "maintainers/requests/doing/2027-01-01-flow-wait-for-the-person.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/2027-01-01-flow-wait-for-the-person.md",
+      "status": "dev",
       "summary": "The flow waits when the person asks it to",
       "keywords": [
         "flow",
@@ -1160,6 +1160,12 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2027-01-01T23:31:01Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "rules",
@@ -1167,7 +1173,13 @@
       "priority": "medium",
       "target": "both",
       "ready": true,
-      "type": "fix"
+      "type": "fix",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "2e78a4c352c8bf9d9fae7181b966fceb140a2c4c"
+        }
+      ]
     },
     {
       "kind": "request",
