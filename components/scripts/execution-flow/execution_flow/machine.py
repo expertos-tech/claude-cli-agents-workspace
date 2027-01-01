@@ -246,7 +246,11 @@ class Machine:
         for name in state.get('resets', []):
             run['visits'].pop(name, None)
         to = state['results'][result]
-        self._enter(flow, run, run['back'] if to == flows.BACK else to)
+        if to == flows.BACK:
+            to = run['back']
+            if state['who'] == 'person' and run['visits'].get(to):
+                run['visits'][to] -= 1  # the same visit goes on: what the person said is no new try
+        self._enter(flow, run, to)
 
     def _enter(self, flow, run, name):
         """The run at a state, with a new token and nothing refused yet. Over its visits, it goes to the state "over",

@@ -90,7 +90,8 @@ it never holds the work.
   hours (`resume`). A step over its limit of visits goes to the session (`stuck`): another cause, or go on with what is
   left named as not proven. The merge lists that again, and enters nothing without it.
 - The person may answer a question with a wait ("I will send the points one at a time"): `wait` leads to `wait-person`,
-  where the turn ends, and their next message goes back to the step that asked (`resumed`). In the three flows.
+  where the turn ends, and their next message goes back to the step that asked (`resumed`). In the three flows. Neither
+  an answer nor a wait counts as a visit of a step with a limit.
 - `/merge`: one work at a time through the gate of the workspace. It has no way outside, and no test runs again: the gate
   asks whether something is left to run on that content.
 - `/new-request`: it writes and never runs. What contradicts a rule (`./flows/rules.json`), in the words of the person
