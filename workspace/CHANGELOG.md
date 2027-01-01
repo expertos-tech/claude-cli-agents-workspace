@@ -4,9 +4,11 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
-### A flow that never stops the work (minor)
+## [0.50.0-rc.1] - 2027-01-01
 
-#### Changed
+**A flow that never stops the work**.
+
+### Changed
 
 - `/request` and `/new-request` no longer stop at a refusal of their flow: refused twice for the same reason, the work
   goes on outside the flow, noted, and comes back to it; nobody is asked for a key before `/merge`.
@@ -14,11 +16,11 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - A test a protection bars, or a failure still there after its corrections, is left with no proof and named in the
   `Outside:` line of the closing board; `/merge` asks for that proof again and enters nothing without it.
 
-#### Removed
+### Removed
 
 - `flow.sh free` and `flow.sh ask`, the person's release of a flow, with their deny rules.
 
-#### Fixed
+### Fixed
 
 - Reading the log of a test, a syntax check and a text that only names a test are no longer refused as a test.
 

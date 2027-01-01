@@ -1,4 +1,4 @@
-<!-- source: components/scripts/execution-flow/README.md sha256:8dc62ee8514605ef1da0abf510c7730c68fe266d8f180a92895b536e43eb3c4b -->
+<!-- source: components/scripts/execution-flow/README.md sha256:6ee0a6390394a6e811ce1174d0e48c8c842051373e8856606b0ac53a7614542d -->
 
 # execution-flow
 
@@ -9,21 +9,27 @@ JSON por skill, não na memória da sessão.
 - Um passo pertence à IA, à pessoa (uma pergunta) ou ao programa, que o faz sozinho e segue.
 - Um resultado só é aceito quando o passo o tem, com o que precisa, e quando a prova dele se sustenta: um commit
   informado com arquivos sem commit não avança.
-- Cada passo tem um token, válido só enquanto o fluxo está naquele passo. Um facade o pede antes de rodar um script: um
-  token inventado, um antigo, ou uma ação que o passo não autoriza é recusado, e o script não roda.
+- Cada passo diz o que autoriza. Um facade pergunta antes de rodar um script: uma ação que o passo não autoriza é
+  recusada, e o script não roda.
+- O fluxo é obrigatório e sempre tentado primeiro, e nunca para o trabalho. A primeira recusa diz por quê e o que o passo
+  espera; a mesma de novo naquele passo segue fora do fluxo, e o fluxo guarda uma nota disso. Entrar num passo o torna
+  estrito de novo. Uma recusa cujo motivo muda a cada vez é progresso, e tem um limite próprio (`outside`, em
+  `config.json`).
+- Não há chave. O token de uma chamada nomeia o fluxo, não o passo: um antigo é aceito onde o fluxo está, e um de nenhum
+  fluxo significa o fluxo aberto da sessão.
 - Os scripts atrás do facade não sabem nada do fluxo e nunca mudam por ele: o fluxo é uma regra do workspace que os
   usa, não dos scripts.
-- Um fluxo errado nunca trava o trabalho: a sessão pergunta, e a pessoa diz sim ou não num terminal. Um sim é um token
-  bom para todo script até o fim. A liberação não passa pela máquina, então vale quando é a máquina que está quebrada.
+- Um passo do programa que falha duas vezes é feito pela sessão, que dá o resultado dele.
 - Os testes de uma mudança vêm como uma lista fechada, com o porquê de cada um rodar e de cada outro não: o que passou
   no mesmo conteúdo nunca roda de novo, em nenhum clone, e um teste que só compartilha um nome com o que mudou fica de
   fora.
 - Depois que o contexto se perdeu, `where` devolve o passo atual, com tudo o que o fluxo guardou.
-- Um fluxo pode recusar qualquer liberação (`"release": false`): o merge faz isso.
+- Um fluxo pode não ter saída para fora (`"outside": false`): o merge não tem nenhuma, e as ações dele nunca saem em
+  fluxo nenhum. Um resultado também pode não ter (`strict`): uma entrega que ninguém leu de volta.
 - O que pertence a um workspace (abrir um clone, listar os testes, provar um commit) é um programa dado como entrada, as
   ações. A máquina não conhece caminho, comando nem regra de um lado.
 
-O token previne enganos, não um chamador hostil: quem consegue ler a pasta de dados consegue ler o token.
+O fluxo previne enganos, não um chamador hostil.
 
 Como rodar: [./docs/guide/execution-flow.md](../../../../../components/scripts/docs/guide/execution-flow.md).
 
@@ -35,13 +41,11 @@ Como rodar: [./docs/guide/execution-flow.md](../../../../../components/scripts/d
 | `./execution-flow/flow-facade.py` | Roda um script, sem mudá-lo, só quando o passo atual o autoriza |
 | `./execution-flow/flow-tests.py` | A lista de testes de uma mudança, a execução de um teste com o resultado guardado e se passaram; o `change-control`, que ele consulta, não muda |
 | `./execution-flow/workspace-flow.py` | Os fluxos num workspace, por um comando curto |
-| `./execution-flow/ask-free.py` | O pedido de uma sessão para liberar um fluxo que está errado |
-| `./execution-flow/free-flow.py` | A resposta a esses pedidos, sim ou não, só para a pessoa: recusa uma sessão |
 | `./execution-flow/execution_flow/config.py` | Lê aquele arquivo |
 | `./execution-flow/execution_flow/flow.py` | Lê um fluxo e nomeia o que há de errado: um estado nunca alcançado, um sem caminho até o fim |
 | `./execution-flow/execution_flow/store.py` | As execuções em disco, um arquivo cada |
 | `./execution-flow/execution_flow/machine.py` | A máquina de estados: start, done, again, check |
-| `./execution-flow/execution_flow/release.py` | As liberações da pessoa e o que foi feito sob elas |
+| `./execution-flow/execution_flow/outside.py` | O que segue fora do fluxo, e as notas disso |
 | `./execution-flow/execution_flow/selection.py` | Quais testes têm a ver com uma mudança, a partir dos motivos que o change-control dá |
 | `./execution-flow/execution_flow/tests_config.py` | Os testes que as linguagens e o projeto dão a um arquivo alterado |
 | `./execution-flow/execution_flow/proof.py` | O que a execução de um teste diz: passed, barred, ou failed e por quê |
@@ -67,7 +71,7 @@ Como rodar: [./docs/guide/execution-flow.md](../../../../../components/scripts/d
 | `./execution-flow/flows/rules.json` | As regras que um pedido pode contradizer |
 | `./execution-flow/test-execution-flow.sh` | Os testes (`--tmp <dir>`, depois os nomes dos que rodar) |
 | `./execution-flow/tests/cases.json` | As tabelas de casos dos testes |
-| `./execution-flow/tests/simulation/` | Um workspace descartável para provar um fluxo com um agente sem contexto (`build.sh --help`), um sobre os scripts reais do produto (`build-workspace.sh --help`), as respostas erradas de sessões reais reencenadas sobre ele, que o fluxo tem de corrigir sem liberação (`dead-ends.py --help`), e um terminal simulado, que roda uma sessão real e responde à caixa de pergunta e aos pedidos de permissão a partir de um JSON (`terminal.py --help`, `answers.json`) |
+| `./execution-flow/tests/simulation/` | Um workspace descartável para provar um fluxo com um agente sem contexto (`build.sh --help`), um sobre os scripts reais do produto (`build-workspace.sh --help`), as respostas erradas de sessões reais reencenadas sobre ele, que o fluxo tem de corrigir sozinho, sem nada por fora (`dead-ends.py --help`), e um terminal simulado, que roda uma sessão real e responde à caixa de pergunta e aos pedidos de permissão a partir de um JSON (`terminal.py --help`, `answers.json`) |
 
 ## Num workspace
 
@@ -77,13 +81,18 @@ diz. O produto guarda o resto: `workspace/scripts/flow.sh`, os hooks em `workspa
 uma sessão pode rodar em `workspace/scripts/setup-claude.sh` e as skills curtas de `workspace/rules/skills/`, que dizem
 como seguir um fluxo e não têm passo nenhum. Os hooks (`./execution_flow/hooks.py`) iniciam o fluxo quando a pessoa
 digita o comando, trazem o passo de volta depois que o contexto se perdeu, seguram o fim do turno num passo não
-concluído e recusam um arquivo, um commit ou um teste que o passo não autoriza. Também recusam um `sleep` acima de 30
+concluído e recusam, uma vez em cada passo, um arquivo, um commit ou um teste que o passo não autoriza. Os arquivos do
+fluxo podem ser lidos, como o log de um teste, e só o programa dele os escreve. Também recusam um `sleep` acima de 30
 segundos e deixam o turno terminar enquanto um agente ou um comando trabalha em segundo plano: o Claude Code chama a
 sessão de volta quando termina. Um hook que falha não tem opinião: nunca trava o trabalho.
 
 - `/request`: pelo nome (com os passos, a revisão e o registro de cada um), por um arquivo ou por um texto, que não
   ganha entrada no índice até o merge.
-- `/merge`: um trabalho por vez pelo gate do workspace. Não aceita liberação, e nenhum teste roda de novo: o gate
+- Do início ao board, o `/request` pergunta à pessoa só o que cabe a ela decidir. Um pedido em andamento é retomado, e a
+  pessoa só é consultada quando quer que ele comece de novo, ou quando um fluxo de outra sessão trabalhou nele nas
+  últimas horas (`resume`). Um passo acima do seu limite de visitas vai para a sessão (`stuck`): outra causa, ou seguir
+  com o que falta nomeado como não provado. O merge lista isso de novo, e não entra nada sem isso.
+- `/merge`: um trabalho por vez pelo gate do workspace. Não tem saída para fora, e nenhum teste roda de novo: o gate
   pergunta se sobra algo a rodar naquele conteúdo.
 - `/new-request`: escreve e nunca roda. O que contradiz uma regra (`./flows/rules.json`), nas palavras da pessoa ou no
   pedido, é perguntado: seguir a regra, ou mantê-lo de propósito, escrito no pedido. `/request` pergunta o mesmo antes
@@ -92,11 +101,11 @@ sessão de volta quando termina. Um hook que falha não tem opinião: nunca trav
   e recusa uma mensagem fora do formato do workspace antes de o commit existir: depois de enviado, ele fica no
   histórico.
 - Um teste que uma proteção impediu de rodar (um hook, um guard, uma permissão) é `barred`, nunca failed: a sessão o
-  nomeia com a linha que o diz, o programa confere essa linha no que o teste imprimiu, e a pessoa decide. O que espera
-  por ele (um build, para o install) nunca começou, então ninguém pede que passe, e a pessoa vê o nome. Com o sim dela
-  (`allowed`, só para um teste mostrado como barred), o próprio fluxo roda esse teste só pelo registro de execução, e
-  ele conta como qualquer outro. Em `/request` ela pode seguir sem prova dele nem do que espera por ele (os erros postos
-  no código ainda rodam, com os testes que sobram); o merge pede de novo e não entra nada sem ela. Uma execução da
+  nomeia com a linha que o diz, e o programa confere essa linha no que o teste imprimiu. Em `/request` o trabalho segue
+  sem prova dele nem do que espera por ele, e ninguém é consultado: os erros postos no código ainda rodam, com os testes
+  que sobram. No merge a pessoa decide: com o sim dela (`allowed`, só para um teste mostrado como barred), o próprio
+  fluxo roda esse teste só pelo registro de execução, e ele conta como qualquer outro; nada entra sem isso. O que espera
+  por ele (um build, para o install) nunca começou, então ninguém pede que passe, e a pessoa vê o nome. Uma execução da
   pessoa num terminal só conta por `test <token> "<the test>"`, que a registra.
 - Uma chamada prova uma mudança: `prove <token>`, sobre `diff-proof.py`, que também roda sozinho. Ele acha os testes,
   roda cada um ainda não provado neste conteúdo, guarda o resultado e responde o passo sozinho: a sessão lê só o que

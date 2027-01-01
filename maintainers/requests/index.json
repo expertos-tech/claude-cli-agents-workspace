@@ -1086,8 +1086,8 @@
     {
       "kind": "request",
       "name": "2026-12-31-flow-without-key",
-      "path": "maintainers/requests/dev/2026-12-31-flow-without-key.md",
-      "status": "dev",
+      "path": "maintainers/requests/qa/2026-12-31-flow-without-key.md",
+      "status": "qa",
       "summary": "The flows keep going with no key: refused twice, the work goes on outside the flow and comes back to it",
       "keywords": [
         "flow",
@@ -1115,6 +1115,12 @@
           "event": "status",
           "from": "doing",
           "to": "dev"
+        },
+        {
+          "at": "2027-01-01T19:59:15Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
         }
       ],
       "target": "both",

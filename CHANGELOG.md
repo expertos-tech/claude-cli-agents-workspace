@@ -19,12 +19,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### A flow that never stops the work (minor)
+## [0.52.0-rc.1] - 2027-01-01
+
+**A flow that never stops the work**.
 
 - Product: the flows need no key nor release; what they refuse twice goes on outside them and is named on the board, and
   a request in progress resumes with no question; see [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: built with `/caw-request`; the layers and the proofs of the components name the way outside instead of
   the release.
+
+### Product
+
+- Product v0.50.0-rc.1 published in qa: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
 ## [0.51.4] - 2026-12-31
 

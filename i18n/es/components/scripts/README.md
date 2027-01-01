@@ -1,4 +1,4 @@
-<!-- source: components/scripts/README.md sha256:3e86ebd1b9af10ac3439e13bf53dbd36fcdf4d56b0e2770f4c370b7ee0cfb2df -->
+<!-- source: components/scripts/README.md sha256:7a92d3a3f2a271ab8025b8a5ae666e7f6f94788f48a163e8d469ea69014848c1 -->
 
 # Scripts
 
@@ -25,7 +25,7 @@ es un cambio de producto allí: llega a todas las instalaciones.
 | Componente | Carpeta | Qué hace | Guía |
 | --- | --- | --- | --- |
 | change-control | [./change-control/](change-control/README.md) | El script central: qué necesita un cambio en un repositorio git, solo a partir de su diff (checks, pruebas, dependientes, qué rompió) | [./docs/guide/change-control.md](../../../../components/scripts/docs/guide/change-control.md) |
-| execution-flow | [./execution-flow/](execution-flow/README.md) | La máquina de estados de una skill: el siguiente paso a partir del resultado del último, cada paso con un token que los scripts comprueban antes de actuar, y la lista cerrada de las pruebas de un cambio | [./docs/guide/execution-flow.md](../../../../components/scripts/docs/guide/execution-flow.md) |
+| execution-flow | [./execution-flow/](execution-flow/README.md) | La máquina de estados de una skill: el siguiente paso a partir del resultado del último, cada paso con lo que autoriza, intentada primero y sin detener nunca el trabajo, y la lista cerrada de las pruebas de un cambio | [./docs/guide/execution-flow.md](../../../../components/scripts/docs/guide/execution-flow.md) |
 | flow | [./flow/](flow/README.md) | El programa del git flow: a partir de una tabla recibida como entrada, el tipo de una rama, si puede crearse, dónde empieza, si se acepta un commit o un push | [./docs/guide/flow.md](../../../../components/scripts/docs/guide/flow.md) |
 | flow-verdict | [./flow-verdict/](flow-verdict/README.md) | El veredicto del flujo sobre una línea de comando git: si mueve una rama permanente o un tag, permitido o rechazado con el motivo, para los tipos de repositorio indicados | [./docs/guide/flow-verdict.md](../../../../components/scripts/docs/guide/flow-verdict.md) |
 | workbranch | [./workbranch/](workbranch/README.md) | Una rama de trabajo: una rama en checkout en una ruta, su open, status, close, hooks, push, lo que no puede salir, dónde se ejecuta un comando | [./docs/guide/workbranch.md](../../../../components/scripts/docs/guide/workbranch.md) |

@@ -1,4 +1,4 @@
-<!-- source: components/scripts/README.md sha256:3e86ebd1b9af10ac3439e13bf53dbd36fcdf4d56b0e2770f4c370b7ee0cfb2df -->
+<!-- source: components/scripts/README.md sha256:7a92d3a3f2a271ab8025b8a5ae666e7f6f94788f48a163e8d469ea69014848c1 -->
 
 # Scripts
 
@@ -25,7 +25,7 @@ aqui é uma mudança de produto lá: ela chega a toda instalação.
 | Componente | Pasta | O que faz | Guia |
 | --- | --- | --- | --- |
 | change-control | [./change-control/](change-control/README.md) | O script central: o que uma mudança num repositório git precisa, só a partir do diff (checks, testes, dependentes, o que quebrou) | [./docs/guide/change-control.md](../../../../components/scripts/docs/guide/change-control.md) |
-| execution-flow | [./execution-flow/](execution-flow/README.md) | A máquina de estados de uma skill: o próximo passo a partir do resultado do último, cada passo com um token que os scripts conferem antes de agir, e a lista fechada dos testes de uma mudança | [./docs/guide/execution-flow.md](../../../../components/scripts/docs/guide/execution-flow.md) |
+| execution-flow | [./execution-flow/](execution-flow/README.md) | A máquina de estados de uma skill: o próximo passo a partir do resultado do último, cada passo com o que ele autoriza, tentada primeiro e sem nunca parar o trabalho, e a lista fechada dos testes de uma mudança | [./docs/guide/execution-flow.md](../../../../components/scripts/docs/guide/execution-flow.md) |
 | flow | [./flow/](flow/README.md) | O programa do git flow: a partir de uma tabela recebida como entrada, o tipo de uma branch, se ela pode ser criada, onde começa, se um commit ou um push é aceito | [./docs/guide/flow.md](../../../../components/scripts/docs/guide/flow.md) |
 | flow-verdict | [./flow-verdict/](flow-verdict/README.md) | O veredito do fluxo sobre uma linha de comando git: se ela move uma branch permanente ou uma tag, permitido ou recusado com o motivo, para os tipos de repositório informados | [./docs/guide/flow-verdict.md](../../../../components/scripts/docs/guide/flow-verdict.md) |
 | workbranch | [./workbranch/](workbranch/README.md) | Uma branch de trabalho: uma branch em checkout num caminho, com open, status, close, hooks, push, o que não pode sair, onde um comando roda | [./docs/guide/workbranch.md](../../../../components/scripts/docs/guide/workbranch.md) |
