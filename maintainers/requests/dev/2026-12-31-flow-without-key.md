@@ -96,7 +96,10 @@ on outside the flow, noted, and the next step is through the flow again. What we
 - **BR-10 What never goes outside.** The flow of `/merge` takes no outside path: its refusals stay refusals, and a step
   of its program that fails twice still tells the person, who typed `/merge` and is there. The actions of a merge (the
   gate, the merge, `merged`, the close of the work) never go outside, in any flow, by a command or by a hook. Nor does a
-  delivery nobody read back: `delivered` needs its proof every time, and `failed` is the honest result.
+  delivery nobody read back: `delivered` needs its proof every time, and `failed` is the honest result. Nor does a test
+  asked for that could not run or brings more than a test, since nobody is asked for what runs there. And no `--goto`
+  leads to a step only the person asks for (a work started over, a request dropped, a delivery given up, the networks of
+  Docker corrected).
 - **BR-11 What went outside is told.** The notes are kept in the run, shown by `where` and at the end as
   `OUTSIDE THE FLOW` lines; the closing board of `/request` has an `Outside:` line with them, and the last reply of
   `/new-request`, which has no board, says them. The record of the work (the step's `## Stopped` section, or the draft) carries them, and `/merge` names them in its closing
@@ -241,6 +244,9 @@ Done in one stage by `/caw-request`, as a loose request born in `doing` on `fix/
   file names what is a list (`lists`). `--goto start-over`, twice, discarded the work and its remote branch with nobody
   asked (BR-10): no jump leads to a step only the person asks for (`onlyAsked`: also a request dropped, a delivery given
   up, the networks of Docker corrected).
+- `fa27083a` what the return review found left of the first one: the merge dropped, in silence, a test asked for by a
+  command no pattern knows (`npm run e2e`). It lists now every one the flow kept, and what could not run, or brings more
+  than a test, is refused every time as it is named, never filtered later.
 
 Decisions: target `both`, no rule specific to the maintenance (the owner, through `/caw-question`). AD-3 of the draft
 (raw commit and test denied forever) overridden: the same rule of two applies to them, since a denial with no end is the
@@ -261,11 +267,12 @@ Criteria:
 
 The `qa` of the merge read the tests against the rules: no BLOCKER, ten rules with a change of the code no test would
 see. Each has its test now, and eight of those changes, made in a copy, each fail the test of its rule. The `reviewer` found
-three blockers and one comment to correct, all fixed in `32926239`, each with a test that fails without its fix.
+three blockers and one comment to correct, all fixed in `32926239`; the return review found one of them open for some
+commands, fixed in `fa27083a`. Each fix has a test that fails without it.
 
-Tests seen, at level 3 through the execution record: `test_machine`, `test_outside` and `test_workspace` of
-`test-execution-flow.sh` on the content of `32926239`, with the one case of `test_tests` that changed and `test_asks`;
-the whole `test_tests` and `test_flow_command.py` on `29c85748`, their code unchanged since; all passed. Lint: ruff check and
+Tests seen, at level 3 through the execution record: `test_machine`, `test_outside`, `test_workspace` and `test_asks` of
+`test-execution-flow.sh` on the content of `fa27083a`; the one case of `test_tests` that changed on `32926239`; the
+whole `test_tests` and `test_flow_command.py` on `29c85748`, their code unchanged since; all passed. Lint: ruff check and
 format of the changed Python, shellcheck and markdownlint of the changed shell and Markdown, passed in the stage. The
 validations of the merge: the closing board of `/caw-merge`.
 
