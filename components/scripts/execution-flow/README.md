@@ -47,7 +47,7 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/execution_flow/tests_config.py` | The tests the languages and the project give to a changed file |
 | `./execution-flow/execution_flow/proof.py` | What the run of a test says: passed, barred, or failed and why |
 | `./execution-flow/execution_flow/projects.py` | The dependencies, the lint and the build of a project, by its kind |
-| `./execution-flow/execution_flow/test_runners.py` | How one test file of a project runs, when only the project knows it |
+| `./execution-flow/execution_flow/test_runners.py` | How one test file of a project runs, by the line of its folder |
 | `./execution-flow/execution_flow/several.py` | The lines a step takes, several of them in one value too |
 | `./execution-flow/execution_flow/ledger.py` | What each test last did, on which content, and the result of the errors put in each file |
 | `./execution-flow/execution_flow/side.py` | One workspace, as its side file describes it |
@@ -136,7 +136,8 @@ it never holds the work.
 - A run that finds no test to run proves nothing: it is a failure, whatever its exit code.
 - The test of a file is found in this order: where its language says it is (`tests-config.json`), the ones
   change-control names, the ones that use it or, with none, those of the files that use it, one level only. The project
-  adds what leaves the pattern in `custom/tests-config.json`: how one test file of a folder runs (`runners`), the tests
+  adds what leaves the pattern in `custom/tests-config.json`: how one test file of a folder runs (`runners`: the line of
+  the nearest folder wins over the command the flows would guess for each test file it holds, of any kind), the tests
   of a rule of a whole folder (`paths`, a line that ends in `/`; a command that is given the files, `{files}`, proves
   each of them, as a browser check of the examples that changed), a language of its own, and what needs no test
   (`none`).
@@ -160,8 +161,12 @@ it never holds the work.
   holds for the work at once, enters `custom/tests-config.json` by the merge, and is never asked again.
 - A runner is asked once of the session the same way, checked to name one file and never the suite, and to need no
   shell, since it runs with none (`shell` in `config.json`): `$PWD`, `$(id -u)`, `~/` and `&&` are refused with how to
-  write them. One that is wrong all the same shows when a test fails: `runner-wrong` at the correction, taken only when
-  a line of the project made that test, asks for another command of the same folder or tool, and the tests run again.
+  write them. One that is wrong all the same shows when a test fails: `runner-wrong` at the correction, taken when a
+  line of the project made that test, or the flows guessed its command, asks for another command of the same folder or
+  tool, or for the line of the folder of the test in place of the guess (never that same command), and the tests run
+  again. A failure that says a module, a package or a program is missing (`hints` in `config.json`) is named as
+  possibly of the environment, pointing to `runner-wrong`: it still counts as failed. The person may give the command
+  at `ask-person`, as `runner`: it is kept as the line, and the tests run again by it.
 - Where a step takes several lines `<x> => <y>` (`proofs`, `runner`, `answers`, `asked`, `delivered`), the same `--set`
   comes once for each line, or one value holds a line each.
 - A failure of the flow itself (a file it cannot write) says so, and is never one to correct in the project.

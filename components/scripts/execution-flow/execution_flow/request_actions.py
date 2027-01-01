@@ -332,8 +332,8 @@ def save_runner(side, run):
 
 def find_wrong_line(side, run):
     """The lines that say how the project runs its tests and tools and made the ones that failed: each needs another."""
-    names, lines = lines_that_failed(side, run['data']['clones'], as_list(run['data'].get('failures', [])))
-    return result('found', no_runner=names, wrong_line=lines)
+    names, lines, guessed = lines_that_failed(side, run['data']['clones'], as_list(run['data'].get('failures', [])))
+    return result('found', no_runner=names, wrong_line=lines, guessed=guessed)
 
 
 def save_proofs(side, run):
@@ -650,18 +650,34 @@ def answers_given(_side, run):
 
 
 def runner_failed(side, run):
-    """A test that failed was made by a line of the project, which may be what is wrong."""
+    """A test that failed ran by a line of the project, or by a command the flows guessed for its file: either may be
+    what is wrong."""
     failures = as_list(run['data'].get('failures', []))
     if lines_that_failed(side, run['data']['clones'], failures)[0]:
         return ''
-    return 'no test that failed was made by a line that says how the project runs its tests or tools: it is the code'
+    return (
+        'no test that failed ran by a line of the project or by a command the flows guessed for its file: it is the '
+        'code'
+    )
 
 
 def runner_valid(_side, run):
     """The runner given runs one file, and holds every test with none."""
     data = run['data']
     old = as_list(data.get('wrong_line', []))
-    return runner_wrong(data['clones'], many(data['runner']), as_list(data['no_runner']), old)
+    guessed = as_list(data.get('guessed', []))
+    return runner_wrong(data['clones'], many(data['runner']), as_list(data.get('no_runner', [])), old, guessed)
+
+
+def runner_answered(side, run):
+    """The person gave the command of a test that failed or waits for one: a runner that runs one file, and holds every
+    test with none."""
+    data = run['data']
+    failures = as_list(data.get('failures', []))
+    if not failures and not as_list(data.get('no_runner', [])):
+        return 'no test failed and none waits for its command: this answer is for the step before, answered'
+    guessed = lines_that_failed(side, data['clones'], failures)[2]
+    return runner_valid(side, {**run, 'data': {**data, 'guessed': [*as_list(data.get('guessed', [])), *guessed]}})
 
 
 def proofs_valid(_side, run):
@@ -801,6 +817,7 @@ PROOFS = {
     'tests-barred': tests_barred,
     'answers-given': answers_given,
     'runner-failed': runner_failed,
+    'runner-answered': runner_answered,
     'runner-valid': runner_valid,
     'proofs-valid': proofs_valid,
     'clone-clean': clone_clean,

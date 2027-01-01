@@ -255,9 +255,10 @@ def ran_and_failed(side, clones, names):
 
 
 def lines_that_failed(side, clones, failures):
-    """(what needs another line, as no_runner names it; the lines as they are) of the lines that say how the project
-    runs its tests and tools and made these failed tests: of each one, only the line that made it, by the last list."""
-    names, lines = [], []
+    """(what needs another line, as no_runner names it; the lines as they are; the commands guessed, "<file> =>
+    <command>") of these failed tests, by the last list: of each one, only the line of the project that made it, or,
+    when the flows guessed its command (no line holds its file), its file, which needs a line of its own."""
+    names, lines, guessed = [], [], []
     for name in failures:
         clone, test = unlabel(clones, name)
         item = last_items(side, clone).get(test, {})
@@ -272,12 +273,16 @@ def lines_that_failed(side, clones, failures):
         elif made and test_runners.command_of(test_runners.UNKNOWN + path, [made]) == test:
             names.append(label(clones, clone, path))
             lines.append(label(clones, clone, f'{runners[made[0]]} => {made[1]}'))
-    return list(dict.fromkeys(names)), list(dict.fromkeys(lines))
+        elif path and not tool:
+            names.append(label(clones, clone, path))
+            guessed.append(label(clones, clone, f'{path} => {test}'))
+    return list(dict.fromkeys(names)), list(dict.fromkeys(lines)), list(dict.fromkeys(guessed))
 
 
-def runner_wrong(clones, lines, files, old=()):
+def runner_wrong(clones, lines, files, old=(), guessed=()):
     """Why these lines are not how one test file of each of these files runs; '' when they are. old: the lines that
-    failed, each of which needs another command."""
+    failed, each of which needs another command; guessed: the commands the flows guessed and that failed, "<file> =>
+    <command>", which the new line may not give again."""
     given = {clone: [] for clone in clones}
     try:
         for line in lines:
@@ -294,6 +299,11 @@ def runner_wrong(clones, lines, files, old=()):
         folder, command = test_runners.parse(line)
         if dict(given[clone]).get(folder, command) == command:
             return f'"{name}" is the line that failed: give another command of the same "{folder} => "'
+    for name in guessed:
+        clone, line = unlabel(clones, name)
+        path, _arrow, command = line.partition(' => ')
+        if test_runners.command_of(test_runners.UNKNOWN + path, given[clone]) == command:
+            return f'"{command}" is the command that failed for {path}: give the one the project runs it with'
     left = []
     for name in files:
         clone, path = unlabel(clones, name)
@@ -301,6 +311,7 @@ def runner_wrong(clones, lines, files, old=()):
             held = path in dict(given[clone])
         else:
             held = test_runners.command_of(test_runners.UNKNOWN + path, given[clone]) is not None
+            held = held or os.path.normpath(path) in dict(given[clone])  # a folder a guess ran whole (go test)
         if not held:
             left.append(name)
     return f'no line of these is for {", ".join(left)} ({HOW})' if left else ''

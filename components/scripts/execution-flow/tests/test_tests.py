@@ -160,6 +160,21 @@ class List(unittest.TestCase):
         self.call('list', *control, *self.config({'runners': {'web': 'npm test'}}), code=2)
         self.call('list', *control, *self.config({'runner': {}}), code=2)
 
+    def test_the_line_of_the_project_wins_over_the_guess(self):
+        """A Python test of a folder with a runner line runs by that line, never by python3; with none, as before."""
+        self.price(10)
+        control = ('--change-control', CONTROL)
+        runner = self.config({'runners': {'freight': 'grep -c price {path}'}})
+        plan = json.loads(self.call('list', *control, *runner, '--json'))
+        self.assertEqual([item['test'] for item in plan['run']], ['grep -c price freight/tests/test_price.py'])
+        self.assertEqual(plan['run'][0]['path'], 'freight/tests/test_price.py')
+        self.assertEqual(self.call('run', '--', *plan['run'][0]['test'].split()), '3\n')
+        self.call('left', *control, *runner)
+        other = self.config({'runners': {'tax': 'grep -c price {path}'}})
+        self.assertEqual(
+            [item['test'] for item in json.loads(self.call('list', *control, *other, '--json'))['run']], [FREIGHT]
+        )
+
     def test_a_barred_test_shows_the_line_that_says_so(self):
         """The line of its last run, on the content of now; never a short one, nor the one of a test that passed."""
         self.price(12)
@@ -663,6 +678,16 @@ class Runners(unittest.TestCase):
             files = ['tool:node'] if old[0].startswith('tool:') else ['web/a.ts']
             with self.subTest(old=old, given=given):
                 said = tests_of.runner_wrong(['/w/a'], given, files, old)
+                self.assertEqual(bool(said), bool(why))
+                self.assertIn(why, said)
+
+    def test_a_guessed_command_needs_the_one_of_the_project(self):
+        """The line of its folder, never the same command again."""
+        guessed = ['tools/img/tests/test_export.py => python3 -m pytest tools/img/tests/test_export.py']
+        files = ['tools/img/tests/test_export.py']
+        for given, why in cases('a_guessed_command_needs_the_one_of_the_project'):
+            with self.subTest(given=given):
+                said = tests_of.runner_wrong(['/w/a'], given, files, (), guessed)
                 self.assertEqual(bool(said), bool(why))
                 self.assertIn(why, said)
 

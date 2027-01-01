@@ -242,15 +242,21 @@
     [["web => x {path}"], [". => y {path}"], "is the line that failed"]
   ],
   "it_is_found_from_the_tests_that_failed": [
-    [["N web npm ci"], ["tool:node"], ["tool:node => N {root}"]],
-    [["N web npm run lint"], ["tool:node"], ["tool:node => N {root}"]],
-    [["N web npm run build"], ["tool:node"], ["tool:node => N {root}"]],
-    [["x src/a.ts"], ["web/src/a.ts"], ["web/ => x {inside}"]],
-    [["N web npx jest src/a.ts"], ["api/src/a.ts"], ["api => N web npx jest {inside}"]],
-    [["z lib/a.ts"], ["lib/a.ts"], [". => z {path}"]],
-    [["python3 test_a.py"], [], []],
-    [["not in the list"], [], []],
-    [["N web npm ci", "python3 test_a.py"], ["tool:node"], ["tool:node => N {root}"]]
+    [["N web npm ci"], ["tool:node"], ["tool:node => N {root}"], []],
+    [["N web npm run lint"], ["tool:node"], ["tool:node => N {root}"], []],
+    [["N web npm run build"], ["tool:node"], ["tool:node => N {root}"], []],
+    [["x src/a.ts"], ["web/src/a.ts"], ["web/ => x {inside}"], []],
+    [["N web npx jest src/a.ts"], ["api/src/a.ts"], ["api => N web npx jest {inside}"], []],
+    [["z lib/a.ts"], ["lib/a.ts"], [". => z {path}"], []],
+    [["python3 test_a.py"], ["test_a.py"], [], ["test_a.py => python3 test_a.py"]],
+    [["not in the list"], [], [], []],
+    [["N web npm ci", "python3 test_a.py"], ["tool:node", "test_a.py"], ["tool:node => N {root}"], ["test_a.py => python3 test_a.py"]]
+  ],
+  "a_guessed_command_needs_the_one_of_the_project": [
+    [["tools/img => python3 -m pytest {path}"], "is the command that failed"],
+    [["tools => python3 -m pytest {path}"], "is the command that failed"],
+    [["tools/img => bash tools/img/in-image.sh python -m pytest {path}"], ""],
+    [["web => x {path}"], "no line of these is for tools/img/tests/test_export.py"]
   ],
   "a_runner_of_the_whole_suite": [
     "web => npm test",
@@ -430,7 +436,13 @@
     [["Test run for /w/Billing.Tests.dll", "[xUnit.net 00:00:00.36]     Billing.Tests.PriceTests.OfOne [FAIL]", "Expected: 10"],
       "[xUnit.net 00:00:00.36]     Billing.Tests.PriceTests.OfOne [FAIL] | Expected: 10"],
     [["npm error could not determine executable to run"],
-      "The dependencies of the project may not be installed in this clone: install them before touching the code | npm error could not determine executable to run"],
+      "The dependencies of the project may not be installed in this clone: install them, or, when the project runs its tests elsewhere (its image, its script), runner-wrong with its command, before touching the code | npm error could not determine executable to run"],
+    [["Traceback (most recent call last):", "ModuleNotFoundError: No module named 'numpy'"],
+      "A module, a package or a program is missing where the test ran: it may be the environment, not the code. When the project runs its tests elsewhere (its image, its script), runner-wrong with its command, before touching the code; the test still failed | ModuleNotFoundError: No module named 'numpy'"],
+    [["/usr/bin/python3: No module named pytest"],
+      "A module, a package or a program is missing where the test ran: it may be the environment, not the code. When the project runs its tests elsewhere (its image, its script), runner-wrong with its command, before touching the code; the test still failed | /usr/bin/python3: No module named pytest"],
+    [["tools/run.sh: line 3: godot: command not found"],
+      "A module, a package or a program is missing where the test ran: it may be the environment, not the code. When the project runs its tests elsewhere (its image, its script), runner-wrong with its command, before touching the code; the test still failed | tools/run.sh: line 3: godot: command not found"],
     [["Error: Cannot find module './price'"], "Error: Cannot find module './price'"]
   ],
   "a_build_that_writes": [

@@ -592,14 +592,17 @@ class WrongLine(Workspace):
         self.listed({**steps, **{test: {'path': path} for test, path in files.items()}})
 
     def test_it_is_found_from_the_tests_that_failed(self):
-        """Of a tool and of a folder; with a test no line made, it is the code."""
-        for failures, names, lines in cases('it_is_found_from_the_tests_that_failed'):
+        """Of a tool and of a folder, and the file of a test whose command the flows guessed; with a test that is not
+        in the list, it is the code."""
+        for failures, names, lines, guessed in cases('it_is_found_from_the_tests_that_failed'):
             run = {'data': {'clones': [self.clone], 'failures': failures}}
             for actions in (request_actions, merge_actions):
                 with self.subTest(failures=failures):
                     self.assertEqual(bool(actions.PROOFS['runner-failed'](self.side, run)), not names)
                     found = actions.ACTS['find-wrong-line'](self.side, run)['data']
-                    self.assertEqual((found['no_runner'], found['wrong_line']), (names, lines))
+                    self.assertEqual(
+                        (found['no_runner'], found['wrong_line'], found['guessed']), (names, lines, guessed)
+                    )
 
     def test_the_new_line_takes_its_place(self):
         """The folder written another way is the same one, and what the project says is as it was."""
@@ -628,6 +631,30 @@ class WrongLine(Workspace):
             self.assertEqual(states['save-runner']['results'], {'saved': 'list-tests'})
             again = 'commit' if name == 'request' else 'find-work'
             self.assertLessEqual({'fix', 'find-wrong-line'}, set(states[again]['resets']))
+
+    def test_the_person_may_give_the_command(self):
+        """At ask-person, a command for a test that failed is kept as its line, and the tests run again; with no test
+        failed or waiting for one, the answer is for the step before."""
+        for name in ('request', 'merge'):
+            state = flow.load(os.path.join(HERE, '..', 'flows', f'{name}.json'))['states']['ask-person']
+            with self.subTest(flow=name):
+                self.assertEqual(state['results'], {'answered': '@back', 'runner': 'save-runner'})
+                self.assertEqual(
+                    (state['needs'], state['proof']), ({'runner': ['runner']}, {'runner': 'runner-answered'})
+                )
+        guessed = ['test_a.py => python3 test_a.py']
+        for data, refused in (
+            ({'runner': '. => N run {path}'}, True),
+            ({'runner': '. => N run {path}', 'failures': ['python3 test_a.py']}, False),
+            ({'runner': '. => N run {path}', 'no_runner': ['test_a.py'], 'guessed': guessed}, False),
+            ({'runner': '. => python3 {path}', 'no_runner': ['test_a.py'], 'guessed': guessed}, True),
+            ({'runner': '. => N run {path} && true', 'failures': ['python3 test_a.py']}, True),
+            ({'runner': '. => python3 {path}', 'failures': ['python3 test_a.py']}, True),
+        ):
+            run = {'data': {'clones': [self.clone], **data}}
+            for actions in (request_actions, merge_actions):
+                with self.subTest(data=data):
+                    self.assertEqual(bool(actions.PROOFS['runner-answered'](self.side, run)), refused)
 
     def test_the_third_wrong_line_goes_elsewhere(self):
         """The count starts again at the commit of a request, and with each work of a merge."""

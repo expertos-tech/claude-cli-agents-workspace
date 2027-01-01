@@ -1,4 +1,5 @@
-"""How one test file of a project runs, when change-control only says "<the project test runner> <file>".
+"""How one test file of a project runs, by the line of its folder: over the command change-control guesses for it,
+whatever its kind, and for a file it only says "<the project test runner> <file>" of.
 
 A runner is one line, "<folder> => <command>": the folder of the repository whose tests it runs ("." is all of it), and
 a command with {path} (the file, from the top of the repository), {inside} (from that folder) or {name} (with no folder

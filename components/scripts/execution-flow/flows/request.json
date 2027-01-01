@@ -223,16 +223,16 @@
     },
     "find-runner": {
       "who": "ai",
-      "do": "Nothing says how one test file of this project runs (no_runner). Read its README, its package file and its scripts, and give the command that runs ONE test file, as runner: \"<folder> => <command>\". folder: the one that holds those tests, or . for all of it. The command runs from the top of the repository and has {path} (the file from the top), {inside} (from that folder) or {name} (no folder, no extension). It runs with no shell: no $PWD, $(id -u), ~/ nor &&; a folder is ./{root}. Never the one of the whole suite. It is asked once for each project. A name as tool:node or tool:dotnet asks how the project runs that tool, as runner: \"tool:node => <what comes before npm, npx or node>\", from the top of the repository, with {root} for the folder of the package: its own script or container, as its README says (bash scripts/node.sh --dir {root}); env -C {root} when it runs on the machine itself. Several lines: one --set of the same name for each line, or one value with a line each. With wrong_line, that line of the project failed (message): give another command for the same folder or tool, which takes its place, and say both in your last reply.",
+      "do": "Nothing says how one test file of this project runs (no_runner). Read its README, its package file and its scripts, and give the command that runs ONE test file, as runner: \"<folder> => <command>\". folder: the one that holds those tests, or . for all of it. The command runs from the top of the repository and has {path} (the file from the top), {inside} (from that folder) or {name} (no folder, no extension). It runs with no shell: no $PWD, $(id -u), ~/ nor &&; a folder is ./{root}. Never the one of the whole suite. It is asked once for each project. A name as tool:node or tool:dotnet asks how the project runs that tool, as runner: \"tool:node => <what comes before npm, npx or node>\", from the top of the repository, with {root} for the folder of the package: its own script or container, as its README says (bash scripts/node.sh --dir {root}); env -C {root} when it runs on the machine itself. Several lines: one --set of the same name for each line, or one value with a line each. With wrong_line, that line of the project failed (message): give another command for the same folder or tool, which takes its place, and say both in your last reply. With guessed, no line held the file and the command the flows guessed for it failed (message): give the command the project runs it with (its image, its script), as the line of its folder, never that same command.",
       "results": { "found": "save-runner", "need-person": "ask-person" },
       "needs": { "found": ["runner"] },
       "proof": { "found": "runner-valid" }
     },
     "find-wrong-line": {
       "who": "program",
-      "do": "Find the lines that say how the project runs its tests and tools and made the tests that failed.",
+      "do": "Find the lines that say how the project runs its tests and tools and made the tests that failed, and the tests that failed by a command the flows guessed: each needs a line of the project.",
       "results": { "found": "find-runner" },
-      "saves": ["no_runner", "wrong_line"],
+      "saves": ["no_runner", "wrong_line", "guessed"],
       "maxVisits": 2,
       "over": "stuck"
     },
@@ -240,7 +240,7 @@
       "who": "program",
       "do": "Keep it for this project.",
       "results": { "saved": "list-tests" },
-      "clears": ["runner", "no_runner", "wrong_line", "failures", "message"],
+      "clears": ["runner", "no_runner", "wrong_line", "guessed", "failures", "message"],
       "resets": ["fix"]
     },
     "choose-tests": {
@@ -322,7 +322,7 @@
     },
     "fix": {
       "who": "ai",
-      "do": "Read the code of the failure, then fix it. A test file you take away: say it in your last reply. Message says why it failed, and names its log. Neither the code nor anything you can change here makes it, as the flow itself that failed or a service that is down: leave, with why, and nothing changed in the project. It was a protection (a hook, a guard, a permission) and not the code: barred, with the tests and the line that says so. It was the line that says how the project runs its tests or a tool (tool:node, a folder), and not the code: runner-wrong; you give another one, and the tests run again.",
+      "do": "Read the code of the failure, then fix it. A test file you take away: say it in your last reply. Message says why it failed, and names its log. Neither the code nor anything you can change here makes it, as the flow itself that failed or a service that is down: leave, with why, and nothing changed in the project. It was a protection (a hook, a guard, a permission) and not the code: barred, with the tests and the line that says so. It was the line that says how the project runs its tests or a tool (tool:node, a folder), or the command the flows guessed for a test (a module, a package or a program missing, where the project runs it elsewhere), and not the code: runner-wrong; you give the one of the project, and the tests run again.",
       "allows": { "write-clone": null },
       "results": {
         "fixed": "find-failed",
@@ -519,8 +519,10 @@
     },
     "ask-person": {
       "who": "person",
-      "do": "Ask what holds the work, with a recommendation.",
-      "results": { "answered": "@back" }
+      "do": "Ask what holds the work, with a recommendation. The person answers with how a test runs (a command, a script, an image): runner, as find-runner says it, \"<folder> => <command>\" with {path}, {inside} or {name} (several lines: one --set of the same name for each line, or one value with a line each); it is kept for the project, and the tests run again by it.",
+      "results": { "answered": "@back", "runner": "save-runner" },
+      "needs": { "runner": ["runner"] },
+      "proof": { "runner": "runner-answered" }
     },
     "say-refused": {
       "who": "ai",

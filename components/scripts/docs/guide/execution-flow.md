@@ -97,12 +97,15 @@ bash scripts/flow.sh done <token> delivered --set delivered="acme-ui in the feed
 ```
 
 Several lines of one name (`asked`, `proofs`, `runner`, `answers`, `delivered`) come as above, or in one value with a line
-each. When a test fails for the line that says how the project runs, and not for the code, the correction says so and
-another line takes its place; the tests run again by it:
+each. When a test fails for the line that says how the project runs, or for the command the flows guessed for it (a
+module missing where the project runs it in its own image), and not for the code, the correction says so and the line
+of the project takes its place; the tests run again by it. The person may give that command too, at `ask-person`, with
+`runner`:
 
 ```sh
 bash scripts/flow.sh done <token> runner-wrong
 bash scripts/flow.sh done <token> found --set runner="tool:node => bash scripts/node.sh --dir {root}"
+bash scripts/flow.sh done <token> runner --set runner="tools/img => bash tools/img/in-image.sh python -m pytest {path}"
 ```
 
 A file left not committed in a clone holds the start of a step and of a merge: the flow names it at `settle-clone`, where
