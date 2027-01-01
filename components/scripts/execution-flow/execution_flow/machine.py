@@ -260,7 +260,8 @@ class Machine:
         if over:
             run['limited'] = over
         run['visits'][name] = run['visits'].get(name, 0) + 1
-        if flows.BACK in states[name].get('results', {}).values():
+        # from one step that goes back to another (the wait after a question), the way back stays the one of the first
+        if flows.goes_back(states[name]) and not (run.get('back') and flows.goes_back(states.get(before, {}))):
             run['back'] = before
         run['step'] += 1
         run['broken'] = 0

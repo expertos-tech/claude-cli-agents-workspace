@@ -301,7 +301,7 @@ def save_asks(_side, run):
     """Keeps what was asked for, and goes on where the work was: a test asked for after the change runs at once."""
     kept = asks.kept(run)
     states = [past['state'] for past in run['history']]
-    came = next((one for one in reversed(states) if one not in ('name-asks', 'ask-person')), '')
+    came = next((one for one in reversed(states) if one not in ('name-asks', 'ask-person', 'wait-person')), '')
     if came in ('find-asks', 'implement'):
         return result('implement', **kept)
     if set(kept['asked_tests']) - set(run['data'].get('asked_tests', [])):

@@ -519,8 +519,13 @@
     },
     "ask-person": {
       "who": "person",
-      "do": "Ask what holds the work, with a recommendation.",
-      "results": { "answered": "@back" }
+      "do": "Ask what holds the work, with a recommendation. An answer that settles it: answered. One that asks to stop and wait for their next message (they will send the points one at a time, they will look first): wait; said before and still so: wait, with no question again.",
+      "results": { "answered": "@back", "wait": "wait-person" }
+    },
+    "wait-person": {
+      "who": "person",
+      "do": "The person asked you to wait: end your turn, with no call. Once their next message is here: resumed, and the step that asked goes on with it.",
+      "results": { "resumed": "@back" }
     },
     "say-refused": {
       "who": "ai",

@@ -200,6 +200,24 @@ class FreeText(Case):
         self.done('answered')
         self.at('implement')
 
+    def test_the_person_asks_to_wait_as_often_as_they_want(self):
+        """The turn ends there, and their next message goes to the step that asked, never to the question."""
+        self.start()
+        self.done('work')
+        self.done('named', 'words=fix-freight')
+        self.done('written', *DRAFT)
+        for _ in range(3):
+            self.at('implement')
+            self.done('need-person')
+            self.done('wait')
+            self.at('wait-person')
+            self.assertTrue(self.now['mayEndTurn'])
+            self.done('resumed')
+        self.at('implement')
+        self.done('need-person')
+        self.done('answered')
+        self.at('implement')
+
 
 class Token(Case):
     def test_any_token_of_a_run_names_it(self):
