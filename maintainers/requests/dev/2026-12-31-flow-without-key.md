@@ -247,6 +247,9 @@ Done in one stage by `/caw-request`, as a loose request born in `doing` on `fix/
 - `fa27083a` what the return review found left of the first one: the merge dropped, in silence, a test asked for by a
   command no pattern knows (`npm run e2e`). It lists now every one the flow kept, and what could not run, or brings more
   than a test, is refused every time as it is named, never filtered later.
+- `a1e1d093` what the second return review found: one wrong line of that answer hid the next one, so a name with no
+  clone could still be kept and hold a merge. Every line is judged at once, and the merge takes such a name for each
+  clone where it can run. The common commands of a suite (`go test ./...`, `dotnet test -c Release`) are taken.
 
 Decisions: target `both`, no rule specific to the maintenance (the owner, through `/caw-question`). AD-3 of the draft
 (raw commit and test denied forever) overridden: the same rule of two applies to them, since a denial with no end is the
@@ -263,15 +266,16 @@ Criteria:
 - AC-12: proven by the cases of `run ... commit` in `test_workspace.py` (a message out of the format and `--no-verify`
   refused); the deny rules of secret files, the gate and the commit hooks unchanged (read).
 - AC-14: the modules of the component pass; `dead-ends.py` `lines`, `left` and `loose` passed in throwaway workspaces of
-  `build-workspace.sh`, by hand (not in the execution record); the texts read.
+  `build-workspace.sh`, by hand (not in the execution record), and again with `record` on `a1e1d093`; the texts read.
 
 The `qa` of the merge read the tests against the rules: no BLOCKER, ten rules with a change of the code no test would
 see. Each has its test now, and eight of those changes, made in a copy, each fail the test of its rule. The `reviewer` found
 three blockers and one comment to correct, all fixed in `32926239`; the return review found one of them open for some
-commands, fixed in `fa27083a`. Each fix has a test that fails without it.
+commands, fixed in `fa27083a`, and the second one another way into it, fixed in `a1e1d093`. Each fix has a test that
+fails without it.
 
 Tests seen, at level 3 through the execution record: `test_machine`, `test_outside`, `test_workspace` and `test_asks` of
-`test-execution-flow.sh` on the content of `fa27083a`; the one case of `test_tests` that changed on `32926239`; the
+`test-execution-flow.sh` on the content of `a1e1d093`; the one case of `test_tests` that changed on `32926239`; the
 whole `test_tests` and `test_flow_command.py` on `29c85748`, their code unchanged since; all passed. Lint: ruff check and
 format of the changed Python, shellcheck and markdownlint of the changed shell and Markdown, passed in the stage. The
 validations of the merge: the closing board of `/caw-merge`.
