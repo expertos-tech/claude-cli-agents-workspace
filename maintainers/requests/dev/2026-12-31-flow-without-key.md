@@ -235,6 +235,12 @@ Done in one stage by `/caw-request`, as a loose request born in `doing` on `fix/
 - `646051c8`, `29c85748` the changelogs: the group "A flow that never stops the work (minor)" in both; the second commit
   puts back old lines the first had rewrapped.
 - `0ff3592d` the tests the `qa` of the merge found missing: the rules below were built and not protected.
+- `32926239` the three blockers of the review of the merge. A test the person asked for that no changed file leads to was
+  never listed again by `/merge` (BR-16, BR-17): it is now, and the gate asks for it, when its flow went outside or did
+  not end. A step done by hand gave its one clone as a text, which the next step read letter by letter (BR-6): the flow
+  file names what is a list (`lists`). `--goto start-over`, twice, discarded the work and its remote branch with nobody
+  asked (BR-10): no jump leads to a step only the person asks for (`onlyAsked`: also a request dropped, a delivery given
+  up, the networks of Docker corrected).
 
 Decisions: target `both`, no rule specific to the maintenance (the owner, through `/caw-question`). AD-3 of the draft
 (raw commit and test denied forever) overridden: the same rule of two applies to them, since a denial with no end is the
@@ -254,11 +260,12 @@ Criteria:
   `build-workspace.sh`, by hand (not in the execution record); the texts read.
 
 The `qa` of the merge read the tests against the rules: no BLOCKER, ten rules with a change of the code no test would
-see. Each has its test now, and eight of those changes, made in a copy, each fail the test of its rule.
+see. Each has its test now, and eight of those changes, made in a copy, each fail the test of its rule. The `reviewer` found
+three blockers and one comment to correct, all fixed in `32926239`, each with a test that fails without its fix.
 
-Tests seen, at level 3 through the execution record: `test-execution-flow.sh` `test_tests` and `test_asks` and
-`test_flow_command.py` on `29c85748`, and `test_machine`, `test_outside` and `test_workspace` on the content of `0ff3592d`,
-all passed. Lint: ruff check and
+Tests seen, at level 3 through the execution record: `test_machine`, `test_outside` and `test_workspace` of
+`test-execution-flow.sh` on the content of `32926239`, with the one case of `test_tests` that changed and `test_asks`;
+the whole `test_tests` and `test_flow_command.py` on `29c85748`, their code unchanged since; all passed. Lint: ruff check and
 format of the changed Python, shellcheck and markdownlint of the changed shell and Markdown, passed in the stage. The
 validations of the merge: the closing board of `/caw-merge`.
 
