@@ -18,8 +18,8 @@ Creates or syncs .claude/ (git-ignored) from rules/ and the custom layer (versio
                                 per line, inside projects/<repo>/ or custom/pocs/<poc>/ only, # and blank lines
                                 ignored, any other line skipped with a warning; and, in its permissions.allow, after
                                 the source's own and never twice, the core allow rules: edits in .work/clones/,
-                                .work/requests/ and custom/requests/, the flows (flow.sh, but its free, which is
-                                denied), execute-before-commit.sh, the record of a subagent (run-record.py), the
+                                .work/requests/ and custom/requests/, the flows (flow.sh),
+                                execute-before-commit.sh, the record of a subagent (run-record.py), the
                                 aiwp-cmds.sh commands open, status, push, up, down, index and record, exactly the three
                                 pilot-mode.sh commands of /pilot (show, set auto, set assisted), the rename of
                                 the session (scripts/session-rename.py) and the reads of the git flow
@@ -87,9 +87,9 @@ USAGE
 # aiwp-cmds.sh record prints the record of a work branch (its keys in the clone's git config); its write form
 # (key=value) is refused by guard-bash (RECORD_WRITE_REASON), so the allowed rule only reads.
 # flow.sh runs the flows of /request, /merge and /new-request: each step authorizes what it runs (the tests of its list,
-# the commit of the clone, the Docker copy of the work), with a token only the program gives; the gate of a merge still
-# needs the person's typed order, and free, the release of a flow, is denied in rules/agents/settings.json: only the
-# person runs it. A test runs the code of the work, as aiwp-cmds.sh run does. The drafts of .work/requests/ and the
+# the commit of the clone, the Docker copy of the work). What a step refuses twice runs outside the flow, with a note,
+# and only a test or a commit does; the gate of a merge still needs the person's typed order.
+# A test runs the code of the work, as aiwp-cmds.sh run does. The drafts of .work/requests/ and the
 # requests of custom/requests/ are written by the steps of those flows. run-record.py agent and agent-end only record a
 # subagent for the footer; execute-before-commit.sh only reads.
 core_allow=(

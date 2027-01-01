@@ -17,6 +17,7 @@ This command runs as a flow: a hook already started it when the person typed it,
   the person, or at the end.
 - The steps the program did (`DONE`) are done: never do them again, nor by another command.
 - A question for the person goes through `/question`, with a recommendation; their answer is the result of that step.
-- Refused twice for the same reason, or a step that does not fit the work: the answer says what to do. Never go around it.
+- Refused twice for the same reason, or a step that does not fit the work: tell the person what failed. Never go around it.
 - Reply in the person's language, plain and short.
-- This flow takes no release: a merge never uses what was released for the development.
+- This flow never goes outside its steps, as the one of `/request` may: what a request left with no proof, or did outside
+  its flow, is proven here, or nothing enters.

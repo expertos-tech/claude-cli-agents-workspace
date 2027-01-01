@@ -61,7 +61,7 @@ class FlowCommand(unittest.TestCase):
         self.assertIn('AIWP_COMPONENTS', done.stderr)
 
     def test_the_commands_of_the_program_itself(self):
-        """They ask for no token, so nobody calls them from here."""
+        """Only the program calls them, so nobody does from here."""
         self.component(self.root / 'scripts' / 'components')
         for name in ('_actions', '_test', '_prove', '_copy'):
             done = self.run_it(name, 'merge')
@@ -85,8 +85,9 @@ class FlowCommand(unittest.TestCase):
             ('UserPromptSubmit', '', 'prompt'),
         }
         self.assertEqual(found, want)
-        denied = {'Edit(/.work/flow/**)', 'Bash(bash scripts/flow.sh free)', 'Bash(bash scripts/flow.sh free *)'}
-        self.assertLessEqual(denied, set(settings['permissions']['deny']))
+        denied = set(settings['permissions']['deny'])
+        self.assertIn('Edit(/.work/flow/**)', denied)
+        self.assertEqual([rule for rule in denied if 'flow.sh' in rule], [])
 
     def test_the_help(self):
         """--help prints the usage and ends well; with no command it is a usage error."""

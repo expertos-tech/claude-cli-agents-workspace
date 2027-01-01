@@ -6,24 +6,27 @@
 # Usage: scripts/flow.sh <command> [args]
 #   start <skill> -- <what the person typed after it>   the first step of a flow
 #   done <token> <result> [--set <name>=<value>]...     the result of a step: the next one
+#   done <token> --goto <step>                          another step, when no result leads where the work is
 #   where [<token>]                                     the current step again, after the context was lost
 #   again <token>                                       a step of the program that failed, once more
 #   prove <token> | test <token> "<test>" | copy <token> | diff <token> [<path>]... | run <token> commit -- <command>
-#                                                       what a step authorizes, and nothing else
-#   ask <token>|all "<what is wrong>"                   asks the person to release a flow that is wrong
-#   free [--all | --lock]                               the person's answer, only in a terminal of their own
+#                                                       what a step authorizes
 #   hook prompt|session|stop|write|bash                 the hooks of rules/agents/settings.json
+#
+# The flow is tried first and never stops the work: what a step refuses is refused once, and the same again goes on
+# outside the flow, with a note of it; a step of the program that failed twice is done by the session. The flow of /merge
+# has no way outside. <token> names the flow: any one it gave will do.
 #
 # Environment: AIWP_COMPONENTS, the folder of the components, used where the workspace holds none of its own in
 # scripts/components/ (the repository of the product).
-# What it keeps: .work/flow/ (the steps of each flow, what each test last did, the releases).
+# What it keeps: .work/flow/ (the steps of each flow, what each test last did, what was done outside them).
 #
 # Examples:
 #   bash scripts/flow.sh start request -- add-export
 #   bash scripts/flow.sh where
 #
 # Exit: 0 done; 2 a usage error, or components that cannot be found; 3 refused, not valid at this step; 4 the program
-# failed at its step (again). A hook never fails: with no components it says nothing.
+# failed at its step (again; the second time, do it by hand). A hook never fails: with no components it says nothing.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -38,7 +41,7 @@ case "${1:-}" in
     exit 0
     ;;
   _*)
-    # they take no token: only the program calls them, by itself, after it checked the one of the step
+    # only the program calls them, by itself, after it checked the step
     echo "refused: $1 is of the program itself; bash scripts/flow.sh where says the step and its call" >&2
     exit 3
     ;;

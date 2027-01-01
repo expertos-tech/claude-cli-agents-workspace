@@ -20,5 +20,12 @@ This command runs as a flow: a hook already started it when the person typed it,
   the person, or at the end.
 - The steps the program did (`DONE`) are done: never do them again, nor by another command.
 - A question for the person goes through `/question`, with a recommendation; their answer is the result of that step.
-- Refused twice for the same reason, or a step that does not fit the work: the answer says what to do. Never go around it.
+- The flow is always tried first, and it never stops the work. Refused: do what the answer says. Refused again for the
+  same reason, or a step that does not fit the work: the same call again goes on outside the flow, `done <token> --goto
+  <step>` leads to another step, and a step of the program that failed twice is yours to do. When not even that works, do
+  the step by the commands of the workspace. Then come back: `bash scripts/flow.sh where`, and go on from there. No key
+  and no person is needed for it, and the flow keeps a note of each one.
+- Never ask the person whether to go on, nor to run a command for you, while there is work you can do: they decide what a
+  step of theirs asks, and the rest at `/merge`. Say in your last reply, and in the record of the work, each line of
+  `OUTSIDE THE FLOW`: what was done outside, and what is left with no proof.
 - Reply in the person's language, plain and short.

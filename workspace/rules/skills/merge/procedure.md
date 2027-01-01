@@ -2,7 +2,7 @@
 
 What each step of `/merge` does, for whoever does it by hand. `/merge` runs as a flow (`SKILL.md`, beside this file): the
 program says each step, does what needs no decision, and wins where this text differs. Read this file only where
-a rule names a section of it: a merge takes no release (`bash scripts/flow.sh --help`), so it is never done by hand here.
+a rule names a section of it: a merge never goes outside its flow (`bash scripts/flow.sh --help`), so it is never done by hand here.
 `$ARGUMENTS` below is what was typed after the command.
 
 Reply in the language of the conversation. This is the only way into `projects/` (`rules/git.md` "Gate"), and it runs only on the person's order: the `UserPromptSubmit` hook records each `/merge` the person types, with the clones the session has ready then, and `gate --merge` refuses with no record from this session, a clone that order does not cover and one already merged under it (`bash scripts/aiwp-cmds.sh gate --help`). `/merge` takes no parameter: typed with any argument, the gate refuses its phase 2; say so and ask the person to type `/merge` alone. Never ask the person to let you run it; at the end of a task, offer it as a way out (`rules/git.md` "Waves"). The request lifecycle is `rules/git.md` "Requests".

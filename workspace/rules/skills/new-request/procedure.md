@@ -1,8 +1,8 @@
 # The procedure of /new-request, in full
 
 What each step of `/new-request` does, for whoever does it by hand. `/new-request` runs as a flow (`SKILL.md`, beside this file): the
-program says each step, does what needs no decision, and wins where this text differs. Read this file only when the
-person released the flow and it no longer says the steps, or where a rule names a section of it.
+program says each step, does what needs no decision, and wins where this text differs. Read this file only for a step
+the flow could not do, which goes on by hand and then comes back to it, or where a rule names a section of it.
 `$ARGUMENTS` below is what was typed after the command.
 
 Arguments: `$ARGUMENTS`. Starting with `--status`: "Status" below, and nothing else. Otherwise the user's ideas as free text, the path of a file holding them, or a plan of `/draft-prompt` (`custom/plans/planning/<file>`, or its name: `bash scripts/aiwp-cmds.sh index show plan:<name>` gives its path; `.work/clones/<work>/custom/plans/planning/<file>` for one not merged yet); a plan is never required. Empty: ask for the ideas in one line and stop.

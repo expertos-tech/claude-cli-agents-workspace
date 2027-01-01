@@ -30,8 +30,6 @@
       "Edit(/.history/merge-orders/**)",
       "Edit(/.work/cache/**)",
       "Edit(/.work/flow/**)",
-      "Bash(bash scripts/flow.sh free)",
-      "Bash(bash scripts/flow.sh free *)",
       "Edit(/logs/usage/**)",
       "Read(/custom/env/**)",
       "Edit(/custom/env/**)",
