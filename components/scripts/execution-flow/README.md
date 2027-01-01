@@ -162,11 +162,11 @@ it never holds the work.
 - A runner is asked once of the session the same way, checked to name one file and never the suite, and to need no
   shell, since it runs with none (`shell` in `config.json`): `$PWD`, `$(id -u)`, `~/` and `&&` are refused with how to
   write them. One that is wrong all the same shows when a test fails: `runner-wrong` at the correction, taken when a
-  line of the project made that test, or the flows guessed its command, asks for another command of the same folder or
-  tool, or for the line of the folder of the test in place of the guess (never that same command), and the tests run
-  again. A failure that says a module, a package or a program is missing (`hints` in `config.json`) is named as
-  possibly of the environment, pointing to `runner-wrong`: it still counts as failed. The person may give the command
-  at `ask-person`, as `runner`: it is kept as the line, and the tests run again by it.
+  line of the project made that test, or the flows guessed its command, asks for the command the project runs it with.
+  The line given has to change how at least one test that failed runs; the others may have failed for the code, and
+  are left. The tests run again by it. A failure that says a module, a package or a program is missing (`hints` in
+  `config.json`) is named as possibly of the environment, pointing to `runner-wrong`: it still counts as failed. The
+  person may give the command at `ask-person`, as `runner`: it is kept as the line, and the tests run again by it.
 - Where a step takes several lines `<x> => <y>` (`proofs`, `runner`, `answers`, `asked`, `delivered`), the same `--set`
   comes once for each line, or one value holds a line each.
 - A failure of the flow itself (a file it cannot write) says so, and is never one to correct in the project.

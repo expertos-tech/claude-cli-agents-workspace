@@ -66,7 +66,6 @@ from execution_flow.ledger import BUILD, Ledger, content_of  # noqa: E402
 
 LISTS = section('tests')
 NONE = ([], set(), [], [])
-GO = 'go test ./'  # as change-control guesses it: every test of a folder
 
 
 class Failed(Exception):
@@ -100,44 +99,36 @@ def of_change_control(options):
     return base, runners, tree.Tree(options.repo, None)
 
 
-def of_the_project(options, runners, changed):
-    """by(test, path): [(test, path)], the line of the project in place of the command change-control guessed for each
-    test file a line holds, whatever its kind. One guess may run many files (go test ./<folder>, the runner of a
-    package): each of them gets its own line, so none is lost, and the guess stays only for those no line holds. That
-    runner itself is one of them only when it changed, or runs no other."""
-    if not runners:
-        return lambda test, path: [(test, path)]
-    base, guess, now = of_change_control(options)
-    tests = functools.cache(lambda: base.test_files(now))
-    command = functools.cache(lambda path: guess.test_command(now, path))
-
-    def files_of(test, path):
-        """The test files a guessed command runs; [] when it is no guess for a test file."""
-        if test.startswith(GO):
-            folder = '' if test == f'{GO}.' else test[len(GO) :]
-            return [one for one in tests() if os.path.dirname(one) == folder and command(one) == test]
-        if not test.startswith('bash '):
-            return [path] if path in tests() and command(path) == test else []
-        script = test[len('bash ') :].split(' --only ')[0]
-        folder = os.path.dirname(script)
-        under = [one for one in tests() if not folder or one.startswith(folder + '/')]
-        found = [one for one in under if command(one) == test or command(one).startswith(f'{test} --only ')]
-        others = [one for one in found if one != script]
-        return others if others and script not in changed else found
-
-    def by(test, path):
-        """The tests and their files, as the project runs them."""
-        files = files_of(test, path)
-        held = [one for one in files if test_runners.nearest(one, runners)]
-        rest = [(test, path)] if len(held) < len(files) or not files else []
-        return [*((test_runners.UNKNOWN + one, one) for one in held), *rest]
-
-    return by
+def of_the_project(report, lines):
+    """The tests of change-control, {test: reasons}, each file a runner line holds in the place of the command it
+    guessed, with its own reasons: one command may run many files. The command stays for the files no line holds, and
+    for what is of no file."""
+    tests, held, others = {test: [*reasons] for test, reasons in report['tests'].items()}, {}, {}
+    for path, one in report['test_files'].items():
+        command = one['command'] if one['command'] in tests else one['command'].split(' --only ')[0]  # one folded
+        if test_runners.nearest(path, lines):
+            held.setdefault(command, {})[test_runners.UNKNOWN + path] = one['reasons']
+        else:
+            others.setdefault(command, set()).update(one['reasons'])
+    for command, mine in held.items():
+        of_files = {reason for reasons in mine.values() for reason in reasons} - others.get(command, set())
+        left = [reason for reason in tests.pop(command) if reason not in of_files]
+        tests.update({**({command: left} if left else {}), **mine})
+    return tests
 
 
-def tests_of_callers(options, report, changes, files):
+def command_for(options, lines):
+    """how(path): the command of a test file: by the line of the project that holds it, as command_of reads it, else
+    the one change-control guesses."""
+    _base, runners, now = of_change_control(options)
+    return lambda path: (
+        test_runners.UNKNOWN + path if test_runners.nearest(path, lines) else runners.test_command(now, path)
+    )
+
+
+def tests_of_callers(options, report, changes, files, how):
     """The tests of the code that calls what changed, which change-control names and does not list: ({test: (its path,
-    the paths it is for, why)}, the callers with no test)."""
+    the paths it is for, why)}, the callers with no test). how: command_for()."""
     callers = selection.callers(report['dependents'], changes)
     if not callers:
         return {}, []
@@ -148,7 +139,7 @@ def tests_of_callers(options, report, changes, files):
         tests = [test for test in tests if not selection.own_subject(test, caller, files)]
         for test in tests:
             why = f'{caller}, which calls {", ".join(called)}'
-            found.setdefault(runners.test_command(now, test), (test, [caller, *called], why))
+            found.setdefault(how(test), (test, [caller, *called], why))
         if not tests:
             bare.append(caller)
     return found, bare
@@ -159,11 +150,11 @@ def holding(repo, pattern):
     return git(repo, 'grep', '-lIE', '--untracked', '-e', pattern).splitlines()
 
 
-def tests_of_config(options, config, changed, files):
+def tests_of_config(options, config, changed, files, how):
     """The tests the languages and the project give to what changed: ({test: (its path, the paths it is for, why)},
     the changed files they are for, the tests of the project that are not there). The one of a folder is a rule of all
-    of it: no proof of each file, unless it is given them, {files}."""
-    _base, runners, now = of_change_control(options)
+    of it: no proof of each file, unless it is given them, {files}. how: command_for()."""
+    now = of_change_control(options)[2]
     found, proven, gone = {}, set(), []
 
     def add(test, path, paths, why):
@@ -174,26 +165,26 @@ def tests_of_config(options, config, changed, files):
 
     for path in changed:
         for test in tests_config.by_language(path, config, files):
-            add(runners.test_command(now, test), test, [path], f'{path}, by its name')
+            add(how(test), test, [path], f'{path}, by its name')
             proven.add(path)
         for where, test in tests_config.by_project(path, config):
             if ' ' in test:
                 mine = [one for one in changed if (where, test) in tests_config.by_project(one, config)]
                 add(test.replace('{files}', shlex.join(mine)), '', mine, where)
             elif test in files:
-                add(runners.test_command(now, test), test, [where], where)
+                add(how(test), test, [where], where)
             else:
                 gone.append(f'{where}: {test}')
                 continue
             if not where.endswith('/') or '{files}' in test:
                 proven.add(path)
         for test in tests_config.by_holes(path, functools.partial(holding, options.repo), now.read):
-            add(runners.test_command(now, test), test, [path], f'{path}, by a name it puts together')
+            add(how(test), test, [path], f'{path}, by a name it puts together')
             proven.add(path)
         if path in proven:
             continue
         for test in tests_config.by_use(path, config, files, functools.partial(holding, options.repo), now.read):
-            add(runners.test_command(now, test), test, [path], f'{path}, which it uses')
+            add(how(test), test, [path], f'{path}, which it uses')
             proven.add(path)
     for language in config['languages']:
         mine = [path for path in changed if tests_config.language_of(path, config) is language]
@@ -203,16 +194,15 @@ def tests_of_config(options, config, changed, files):
     return found, proven, sorted(set(gone))
 
 
-def tests_asked(options):
+def tests_asked(options, how):
     """The tests the person asked for: {test: (its path, what it is for, why)}. Each one is for all of the repository:
-    it runs again when anything changed, since nobody said what it reads."""
-    _base, runners, now = of_change_control(options)
+    it runs again when anything changed, since nobody said what it reads. how: command_for()."""
     found = {}
     for asked in options.asked:
         path = '' if ' ' in asked else os.path.normpath(asked)
         if path and not os.path.isfile(os.path.join(options.repo, path)):
             raise Failed(f'{asked}: the test asked for is not there')
-        found[runners.test_command(now, path) if path else asked] = (path, ['.'], 'asked for')
+        found[how(path) if path else asked] = (path, ['.'], 'asked for')
     return found
 
 
@@ -244,12 +234,12 @@ def choose(options):
     run, skip, no_runner, tools, tests_of, gone_past = [], [], [], set(), {}, {}
     known = projects.Projects(config, options.repo, files, of_change_control(options)[2].read)
     runners = [test_runners.parse(f'{folder} => {command}') for folder, command in config['runners'].items()]
-    called, bare = tests_of_callers(options, report, changes, files)
-    given, proven, gone = tests_of_config(options, config, changed, files)
-    asked = tests_asked(options) if options.asked else {}
-    by_the_project = of_the_project(options, runners, changed)
-    for test in sorted({*report['tests'], *called, *given, *asked}):
-        path, reasons = selection.path_of(test, options.repo), report['tests'].get(test, [])
+    how, named_by = command_for(options, runners), of_the_project(report, runners)
+    called, bare = tests_of_callers(options, report, changes, files, how)
+    given, proven, gone = tests_of_config(options, config, changed, files, how)
+    asked = tests_asked(options, how) if options.asked else {}
+    for test in sorted({*named_by, *called, *given, *asked}):
+        path, reasons = selection.path_of(test, options.repo), named_by.get(test, [])
         kept, left = selection.judge(reasons, changes, path, files)
         why = ', '.join(f'{name} ({commit_of(options.repo, name)})' for name in kept)
         proven |= selection.named_in(reasons, changes) & set(kept)
@@ -264,47 +254,39 @@ def choose(options):
             path, more, by = asked[test]
             kept, why = [*kept, *more], f'{why}, {by}'.strip(', ')
         if not kept:
-            skip.append({'test': test, 'why': '; '.join(left)})
+            skip.append({'test': test_runners.command_of(test, runners) or test, 'why': '; '.join(left)})
             continue
-        for one, its_path in by_the_project(test, path):  # each file of a command the project runs its own way
-            named, test, tool, path = one, test_runners.command_of(one, runners), '', its_path
-            if test is None:
-                of_kind, missing = known.test(named[len(test_runners.UNKNOWN) :])
-                tools |= missing
-                if not of_kind:
-                    no_runner += [] if missing else [path]
-                    continue
-                test, tool = of_kind[0]['test'], of_kind[0]['tool']
-            paths = sorted({*kept, path} - {''})
-            same = next((item for item in run if item['test'] == test), None)
-            if same:  # two guesses may run one file: it runs once, for what both are for
-                same['paths'] = sorted({*same['paths'], *paths})
+        named, test, tool = test, test_runners.command_of(test, runners), ''
+        if test is None:
+            of_kind, missing = known.test(named[len(test_runners.UNKNOWN) :])
+            tools |= missing
+            if not of_kind:
+                no_runner += [] if missing else [path]
                 continue
-            for source in {*paths} & {*changed} if path else ():
-                (gone_past if test in options.without else tests_of).setdefault(source, set()).add(path)
-            held = ledger.holding(test, paths, now)
-            if held:
-                with_what = f' ({held["arguments"]})' if held['arguments'] else ''
-                skip.append(
-                    {
-                        'test': test,
-                        'proven': True,
-                        'why': f'passed on this content at {held["at"]}, {held["commit"]}{with_what}',
-                    }
-                )
-                continue
-            item = {
-                'test': test,
-                'path': path,
-                'paths': paths,
-                'why': why,
-                'seconds': ledger.seconds(test),
-                'tool': tool,
-            }
-            # a suite that is all new changed whole, and one asked for is asked for whole: it runs whole
-            if path and not by_ask and changes.get(path) != 'A' and selection.is_suite(options.repo, path):
-                item['suite'] = [name for name in kept if any_of(LISTS['files']).search(os.path.basename(name))]
-            run.append(item)
+            test, tool = of_kind[0]['test'], of_kind[0]['tool']
+        paths = sorted({*kept, path} - {''})
+        for source in {*paths} & {*changed} if path else ():
+            (gone_past if test in options.without else tests_of).setdefault(source, set()).add(path)
+        held = ledger.holding(test, paths, now)
+        if held:
+            with_what = f' ({held["arguments"]})' if held['arguments'] else ''
+            skip.append(
+                {
+                    'test': test,
+                    'proven': True,
+                    'why': f'passed on this content at {held["at"]}, {held["commit"]}{with_what}',
+                }
+            )
+            continue
+        item = {'test': test, 'path': path, 'paths': paths, 'why': why, 'seconds': ledger.seconds(test), 'tool': tool}
+        by_command = ((one, its['command']) for one, its in report['test_files'].items())
+        guessed = [one for one, command in by_command if test in (command, command.split(' --only ')[0])]
+        if guessed and not tool:  # the files one command runs, for who gives them another
+            item['files'] = guessed
+        # a suite that is all new changed whole, and one asked for is asked for whole: it runs whole
+        if path and not by_ask and changes.get(path) != 'A' and selection.is_suite(options.repo, path):
+            item['suite'] = [name for name in kept if any_of(LISTS['files']).search(os.path.basename(name))]
+        run.append(item)
     # a command that was asked for names no file: it needs what the projects of the top of the repository make
     top = [name for name in files if '/' not in name] if any(not path for path, _for, _why in asked.values()) else []
     before, missing = steps_before(known, ledger, [*changes], changes, run, now, top)

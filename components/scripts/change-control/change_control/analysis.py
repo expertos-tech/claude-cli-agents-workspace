@@ -35,6 +35,7 @@ def analyse(repo, args, config):
         'checks_ran': [],
         'checks_to_run': [],
         'tests': {},
+        'test_files': {},
         'write_a_test': [],
         'no_test': [],
         'dependents': [],
@@ -80,9 +81,13 @@ def analyse(repo, args, config):
             entries[change.path] = entry
             report['dependents'].append(entry)
     report['checks_to_run'] = lint_commands(changes, config)
+    by_file = {}
     report['tests'], report['write_a_test'], report['no_test'] = select_tests(
-        changes, new_tree, old_tree, config, entries
+        changes, new_tree, old_tree, config, entries, by_file
     )
+    report['test_files'] = {
+        test: {'command': command, 'reasons': sorted(reasons)} for test, (command, reasons) in sorted(by_file.items())
+    }
     report['broken'] = sorted(set(report['broken']))
     report['blocking'] = bool(report['broken'] or any(c[0] == 'FAIL' for c in report['checks_ran']))
     return report

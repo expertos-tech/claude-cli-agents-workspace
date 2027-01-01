@@ -13,7 +13,6 @@ from .several import PRINTED, many
 from .side import SideError, git, not_clean, quoted, said, slug_of, unsettled
 from .store import Store
 from .tests_of import (
-    answer_wrong,
     answers_of_now,
     answers_wrong,
     errors_of,
@@ -27,6 +26,7 @@ from .tests_of import (
     proofs_wrong,
     ran_and_failed,
     runner_wrong,
+    same_way,
     still_listed,
     waiting_for,
 )
@@ -662,18 +662,21 @@ def runner_failed(side, run):
     )
 
 
-def runner_valid(_side, run):
-    """The runner given runs one file, and holds every test with none."""
+def runner_valid(side, run):
+    """Each runner given runs one file. After a failure it gives a failed test another command; else the runners hold
+    every test with none."""
     data = run['data']
-    old = as_list(data.get('wrong_line', []))
-    guessed = as_list(data.get('guessed', []))
-    return runner_wrong(data['clones'], many(data['runner']), as_list(data['no_runner']), old, guessed)
+    lines, failures = many(data['runner']), as_list(data.get('failures', []))
+    if failures:
+        return same_way(side, data['clones'], lines, failures)
+    return runner_wrong(data['clones'], lines, as_list(data['no_runner']))
 
 
 def runner_answered(side, run):
-    """The command the person gave is another way to run a test that failed or waits for its line."""
-    data = run['data']
-    return answer_wrong(side, data['clones'], many(data['runner']), data)
+    """The person gave the command of a test that failed, or of one that waits for its runner."""
+    if run['data'].get('failures') or run['data'].get('no_runner'):
+        return runner_valid(side, run)
+    return 'no test failed and none waits for its runner: answered is the result'
 
 
 def proofs_valid(_side, run):

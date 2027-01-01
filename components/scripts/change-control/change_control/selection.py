@@ -49,13 +49,17 @@ def tests_by_stem(tests):
     return by_stem
 
 
-def recorder(chosen, tree, tests):
+def recorder(chosen, tree, tests, by_file=None):
     """The function add(test, reason) that records reason in chosen under the command of test: the command that runs
-    it when test is one of tests, else test itself, already a command."""
+    it when test is one of tests, else test itself, already a command. by_file, when given, gets each of tests chosen:
+    {test: (its command, its reasons)}, since one command may run many files."""
 
     def add(test, reason):
         """Record reason for the command of test."""
-        chosen.setdefault(test_command(tree, test) if test in tests else test, set()).add(reason)
+        command = test_command(tree, test) if test in tests else test
+        chosen.setdefault(command, set()).add(reason)
+        if by_file is not None and test in tests:
+            by_file.setdefault(test, (command, set()))[1].add(reason)
 
     return add
 
@@ -102,9 +106,10 @@ def tests_of_source(change, tree, tests, by_stem, scoped, wanted, add):
             add(test, f'its test by name: {path}')
         covered = True
     folder = posixpath.dirname(path)
-    if change.kind == 'go' and any(posixpath.dirname(t) == folder for t in tests):
-        add(f'go test ./{folder or "."}', f'its package tests: {path}')
-        covered = True
+    if change.kind == 'go':
+        for test in [t for t in tests if posixpath.dirname(t) == folder and t.endswith('.go')]:
+            add(test, f'its package tests: {path}')
+            covered = True
     return covered
 
 
@@ -224,12 +229,13 @@ def not_run(skipped, tree, chosen):
     return [f'{t}: it names {", ".join(sorted(n))}, but no changed section' for t, n in sorted(skipped.items())]
 
 
-def select_tests(changes, tree, old_tree, config, entries):
-    """The tests to run, each with its reasons; the changed sources no test covers; the changes that need none."""
+def select_tests(changes, tree, old_tree, config, entries, by_file=None):
+    """The tests to run, each with its reasons; the changed sources no test covers; the changes that need none.
+    by_file: as in recorder()."""
     tests = test_files(tree)
     by_stem = tests_by_stem(tests)
     chosen, write, none, skipped = {}, [], [], {}
-    add = recorder(chosen, tree, tests)
+    add = recorder(chosen, tree, tests, by_file)
     for change in changes:
         change_tests(change, entries.get(change.path, {}), tree, old_tree, tests, by_stem, add, write, none, skipped)
     config_tests(changes, config, chosen)

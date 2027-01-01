@@ -9,7 +9,6 @@ import sys
 from . import proof, test_runners, tests_config
 from .config import section
 from .ledger import Ledger, content_of
-from .machine import as_list
 from .projects import TOOL
 from .several import HOW
 from .side import SideError, said
@@ -255,35 +254,45 @@ def ran_and_failed(side, clones, names):
     return found
 
 
+def saved_of(side, clone):
+    """({folder: command}, the folder as its line writes it, {tool: command}) of what is said of a project."""
+    files = (side.path(side.config['testsConfig']), learned(side, clone))
+    config = tests_config.of_project(files, project_of(clone))
+    written = {os.path.normpath(folder): folder for folder in config['runners']}
+    return {folder: config['runners'][written[folder]] for folder in written}, written, config['tools']
+
+
+def files_of(item):
+    """The test files an item of a list runs, as far as it says."""
+    return item.get('files') or [path for path in [item.get('path')] if path]
+
+
 def lines_that_failed(side, clones, failures):
-    """(what needs another line, as no_runner names it; the lines as they are; the commands guessed, "<file> =>
+    """(what may need another line, as no_runner names it; the lines as they are; the commands guessed, "<file> =>
     <command>") of these failed tests, by the last list: of each one, only the line of the project that made it, or,
-    when the flows guessed its command (no line holds its file), its file, which needs a line of its own."""
+    when the flows guessed its command (no line holds its file), its files."""
     names, lines, guessed = [], [], []
     for name in failures:
         clone, test = unlabel(clones, name)
         item = last_items(side, clone).get(test, {})
-        files = (side.path(side.config['testsConfig']), learned(side, clone))
-        config = tests_config.of_project(files, project_of(clone))
-        tool, path = item.get('tool', ''), item.get('path', '')
-        runners = {os.path.normpath(folder): folder for folder in config['runners']}
-        made = path and test_runners.nearest(path, [(one, config['runners'][runners[one]]) for one in runners])
-        if tool in config['tools']:
+        runners, written, tools = saved_of(side, clone)
+        tool = item.get('tool', '')
+        if tool in tools:
             names.append(label(clones, clone, TOOL + tool))
-            lines.append(label(clones, clone, f'{TOOL}{tool} => {config["tools"][tool]}'))
-        elif made and test_runners.command_of(test_runners.UNKNOWN + path, [made]) == test:
+            lines.append(label(clones, clone, f'{TOOL}{tool} => {tools[tool]}'))
+            continue
+        for path in files_of(item):
+            made = test_runners.nearest(path, [*runners.items()])
             names.append(label(clones, clone, path))
-            lines.append(label(clones, clone, f'{runners[made[0]]} => {made[1]}'))
-        elif path and not tool:
-            names.append(label(clones, clone, path))
-            guessed.append(label(clones, clone, f'{path} => {test}'))
+            if made and test_runners.command_of(test_runners.UNKNOWN + path, [made]) == test:
+                lines.append(label(clones, clone, f'{written[made[0]]} => {made[1]}'))
+            else:
+                guessed.append(label(clones, clone, f'{path} => {test}'))
     return list(dict.fromkeys(names)), list(dict.fromkeys(lines)), list(dict.fromkeys(guessed))
 
 
-def runner_wrong(clones, lines, files, old=(), guessed=()):
-    """Why these lines are not how one test file of each of these files runs; '' when they are. old: the lines that
-    failed, each of which needs another command; guessed: the commands the flows guessed and that failed, "<file> =>
-    <command>", which the new line may not give again."""
+def runner_wrong(clones, lines, files):
+    """Why these lines are not how one test file of each of these files runs; '' when they are."""
     given = {clone: [] for clone in clones}
     try:
         for line in lines:
@@ -295,16 +304,6 @@ def runner_wrong(clones, lines, files, old=(), guessed=()):
         why = test_runners.needs_shell(command)
         if why:
             return why
-    for name in old:
-        clone, line = unlabel(clones, name)
-        folder, command = test_runners.parse(line)
-        if dict(given[clone]).get(folder, command) == command:
-            return f'"{name}" is the line that failed: give another command of the same "{folder} => "'
-    for name in guessed:
-        clone, line = unlabel(clones, name)
-        path, _arrow, command = line.partition(' => ')
-        if test_runners.command_of(test_runners.UNKNOWN + path, given[clone]) == command:
-            return f'"{command}" is the command that failed for {path}: give the one the project runs it with'
     left = []
     for name in files:
         clone, path = unlabel(clones, name)
@@ -312,39 +311,47 @@ def runner_wrong(clones, lines, files, old=(), guessed=()):
             held = path in dict(given[clone])
         else:
             held = test_runners.command_of(test_runners.UNKNOWN + path, given[clone]) is not None
-            held = held or os.path.normpath(path) in dict(given[clone])  # a folder a guess ran whole (go test)
         if not held:
             left.append(name)
     return f'no line of these is for {", ".join(left)} ({HOW})' if left else ''
 
 
-def answer_wrong(side, clones, lines, data):
-    """Why these lines, which the person gave, are no other way to run a test of data: one that failed, or that waits
-    for its line; '' when they are. Each line has to hold one of them, and may leave the others, which may be the code;
-    the line or the command that failed is refused here too."""
-    failures, waiting = as_list(data.get('failures', [])), as_list(data.get('no_runner', []))
-    names, old, guessed = lines_that_failed(side, clones, failures)
-    for name in failures:
-        clone, test = unlabel(clones, name)
-        path = last_items(side, clone).get(test, {}).get('path')
-        names += [label(clones, clone, path)] if path else []
-    names = list(dict.fromkeys([*waiting, *names]))
-    if not names:
-        return 'no test with a file failed, and none waits for its line: answered is the result'
-    why = runner_wrong(clones, lines, [])
-    if why:
-        return why
-    given = {unlabel(clones, line)[0]: set() for line in lines}
+def same_way(side, clones, lines, failures):
+    """Why one of these lines gives no failed test another command; '' when each one does, for one of them at least:
+    the others may have failed for the code. A line counts for a test when it is the one of the nearest folder, with
+    what is said of the project already."""
+    wrong = runner_wrong(clones, lines, [])
+    if wrong:
+        return wrong
+    given = {clone: {} for clone in clones}
     for line in lines:
         clone, its = unlabel(clones, line)
-        given[clone].add(test_runners.parse(its)[0])
-        if all(runner_wrong(clones, [line], [name]) for name in names):
-            return f'"{line}" holds none of the tests that failed or wait for a line: {", ".join(names)}'
-    again = []
-    for name in [*as_list(data.get('wrong_line', [])), *old]:
-        clone, its = unlabel(clones, name)
-        again += [name] if test_runners.parse(its)[0] in given.get(clone, ()) else []
-    return runner_wrong(clones, lines, [], again, [*as_list(data.get('guessed', [])), *guessed])
+        given[clone].update([test_runners.parse(its)])
+    for line in lines:
+        clone, its = unlabel(clones, line)
+        folder, command = test_runners.parse(its)
+        runners, _written, tools = saved_of(side, clone)
+        runners = [*{**runners, **given[clone]}.items()]
+        same, nearer = [], []
+        for name in failures:
+            at, test = unlabel(clones, name)
+            item = last_items(side, clone).get(test, {}) if at == clone else {}
+            tool = item.get('tool', '')
+            if tool and folder == TOOL + tool:
+                same.append(tools.get(tool) == command)
+            for path in files_of(item):
+                wins = test_runners.nearest(path, runners)
+                if wins and wins[0] == folder:
+                    same.append(test_runners.command_of(test_runners.UNKNOWN + path, [wins]) == test)
+                elif test_runners.nearest(path, [(folder, command)]):
+                    nearer.append(wins[0])
+        if same and all(same):
+            return f'"{line}" is how it ran when it failed: give another command'
+        if not same and nearer:
+            return f'"{line}" changes nothing: the line of a nearer folder wins, "{nearer[0]} => "'
+        if not same:
+            return f'"{line}" is for none of the tests that failed: {", ".join(failures)}'
+    return ''
 
 
 def keep_runners(side, clones, lines):

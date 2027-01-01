@@ -204,20 +204,35 @@ class List(unittest.TestCase):
         )
 
     def test_each_file_of_a_guess_runs_by_its_line(self):
-        """One guess runs every test of a folder, or of a package: with a line, none of its files is left out."""
-        for changed, there, guessed, runners, by_line in cases('each_file_of_a_guess_runs_by_its_line'):
+        """One guess runs every test of a folder, or of a package: with a line, each file it was named for runs, the
+        runner of the package too when it is one of them, and none is left out."""
+        for case in cases('each_file_of_a_guess_runs_by_its_line'):
             self.setUp()
-            for name, text in there.items():
+            for name, text in case['there'].items():
                 self.write(name, text)
             marks.run_git(self.repo, 'add', '-A')
             marks.run_git(self.repo, 'commit', '-q', '--allow-empty', '-m', 'test: acme')
-            for name, text in changed.items():
+            for name, text in case['changed'].items():
                 self.write(name, text)
-            for config, tests in (({}, guessed), ({'runners': runners}, by_line)):
-                with self.subTest(changed=[*changed], config=config):
+            for config, tests in (({}, case['guessed']), ({'runners': case['runners']}, case['by_line'])):
+                with self.subTest(changed=[*case['changed']], config=config):
                     line = ('list', '--change-control', CONTROL, *self.config(config), '--json')
                     plan = json.loads(self.call(*line))
                     self.assertEqual(sorted(item['test'] for item in plan['run']), tests)
+
+    def test_a_test_with_any_name_runs_by_its_line(self):
+        """One the project names for a file, and one the person asks for."""
+        self.write('img/check_export.py', 'import unittest\n')
+        marks.run_git(self.repo, 'add', '-A')
+        marks.run_git(self.repo, 'commit', '-q', '-m', 'test: the export')
+        self.write('img/export.py', 'WIDTH = 3\n')
+        line = {'runners': {'img': 'box {path}'}}
+        named = {'paths': {'img/export.py': ['img/check_export.py']}}
+        for config, asked in (({**line, **named}, ()), (line, ('--asked', 'img/check_export.py'))):
+            with self.subTest(config=config):
+                line = ('list', '--change-control', CONTROL, *self.config(config), *asked, '--json')
+                plan = json.loads(self.call(*line))
+                self.assertEqual([item['test'] for item in plan['run']], ['box img/check_export.py'])
 
     def test_a_test_that_runs_only_in_its_image(self):
         """From a module the machine does not have to a pass by the line of the project: by runner-wrong, and by the
@@ -251,7 +266,7 @@ class List(unittest.TestCase):
                 token = machine.at_fix(name, data)
                 run = machine.done(token, ends, {})
                 self.assertEqual(run['state'], state)
-                with self.assertRaisesRegex(Refused, 'is the command that failed'):
+                with self.assertRaisesRegex(Refused, 'is how it ran when it failed'):
                     machine.done(run['token'], gives, {'runner': same})
                 run = machine.done(run['token'], gives, {'runner': line})
                 by_line = 'bash img/in-image.sh python3 -m unittest img/tests/test_size.py'
@@ -754,25 +769,6 @@ class Runners(unittest.TestCase):
             for value, found in cases(table):
                 with self.subTest(value=value):
                     self.assertEqual(several.many(value, starts), found)
-
-    def test_the_line_that_failed_needs_another(self):
-        """Another command, of the same folder or tool."""
-        for old, given, why in cases('the_line_that_failed_needs_another'):
-            files = ['tool:node'] if old[0].startswith('tool:') else ['web/a.ts']
-            with self.subTest(old=old, given=given):
-                said = tests_of.runner_wrong(['/w/a'], given, files, old)
-                self.assertEqual(bool(said), bool(why))
-                self.assertIn(why, said)
-
-    def test_a_guessed_command_needs_the_one_of_the_project(self):
-        """The line of its folder, never the same command again."""
-        guessed = ['tools/img/tests/test_export.py => python3 -m pytest tools/img/tests/test_export.py']
-        files = ['tools/img/tests/test_export.py']
-        for given, why in cases('a_guessed_command_needs_the_one_of_the_project'):
-            with self.subTest(given=given):
-                said = tests_of.runner_wrong(['/w/a'], given, files, (), guessed)
-                self.assertEqual(bool(said), bool(why))
-                self.assertIn(why, said)
 
     def test_a_line_holds_every_test_with_none(self):
         """In the clone it names, when there is more than one."""

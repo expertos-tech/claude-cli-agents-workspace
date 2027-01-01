@@ -65,7 +65,7 @@
         "say": "The dependencies of the project may not be installed in this clone: install them, or, when the project runs its tests elsewhere (its image, its script), runner-wrong with its command, before touching the code"
       },
       {
-        "when": ["No module named ", "ModuleNotFoundError", "command not found", "executable file not found", "cannot find package "],
+        "when": ["No module named ", "ModuleNotFoundError", "command not found", "executable file not found", "^run-record\\.py: \\S+: not found$", ": \\d+: \\S+: not found$", "cannot find package "],
         "say": "A module, a package or a program is missing where the test ran: it may be the environment, not the code. When the project runs its tests elsewhere (its image, its script), runner-wrong with its command, before touching the code; the test still failed"
       }
     ],
