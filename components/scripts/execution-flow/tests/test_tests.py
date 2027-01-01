@@ -192,8 +192,10 @@ class List(unittest.TestCase):
         """A changed test file of a kind the flows do not know asks for its runner and never leaves in silence; with a
         line, it runs by it. A fixture, a data file and a file of a folder of tests with no name of a test are none."""
         self.write('game/tests/test_player.gd', 'extends Node\n')
-        others = {'fixtures/test_level.gd': 'extends Node\n', 'data/test_map.gd': 'extends Node\n', 'helper.gd': ''}
-        for name, text in {**others, 'test_input.json': '{}\n', 'conftest.py': 'import os\n'}.items():
+        none = ('fixtures/test_level.gd', 'data/test_map.gd', 'helper.gd', 'setupTests.gd')
+        beside = ('test_player.gd.uid', 'test_player.gd.acme')
+        others = {'test_input.json': '{}\n', 'conftest.py': 'import os\n'}
+        for name, text in {**dict.fromkeys((*none, *beside), 'x\n'), **others}.items():
             self.write(f'game/tests/{name}', text)
         control = ('--change-control', CONTROL)
         plan = json.loads(self.call('list', *control, '--json'))
@@ -207,6 +209,25 @@ class List(unittest.TestCase):
         self.assertEqual((plan['no_runner'], plan['run'][0]['path']), ([], 'game/tests/test_player.gd'))
         self.assertEqual(self.call('run', '--', *plan['run'][0]['test'].split()), '1\n')
         self.call('left', *control, *runner)
+
+    def test_a_test_file_is_asked_for_its_runner_only_when_nothing_runs_it(self):
+        """In a folder data of the project it is a test; deleted, run by a command of the project, or none by its word,
+        it is not asked for."""
+        test = 'data/game/tests/test_player.gd'
+        self.write(test, 'extends Node\n')
+        self.write('data/game/player.gd', 'extends Node\n')
+        marks.run_git(self.repo, 'add', '-A')
+        marks.run_git(self.repo, 'commit', '-q', '-m', 'test: the player')
+        line = f'grep -c extends {test}'
+        self.write(test, 'extends Node\n# 2\n')
+        self.write('data/game/player.gd', 'extends Node\n# 2\n')
+        given, unasked = {'paths': {'data/game/player.gd': [line]}}, {'none': {'data/game/': 'made by a tool'}}
+        for config, run, asked in (({}, [], [test]), (given, [line], []), (unasked, [], [])):
+            with self.subTest(config=config):
+                plan = json.loads(self.call('list', '--change-control', CONTROL, *self.config(config), '--json'))
+                self.assertEqual(([item['test'] for item in plan['run']], plan['no_runner']), (run, asked))
+        os.remove(os.path.join(self.repo, test))
+        self.assertEqual(json.loads(self.call('list', '--change-control', CONTROL, '--json'))['no_runner'], [])
 
     def test_the_line_of_the_project_wins_over_the_guess(self):
         """A Python test of a folder with a runner line runs by that line, never by python3; with none, as before."""

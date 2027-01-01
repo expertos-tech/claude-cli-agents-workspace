@@ -143,8 +143,9 @@ it never holds the work.
   (`none`).
 - Every test file the work changed is in the list, whatever its kind: one named as a test (`files` in `config.json`)
   that no test of the list runs runs by the line of its folder or by its project, else its runner is asked
-  (`no_runner`), as for a file of a kind the flows do not know. A folder of tests alone makes no test, and a fixture or
-  a data file is none (`notTests`, `dataFolders`, a folder of fixtures).
+  (`no_runner`), as for a file of a kind the flows do not know. A folder of tests alone makes no test, and none is a
+  fixture, a data file (`notTests`, `dataFolders` inside a folder of tests), what a tool keeps beside a test
+  (`test_a.gd.uid`), nor what the project says needs none (`none`).
 - A test that puts the name of a file together (`identity-${id}.css`, `styles/*.css`) is found by the parts it writes. A
   changed file of a language that may have a test and needs none (a stylesheet), which no test names, is said in the
   list: a test that only reads what the build makes of it names nothing, and is asked for, or gets a line of the project.

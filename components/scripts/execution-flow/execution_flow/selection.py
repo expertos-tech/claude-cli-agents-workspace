@@ -87,13 +87,19 @@ def material(path, roles=()):
     return bool(named) or bool({'test', 'fixture'} & set(roles))
 
 
-def is_test_file(path, roles=()):
-    """Whether a file is a test: named as one (files), no test material that is none (notTests: a conftest, data), and
-    in no folder of fixtures or data (dataFolders, the role fixture). A folder of tests alone makes no test."""
+def is_test_file(path, files, roles=()):
+    """Whether a file is a test: named as one (files of the config), no test material that is none (notTests: a
+    conftest, data), not what a tool keeps beside a test (test_a.gd.uid, with test_a.gd in files, those of the
+    repository), and in no fixture (the role) nor folder of data inside one of tests (dataFolders). A folder of tests
+    alone makes no test."""
+    named, (beside, _last) = any_of(LISTS['files']), os.path.splitext(path)
     name, folders = os.path.basename(path), path.split('/')[:-1]
-    if 'fixture' in roles or set(folders) & set(LISTS['dataFolders']):
+    if not named.search(name) or any_of(LISTS['notTests']).search(name) or 'fixture' in roles:
         return False
-    return bool(any_of(LISTS['files']).search(name)) and not any_of(LISTS['notTests']).search(name)
+    if named.search(os.path.basename(beside)) and beside in files:
+        return False
+    top = next((at for at, one in enumerate(folders) if one in LISTS['folders']), len(folders))
+    return not set(folders[top:]) & set(LISTS['dataFolders'])
 
 
 def named_in(reasons, changes):

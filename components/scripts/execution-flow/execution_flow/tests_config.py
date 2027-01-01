@@ -207,7 +207,11 @@ def by_project(path, config):
     return [(where, test) for where, tests in config['paths'].items() if _is(path, where) for test in tests]
 
 
+def said_none(path, config):
+    """Why the project says a file needs no test; '' when it says nothing of it."""
+    return next((why for where, why in config['none'].items() if _is(path, where)), '')
+
+
 def needs_none(path, config):
     """Why a file needs no test; '' when it needs one."""
-    of_the_project = next((why for where, why in config['none'].items() if _is(path, where)), '')
-    return of_the_project or language_of(path, config).get('none', '')
+    return said_none(path, config) or language_of(path, config).get('none', '')
