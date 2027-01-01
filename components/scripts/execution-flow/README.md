@@ -141,6 +141,10 @@ it never holds the work.
   of a rule of a whole folder (`paths`, a line that ends in `/`; a command that is given the files, `{files}`, proves
   each of them, as a browser check of the examples that changed), a language of its own, and what needs no test
   (`none`).
+- Every test file the work changed is in the list, whatever its kind: one named as a test (`files` in `config.json`)
+  that no test of the list runs runs by the line of its folder or by its project, else its runner is asked
+  (`no_runner`), as for a file of a kind the flows do not know. A folder of tests alone makes no test, and a fixture or
+  a data file is none (`notTests`, `dataFolders`, a folder of fixtures).
 - A test that puts the name of a file together (`identity-${id}.css`, `styles/*.css`) is found by the parts it writes. A
   changed file of a language that may have a test and needs none (a stylesheet), which no test names, is said in the
   list: a test that only reads what the build makes of it names nothing, and is asked for, or gets a line of the project.

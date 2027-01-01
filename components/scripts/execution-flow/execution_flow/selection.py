@@ -87,6 +87,15 @@ def material(path, roles=()):
     return bool(named) or bool({'test', 'fixture'} & set(roles))
 
 
+def is_test_file(path, roles=()):
+    """Whether a file is a test: named as one (files), no test material that is none (notTests: a conftest, data), and
+    in no folder of fixtures or data (dataFolders, the role fixture). A folder of tests alone makes no test."""
+    name, folders = os.path.basename(path), path.split('/')[:-1]
+    if 'fixture' in roles or set(folders) & set(LISTS['dataFolders']):
+        return False
+    return bool(any_of(LISTS['files']).search(name)) and not any_of(LISTS['notTests']).search(name)
+
+
 def named_in(reasons, changes):
     """The changed paths these reasons name: a test kept only by doubt proves none of them."""
     found = set()

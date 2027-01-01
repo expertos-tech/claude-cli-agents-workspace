@@ -126,6 +126,18 @@ def command_for(options, lines):
     )
 
 
+def unlisted(options, report, tests):
+    """The changed test files no test of the list runs, each as a test of a file of no kind the flows know: it runs by
+    the line of its folder or by its project, else its runner is asked (no_runner), and never leaves in silence. tests:
+    the tests of the list; a file is run by one that is for it, never by one of its folder."""
+    listed = {*report['test_files'], *(selection.path_of(test, options.repo) for test in tests)}
+    return {
+        test_runners.UNKNOWN + one['path']
+        for one in report['changes']
+        if one['status'][0] != 'D' and one['path'] not in listed and selection.is_test_file(one['path'], one['roles'])
+    }
+
+
 def tests_of_callers(options, report, changes, files, how):
     """The tests of the code that calls what changed, which change-control names and does not list: ({test: (its path,
     the paths it is for, why)}, the callers with no test). how: command_for()."""
@@ -243,9 +255,10 @@ def choose(options):
         for_all = asked.pop(test_runners.command_of(test, runners), None)
         if for_all:
             asked[test] = (selection.path_of(test, options.repo), *for_all[1:])
-    for test in sorted({*named_by, *called, *given, *asked}):
+    alone = unlisted(options, report, {*named_by, *called, *given, *asked})
+    for test in sorted({*named_by, *called, *given, *asked, *alone}):
         path, reasons = selection.path_of(test, options.repo), named_by.get(test, [])
-        kept, left = selection.judge(reasons, changes, path, files)
+        kept, left = ([path], []) if test in alone else selection.judge(reasons, changes, path, files)
         why = ', '.join(f'{name} ({commit_of(options.repo, name)})' for name in kept)
         proven |= selection.named_in(reasons, changes) & set(kept)
         if not kept and test in called:

@@ -51,6 +51,8 @@
     "shortestLine": 12,
     "folders": ["test", "tests", "__tests__", "spec", "specs"],
     "files": ["^test[-_.]", "^conftest", "[-_.](test|spec)\\.", "Tests?\\."],
+    "notTests": ["^conftest", "\\.(json|jsonl|ya?ml|toml|ini|cfg|xml|csv|tsv|txt|md|rst|snap|golden|out|log|lock|png|jpe?g|gif|svg|ico|bin|dat|wav|ogg|mp3|tres|tscn|import)$"],
+    "dataFolders": ["fixtures", "fixture", "testdata", "__fixtures__", "__snapshots__", "data"],
     "suites": ["unittest discover", "\\btest[-_]\\*", "\\bpytest\\b", "--only\\b"],
     "notBuilt": ["(^|/)CHANGELOG\\.md$", "(^|/)docs/"],
     "ranNothing": ["No test matches the given testcase filter", "\\[no test files\\]", "^No test files found"],

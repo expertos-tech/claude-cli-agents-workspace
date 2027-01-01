@@ -188,6 +188,26 @@ class List(unittest.TestCase):
         self.call('list', *control, *self.config({'runners': {'web': 'npm test'}}), code=2)
         self.call('list', *control, *self.config({'runner': {}}), code=2)
 
+    def test_every_changed_test_file_is_in_the_list(self):
+        """A changed test file of a kind the flows do not know asks for its runner and never leaves in silence; with a
+        line, it runs by it. A fixture, a data file and a file of a folder of tests with no name of a test are none."""
+        self.write('game/tests/test_player.gd', 'extends Node\n')
+        others = {'fixtures/test_level.gd': 'extends Node\n', 'data/test_map.gd': 'extends Node\n', 'helper.gd': ''}
+        for name, text in {**others, 'test_input.json': '{}\n', 'conftest.py': 'import os\n'}.items():
+            self.write(f'game/tests/{name}', text)
+        control = ('--change-control', CONTROL)
+        plan = json.loads(self.call('list', *control, '--json'))
+        self.assertEqual(
+            (plan['verdict'], plan['run'], plan['no_runner']), ('no-runner', [], ['game/tests/test_player.gd'])
+        )
+        self.call('left', *control, code=1)
+        runner = self.config({'runners': {'game': 'grep -c extends {path}'}})
+        plan = json.loads(self.call('list', *control, *runner, '--json'))
+        self.assertEqual([item['test'] for item in plan['run']], ['grep -c extends game/tests/test_player.gd'])
+        self.assertEqual((plan['no_runner'], plan['run'][0]['path']), ([], 'game/tests/test_player.gd'))
+        self.assertEqual(self.call('run', '--', *plan['run'][0]['test'].split()), '1\n')
+        self.call('left', *control, *runner)
+
     def test_the_line_of_the_project_wins_over_the_guess(self):
         """A Python test of a folder with a runner line runs by that line, never by python3; with none, as before."""
         self.price(10)
