@@ -85,8 +85,10 @@
     ],
     "sends": ["(^|\\s)(publish|push|deploy|apply|upload|release create)(\\s|$)"],
     "notInACommand": [
-      "(^|\\s)(ba|da|z)?sh (.*\\s)?-\\w*c(\\s|$)", "(^|\\s)(python3?|npx) (-\\S+ )*-\\w*c(\\s|$)",
-      "(^|[\\s='\"])(~|/(?!\\w+:))", "(^|[\\s/='\"])\\.\\.([/\\s'\"]|$)", "(^|\\s)(publish|push|deploy|apply|upload)(\\s|$)"
+      "(^|\\s)((ba|da|z)?sh|python3?|npx) (-o \\S+ |-\\S+ )*-\\w*c(\\s|$)", "^[\\w.-]+: ",
+      "(^|[\\s='\"])(~|/(?!\\w+:))", "(^|[\\s/='\"])\\.\\.([/\\s'\"]|$)",
+      "^((?!test|jest|playwright).)*?(^|\\s)(publish|push|deploy|apply|upload)(?=\\s|$)",
+      "\\b(mvn|gradle)\\S* (.*\\s)?(publish|deploy|upload)(?=\\s|$)"
     ],
     "shortestLine": 3
   },

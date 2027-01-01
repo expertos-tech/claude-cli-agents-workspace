@@ -83,6 +83,12 @@ class Words(Workspace):
                 said = {'ok': not why, 'why': why, 'never': way == 'never'}
                 self.assertEqual(self.proof('asks-named', {'text': 'Tests.', 'data': data}), said)
 
+    def test_the_only_clone_is_in_front_of_no_test(self):
+        """Given with it, the test is kept without it, as the list names it; what is delivered stays as it is."""
+        asked = ['a => test: billing-api: npm test', 'b => deliver: billing-api: the package']
+        found = asks.kept({'data': {'clones': [self.clone], 'asked': asked}})
+        self.assertEqual((found['asked_tests'], found['deliveries']), (['npm test'], ['billing-api: the package']))
+
     def test_one_wrong_line_hides_no_other(self):
         """Every line is judged at once: what no second try takes makes the whole answer so, and all of it is said."""
         data = {'clones': [self.clone, os.path.join(self.root, '.work/clones/w/web')]}

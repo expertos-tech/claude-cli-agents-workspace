@@ -90,8 +90,10 @@ def left(side, run):
 
 
 def parse(run, lines):
-    """(the sentence, the kind, what) of each line; the sentence of a number is the one of asks."""
-    asks, found = as_list(run['data'].get('asks', [])), []
+    """(the sentence, the kind, what) of each line; the sentence of a number is the one of asks. A test is
+    without the name of its clone, when the work has only one."""
+    asks, found, clones = as_list(run['data'].get('asks', [])), [], as_list(run['data'].get('clones', []))
+    only = os.path.basename(clones[0]) + ': ' if len(clones) == 1 else ''
     for line in lines:
         match = LINE.fullmatch(str(line).strip())
         if not match:
@@ -101,7 +103,8 @@ def parse(run, lines):
             if not 0 < int(ask) <= len(asks):
                 raise ValueError(f'"{line}": there is no {ask} in asks')
             ask = asks[int(ask) - 1].partition('. ')[2]
-        found.append((plain(ask), match['kind'], plain(match['what'])))
+        what = plain(match['what'])
+        found.append((plain(ask), match['kind'], what.removeprefix(only) if match['kind'] == 'test' else what))
     return found
 
 
@@ -123,7 +126,8 @@ def test_wrong(clones, what):
     never = f'take "{more[0].strip()}" out of it' if more else needs_shell(name)
     if never:
         return Never(f'{why}: {never}')
-    return '' if any_of(section('hooks')['tests']).match(name.removeprefix('./')) else why
+    known = any_of(section('hooks')['tests']).match(name.removeprefix('./'))
+    return '' if known else f'{why} that is known here: give the command itself, as "npm run e2e", or none: <why>'
 
 
 def wrong(side, run, of_the_person=False):
