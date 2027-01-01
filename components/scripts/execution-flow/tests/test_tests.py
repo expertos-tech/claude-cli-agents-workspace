@@ -192,7 +192,14 @@ class List(unittest.TestCase):
         """A changed test file of a kind the flows do not know asks for its runner and never leaves in silence; with a
         line, it runs by it. A fixture, a data file and a file of a folder of tests with no name of a test are none."""
         self.write('game/tests/test_player.gd', 'extends Node\n')
-        none = ('fixtures/test_level.gd', 'helper.gd', 'setupTests.js', 'test_seed.sql', 'app-test.properties')
+        none = (
+            'fixtures/test_level.gd',
+            'helper.gd',
+            'setupTests.js',
+            'runTests.ts',
+            'test_seed.sql',
+            'app-test.properties',
+        )
         of_a_tool = ('test_player.gd.uid', 'test_player.gd.acme', 'acme.test.tfvars', '.env.test.example')
         others = {
             'test_in': '1\n',
@@ -244,7 +251,8 @@ class List(unittest.TestCase):
         plan = json.loads(self.call('list', '--change-control', CONTROL, *by_line, '--asked', inside, '--json'))
         self.assertEqual([item['test'] for item in plan['run']], [inside])
         os.remove(os.path.join(self.repo, test))
-        asked = ['game/tests/test-install', 'game/tests/test.gd']  # no extension, its shebang says it is code
+        # the first with no extension: its shebang says it is code
+        asked = ['game/tests/playerTest.gd', 'game/tests/test-install', 'game/tests/test.gd']
         for name in asked:
             self.write(name, '#!/usr/bin/env bash\n')
         plan = json.loads(self.call('list', '--change-control', CONTROL, '--json'))

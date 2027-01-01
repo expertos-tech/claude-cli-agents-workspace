@@ -52,7 +52,7 @@
     "folders": ["test", "tests", "__tests__", "spec", "specs"],
     "files": ["^test[-_.]", "^conftest", "[-_.](test|spec)\\.", "Tests?\\."],
     "onlyInFolders": ["^(?i:tests?|specs?)\\.[^.]+$"],
-    "notTests": ["^conftest", "^[a-z][A-Za-z0-9]*Tests?\\.", "^test_helper\\.exs$", "^\\.env", "\\.(conf|config|setup)\\.[^.]+$", "\\.(properties|env|runsettings|conf|jsonl|csv|tsv|rst|snap|golden|out|log|bin|dat|wav|ogg|mp3|tres|tscn|import|uid|meta)$"],
+    "notTests": ["^conftest", "^(setup|run)Tests?\\.", "^test_helper\\.exs$", "^\\.env", "\\.(conf|config|setup)\\.[^.]+$", "\\.(properties|env|runsettings|conf|jsonl|csv|tsv|rst|snap|golden|out|log|bin|dat|wav|ogg|mp3|tres|tscn|import|uid|meta)$"],
     "suites": ["unittest discover", "\\btest[-_]\\*", "\\bpytest\\b", "--only\\b"],
     "notBuilt": ["(^|/)CHANGELOG\\.md$", "(^|/)docs/"],
     "ranNothing": ["No test matches the given testcase filter", "\\[no test files\\]", "^No test files found"],
