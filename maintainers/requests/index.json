@@ -9648,8 +9648,8 @@
     {
       "kind": "request",
       "name": "tests-run-as-the-project-says",
-      "path": "maintainers/requests/to-do/tests-run-as-the-project-says.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/tests-run-as-the-project-says.md",
+      "status": "doing",
       "summary": "A test runs as its project says: a runner line wins over the guessed command, a wrong one is always correctable, every changed test file is listed, and close says what it could not delete",
       "keywords": [
         "runner",
@@ -9671,6 +9671,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2027-01-01T20:58:28Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "subject": "tools",
