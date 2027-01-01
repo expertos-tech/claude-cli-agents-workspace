@@ -43,7 +43,7 @@ The sections below are over both: they win where they differ.
 
 ## Ignore from the product skill
 
-- The flow (`bash scripts/flow.sh`, its tokens, its hooks, its release): the maintenance follows the procedure by hand.
+- The flow (`bash scripts/flow.sh`, its hooks, its way outside): the maintenance follows the procedure by hand.
 - Saving to `custom/requests/` or `custom/plans/`, the checkout or clone of `custom/` it writes in, and its commit and
   push: here the files go to `maintainers/` of a work clone of this repository (CAW rules).
 - The role of a separate Claude project (`rules/request-writing.md` "Role"): this session drafts from the repository

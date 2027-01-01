@@ -43,7 +43,7 @@ The sections below are over both: they win where they differ.
 
 ## Ignore from the product skill
 
-- The flow (`bash scripts/flow.sh`, its tokens, its hooks, its release): the maintenance follows the procedure by hand.
+- The flow (`bash scripts/flow.sh`, its hooks, its way outside): the maintenance follows the procedure by hand.
 - A bare name unknown to the index refused at once: here the lookup goes on in `.work/requests/` and `.work/notes/`
   ("CAW rules").
 - `custom/` and its commit and push; each move made in a temporary clone of `custom/` and pushed to its `developer` at

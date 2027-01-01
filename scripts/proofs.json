@@ -117,7 +117,7 @@
           "name": "execution-flow",
           "command": ["bash", "components/scripts/execution-flow/test-execution-flow.sh"],
           "accepts": "prefix",
-          "about": "The unit tests of execution-flow: the state machine and its tokens, the flows of the skills, the release of the person, and the tests of a change with its lint and its build. Its runner needs --tmp <folder>, an existing folder outside components/scripts/; more words (<module>.<Class>.<test>) count."
+          "about": "The unit tests of execution-flow: the state machine, what goes on outside the flow, the flows of the skills, and the tests of a change with its lint and its build. Its runner needs --tmp <folder>, an existing folder outside components/scripts/; more words (<module>.<Class>.<test>) count."
         },
         {
           "name": "shell-line",

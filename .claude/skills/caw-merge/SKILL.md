@@ -22,7 +22,7 @@ pushed by the clone's hooks (`scripts/caw-work.sh`).
 
 ## Ignore from the product skill
 
-- The flow (`bash scripts/flow.sh`, its tokens, its hooks, its release): the maintenance follows the procedure by hand.
+- The flow (`bash scripts/flow.sh`, its hooks, its way outside): the maintenance follows the procedure by hand.
 - The place of step 8 ("The request to dev") after phase 2: this repository is public, so the Execution block and the
   move to `dev` are written and committed in the clone right after the changelogs, before phase 1,
   where the review and the session's own reading of what leaves (`.claude/rules/security.md` "What never goes in")
