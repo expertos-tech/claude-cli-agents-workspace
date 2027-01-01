@@ -24,6 +24,7 @@ import re
 from . import contradictions
 from .config import any_of, section
 from .machine import as_list
+from .outside import Never
 from .several import ASK, HOW, PRINTED, many
 from .side import git, not_clean, said
 
@@ -105,19 +106,21 @@ def parse(run, lines):
 
 def test_wrong(clones, what):
     """Why this is no test the program runs; '' when it is: a file that is there, or a command of tests, alone. What
-    runs here asks nobody, so nothing else may come in it."""
+    runs here asks nobody, so nothing else may come in it: that, and what could not run, no second try takes (Never). A
+    command no pattern knows as one of tests is taken then."""
     name = what.partition(': ')[2] if len(clones) > 1 else what
     folders = clones if len(clones) == 1 else [one for one in clones if what.startswith(os.path.basename(one) + ': ')]
     if not folders:
-        return f'{what}: with more than one clone, "<clone>: <test>"'
+        return Never(f'{what}: with more than one clone, "<clone>: <test>"')
     if ' ' not in name:
         whole = os.path.realpath(os.path.join(folders[0], name))
         inside = whole.startswith(os.path.realpath(folders[0]) + os.sep)
-        return '' if inside and os.path.isfile(whole) else f'{name}: no such file in {folders[0]}'
-    tests = any_of(section('hooks')['tests'])
-    if any_of(LISTS['notInACommand']).search(name) or not tests.match(name.removeprefix('./')):
-        return f'{name}: neither a test file nor a command that only runs tests'
-    return ''
+        why = f'{name}: no such file in {folders[0]}; a command goes with what it runs, as "pytest tests"'
+        return '' if inside and os.path.isfile(whole) else Never(why)
+    why = f'{name}: neither a test file nor a command that only runs tests'
+    if any_of(LISTS['notInACommand']).search(name):
+        return Never(why)
+    return '' if any_of(section('hooks')['tests']).match(name.removeprefix('./')) else why
 
 
 def wrong(side, run, of_the_person=False):

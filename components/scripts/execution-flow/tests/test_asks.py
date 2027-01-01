@@ -4,6 +4,8 @@ kind, which holds the end of the work until it is read back.
 Run by ../test-execution-flow.sh, or by name: python3 -m unittest test_asks.Delivery (from this folder).
 """
 
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -16,9 +18,10 @@ sys.path[:0] = [os.path.join(HERE, '..'), HERE]
 
 from cases import cases  # noqa: E402
 from execution_flow import asks, flow, hooks, request_actions, tests_of  # noqa: E402
+from execution_flow.outside import Never  # noqa: E402
 from execution_flow.side import SideError  # noqa: E402
 from execution_flow.store import Store  # noqa: E402
-from test_workspace import FLOW, Workspace  # noqa: E402
+from test_workspace import FLOW, Workspace, program  # noqa: E402
 
 HEAD = 'a' * 40
 SENT = 'acme-ui 1.4.0-rc.1 in the feed'
@@ -67,6 +70,27 @@ class Words(Workspace):
         self.assertEqual(asks.left(self.side, run), ['Publish the package.', 'Rode os testes de contraste.'])
         run['data'].update(answered=['Publish the package.'], instructions='Deploy it to staging.')
         self.assertEqual(asks.left(self.side, run), ['Deploy it to staging.', 'Rode os testes de contraste.'])
+
+    def test_what_no_second_try_takes_as_a_test(self):
+        """What could not run, or brings more than tests: nobody is asked for what runs here. A command no pattern
+        knows is taken then."""
+        other = os.path.join(self.root, '.work/clones/w/web')
+        for name, clones, way in cases('what_no_second_try_takes_as_a_test'):
+            data = {'clones': [self.clone, other][:clones], 'asks': ['1. Tests.'], 'asked': f'1 => test: {name}'}
+            with self.subTest(name=name, clones=clones):
+                why = asks.wrong(self.side, {'text': 'Tests.', 'data': data})
+                self.assertEqual('right' if not why else 'never' if isinstance(why, Never) else 'once', way, why)
+                said = {'ok': not why, 'why': why, 'never': way == 'never'}
+                self.assertEqual(self.proof('asks-named', {'text': 'Tests.', 'data': data}), said)
+
+    def proof(self, name, run):
+        """What the machine is answered when it asks for a proof."""
+        with (
+            mock.patch.object(sys, 'stdin', io.StringIO(json.dumps({**self.run_of, **run}))),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            program().actions(self.side, ['request', 'proof', name])
+        return json.loads(out.getvalue())
 
     def test_each_answer_is_judged(self):
         """In the words of the person, with a test that is there or a command that only runs tests."""

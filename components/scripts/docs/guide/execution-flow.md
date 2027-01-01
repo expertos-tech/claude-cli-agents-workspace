@@ -145,6 +145,6 @@ The program that does what belongs to one workspace. It reads the run as JSON on
 | --- | --- |
 | `<program> commands` | `{"<action>": "<command>"}`: what to run or write for each action, with `{token}`, and `{<name>}` for what the flow keeps under it; asked once, at the start |
 | `<program> act <state>` | `{"result": "<result>", "data": {...}}`: it did a step of the program; `"outside": [...]` adds notes |
-| `<program> proof <name>` | `{"ok": true}` or `{"ok": false, "why": "<reason>"}` |
+| `<program> proof <name>` | `{"ok": true}` or `{"ok": false, "why": "<reason>"}`; `"never": true`: the same again is refused too |
 
 An example: `./execution-flow/tests/simulation/actions.py`.

@@ -28,6 +28,11 @@ BROKEN = (
 )
 
 
+class Never(str):
+    """Why a result is not proven, when no second try may take it: what it gives could not be done, or is more than it
+    says, and another answer of the step is always there."""
+
+
 def way_on(run, never=False):
     """What a session does after a refusal. run: the flow, when it is known; never: what was refused has no way
     outside."""

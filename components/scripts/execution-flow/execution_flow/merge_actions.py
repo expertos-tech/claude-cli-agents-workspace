@@ -8,7 +8,6 @@ import re
 import sys
 
 from . import commit_message, ending, next_request, tests_config
-from .asks import test_wrong
 from .config import any_of, section
 from .flow import END
 from .machine import as_list
@@ -141,9 +140,11 @@ def asked_open(side, run):
         still = bool(past.get('outside')) or past['state'] != END
         for name in as_list(past['data'].get('asked_tests', [])):
             clone, test = unlabel(as_list(past['data']['clones']), name)
-            if os.path.basename(clone) in now:
-                found[label(clones, now[os.path.basename(clone)], test)] = still
-    return [name for name, still in found.items() if still and not test_wrong(clones, name)]
+            at = now.get(os.path.basename(clone))
+            if at:
+                there = ' ' in test or os.path.isfile(os.path.join(at, test))
+                found[label(clones, at, test)] = still and there
+    return [name for name, still in found.items() if still]
 
 
 def list_tests(side, run):

@@ -8,6 +8,7 @@ import contextlib
 import datetime
 import importlib.util
 import io
+import itertools
 import json
 import os
 import subprocess
@@ -970,15 +971,15 @@ class Ending(Workspace):
 
     def test_a_test_asked_for_that_no_flow_proved_is_of_the_merge(self):
         """No changed file leads to it: the list of the merge and what the gate checks have it, by the last flow."""
-        asked, steps = 'npm run test:e2e', ('abc123', 'def456')
-        for case in cases('the_tests_asked_for_that_a_merge_lists'):
+        steps, commands = ('abc123', 'def456'), ('npm run test:e2e', 'npm run e2e')  # a pattern knows only the first
+        for asked, case in itertools.product(commands, cases('the_tests_asked_for_that_a_merge_lists')):
             data = {'work': 'w', 'clones': [self.clone], 'asked_tests': [asked, 'test/gone.test.ts']}
             for name, started, (state, notes) in zip(steps, '12', case['flows'], strict=False):
                 self.at(state, id=name, started=started, data=data, outside=notes)
             self.at('end', id='aaa111', started='3', data={**data, 'work': 'z'}, outside=['of another work'])
             run = {'skill': 'merge', 'data': {'work': 'w', 'clones': [self.clone]}}
             with (
-                self.subTest(why=case['why']),
+                self.subTest(why=case['why'], asked=asked),
                 mock.patch.object(merge_actions, 'list_all', return_value=('none', {'tests': []})) as listed,
                 mock.patch.object(merge_actions, 'bases', return_value={}),
                 mock.patch.object(merge_actions, 'changed', return_value=['a.py']),

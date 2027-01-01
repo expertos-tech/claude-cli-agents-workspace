@@ -9,7 +9,8 @@ outside the flow, with a note (outside.py). A step of the program that fails twi
 What belongs to one workspace (open a clone, list the tests, prove a commit) is a program given as input, the actions:
     <actions> act <state>      does the work of a state of the program; prints {"result": ..., "data": {...}}, and
                                "outside": [...] with what it leaves out of the flow, for the notes
-    <actions> proof <name>     checks a result; prints {"ok": true|false, "why": ...}
+    <actions> proof <name>     checks a result; prints {"ok": true|false, "why": ...}, and "never": true when the same
+                               again is refused too
     <actions> commands         what to run or write for each action a step authorizes: {"<action>": "<command>"},
                                with {token}, and {<name>} for what the flow keeps under it; asked once, at the start
 All read the run, as JSON, on the standard input. <actions> is a file, or a command line with its arguments.
@@ -216,7 +217,7 @@ class Machine:
             answer = self._call(dict(run, data={**run['data'], **data}), 'proof', proof)
             if answer.get('ok') is not True:
                 why = answer.get('why', 'no reason given')
-                raise Refused(f'{result} is not proven ({proof}): {why}', run, strict)
+                raise Refused(f'{result} is not proven ({proof}): {why}', run, strict or answer.get('never') is True)
 
     def _go(self, flow, run, goto, data):
         """To any step, outside the order of the flow, but one that only what the person asks for leads to."""

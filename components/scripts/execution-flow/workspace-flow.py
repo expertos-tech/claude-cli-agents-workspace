@@ -231,6 +231,8 @@ def diff(side, words):
 
 def actions(side, words):
     """What the machine asks: act <state>, proof <name>, commands."""
+    from execution_flow.outside import Never
+
     program, kind = actions_of(words[0]), words[1]
     given = json.load(sys.stdin)
     if kind == 'commands':
@@ -240,7 +242,7 @@ def actions(side, words):
     why = program.PROOFS[words[2]](side, given)
     if not isinstance(why, str):
         raise SideError(f'the proof {words[2]} answered {why!r}: a proof answers why it is not proven, or nothing')
-    return print(json.dumps({'ok': not why, 'why': why}))
+    return print(json.dumps({'ok': not why, 'why': why, 'never': isinstance(why, Never)}))
 
 
 def main():

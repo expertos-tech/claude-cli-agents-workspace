@@ -172,6 +172,18 @@ class Result(Shared):
         for _ in range(3):
             self.assertIn('is no step', self.refused('--goto', 'nowhere'))
 
+    def test_what_its_proof_never_takes_is_refused_every_time(self):
+        """It says so, whatever the result; another one goes on."""
+        never = {'ok': False, 'why': 'there is no such file', 'never': True}
+        self.answers(FREE_TEXT, **{'proof clone-clean-and-pushed': never})
+        self.to_test()
+        self.done('passed')
+        for _ in range(5):
+            said = self.refused('committed')
+            self.assertIn('there is no such file', said)
+            self.assertIn('never goes outside', said)
+        self.assertEqual(self.notes(), [])
+
     def test_what_only_the_person_asks_for_is_never_jumped_to(self):
         """A work started over, a request dropped: the refusal says which step asks, every time, and nothing is done."""
         self.to_test()

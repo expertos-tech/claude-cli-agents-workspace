@@ -290,6 +290,13 @@
     [{"hours": 0, "data": {"name": "other"}}, {}, "found"],
     [{"hours": 30}, {"start_over": "from zero"}, "ask"]
   ],
+  "what_no_second_try_takes_as_a_test": [
+    ["npm test", 1, "right"], ["test/contrast.test.ts", 1, "right"], ["billing-api: npm test", 2, "right"],
+    ["npm run e2e", 1, "once"], ["make test", 1, "once"], ["billing-api: npm run e2e", 2, "once"],
+    ["npm test", 2, "never"], ["test/gone.test.ts", 1, "never"], ["pytest", 1, "never"],
+    ["npm test && npm publish", 1, "never"], ["npm run e2e; rm -r a", 1, "never"], ["npm publish .", 1, "never"],
+    ["bash /tmp/test-x.sh", 1, "never"]
+  ],
   "only_what_the_person_asks_for": ["start-over", "drop-request", "fix-docker", "give-up"],
   "a_step_done_by_hand_keeps_its_lists": [
     ["request", "open-clone", "opened", {"work": "w", "branch": "feat/x"}, "find-asks"],
