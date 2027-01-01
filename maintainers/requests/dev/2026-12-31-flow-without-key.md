@@ -250,6 +250,8 @@ Done in one stage by `/caw-request`, as a loose request born in `doing` on `fix/
 - `a1e1d093` what the second return review found: one wrong line of that answer hid the next one, so a name with no
   clone could still be kept and hold a merge. Every line is judged at once, and the merge takes such a name for each
   clone where it can run. The common commands of a suite (`go test ./...`, `dotnet test -c Release`) are taken.
+- `eeab703f` the two small fixes of the third return review, which found no blocker: a word as `upload` is refused only as
+  what the command does, and the only clone of a work in front of a test is taken off.
 
 Decisions: target `both`, no rule specific to the maintenance (the owner, through `/caw-question`). AD-3 of the draft
 (raw commit and test denied forever) overridden: the same rule of two applies to them, since a denial with no end is the
@@ -275,7 +277,7 @@ commands, fixed in `fa27083a`, and the second one another way into it, fixed in 
 fails without it.
 
 Tests seen, at level 3 through the execution record: `test_machine`, `test_outside`, `test_workspace` and `test_asks` of
-`test-execution-flow.sh` on the content of `a1e1d093`; the one case of `test_tests` that changed on `32926239`; the
+`test-execution-flow.sh` on the content of `a1e1d093`, the last three again on `eeab703f`; the one case of `test_tests` that changed on `32926239`; the
 whole `test_tests` and `test_flow_command.py` on `29c85748`, their code unchanged since; all passed. Lint: ruff check and
 format of the changed Python, shellcheck and markdownlint of the changed shell and Markdown, passed in the stage. The
 validations of the merge: the closing board of `/caw-merge`.
