@@ -19,6 +19,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### A flow that never stops the work (minor)
+
+- Product: the flows need no key nor release; what they refuse twice goes on outside them and is named on the board, and
+  a request in progress resumes with no question; see [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: built with `/caw-request`; the layers and the proofs of the components name the way outside instead of
+  the release.
+
 ## [0.51.4] - 2026-12-31
 
 ### Product
@@ -153,7 +160,8 @@ Published within vm0.51.3.
 - Product: a file with brackets in its path counts as tested once its test is named.
 - Product: the commit step accepts a branch pushed with no upstream.
 - Product: the README and the guide say what `/merge` runs. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-- Maintenance: the documents of `/caw-merge` and `/caw-promote main` name the review of each step and the fourth question
+- Maintenance: the documents of `/caw-merge` and `/caw-promote main` name the review of each step and the fourth
+  question
   of the final review; the language links of the README open their pages on GitHub.
 
 ### Product
