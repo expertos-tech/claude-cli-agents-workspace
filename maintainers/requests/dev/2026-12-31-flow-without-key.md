@@ -214,3 +214,48 @@ on outside the flow, noted, and the next step is through the flow again. What we
 - **AD-9** `fix` over its limit no longer stops for the person in `/request` (over the third choice of the circuit breaker
   of `workspace/rules/models.md`, "Blocking"): the owner wants no human up to the merge, and the gate refuses what
   fails. The rule is updated with it.
+
+## Execution
+
+Done in one stage by `/caw-request`, as a loose request born in `doing` on `fix/flow-without-key`.
+
+- `a4db54fb` the component: `outside.py` in place of the release (`ask-free.py`, `free-flow.py`, `release.py` removed);
+  the machine takes any token of a run, refuses once and takes the same refusal again with a note, does a program step
+  by hand after two failures, and never goes outside in a flow with `"outside": false`; the facade and the hooks follow
+  the same rule, the gate, `merged` and `close` refused every time; the files of the flow read, never written; a heredoc
+  given to no shell, a file name and `bash -n` no longer a test; `/request` resumes with no question (`resume`), sends a
+  step over its limit to `stuck` and then `leave-unproven`, and leaves a barred test with no proof (`leave-barred`);
+  the notes reach the closing boards (`Outside:`). Tests: `test_outside.py` in place of `test_release.py`, and the
+  machine, workspace and simulation replays updated.
+- `1f207752` the product's skills, procedures, `AGENTS.md`, usage guide, circuit breaker, `flow.sh --help`, the
+  comment of `setup-claude.sh`, and the two deny rules of `flow.sh free` removed (`Edit(/.work/flow/**)` kept).
+- `69a1acb1` the three maintenance layers and `scripts/proofs.json` name the way outside.
+- `466af359` the request: target, type and keywords in the index; two rules aligned with what was built (the last reply
+  of `/new-request` says the notes; a delivery nobody read back never goes outside).
+- `646051c8`, `29c85748` the changelogs: the group "A flow that never stops the work (minor)" in both; the second commit
+  puts back old lines the first had rewrapped.
+
+Decisions: target `both`, no rule specific to the maintenance (the owner, through `/caw-question`). AD-3 of the draft
+(raw commit and test denied forever) overridden: the same rule of two applies to them, since a denial with no end is the
+dead end the owner asked to remove. Notes of a barred test and of a step left unproven are one per reason.
+
+Criteria:
+
+- AC-1 to AC-8, AC-10, AC-11, AC-13, AC-15 to AC-19: proven by `test_machine.py`, `test_outside.py` and
+  `test_workspace.py` (the cases of `cases.json`), and AC-11 also by the replay `left`, whose board shows the `Outside:`
+  line.
+- AC-9: proven by `test_flow_command.py` (no `flow.sh` deny rule, `Edit(/.work/flow/**)` kept) and a search of
+  `workspace/` and `components/scripts/` with no release, `free` or `ask` of a flow left.
+- AC-12: proven by the existing cases of the commit format (`--no-verify` and a message out of the format refused by
+  `run ... commit`), unchanged; the deny rules of secret files, the gate and the commit hooks unchanged (read).
+- AC-14: the modules of the component pass; `dead-ends.py` `lines`, `left` and `loose` passed in throwaway workspaces of
+  `build-workspace.sh`, by hand (not in the execution record); the texts read.
+
+Tests seen, at level 3 on `29c85748` through the execution record: `test-execution-flow.sh` `test_machine`,
+`test_outside`, `test_workspace`, `test_tests`, `test_asks`, and `test_flow_command.py`, all passed. Lint: ruff check and
+format of the changed Python, shellcheck and markdownlint of the changed shell and Markdown, passed in the stage. The
+validations of the merge: the closing board of `/caw-merge`.
+
+Warnings: none.
+
+Left: the translations of the changed docs (at the promotion); a live agent session on the new flow, not run.

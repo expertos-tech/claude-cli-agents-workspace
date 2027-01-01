@@ -1086,8 +1086,8 @@
     {
       "kind": "request",
       "name": "2026-12-31-flow-without-key",
-      "path": "maintainers/requests/doing/2026-12-31-flow-without-key.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/2026-12-31-flow-without-key.md",
+      "status": "dev",
       "summary": "The flows keep going with no key: refused twice, the work goes on outside the flow and comes back to it",
       "keywords": [
         "flow",
@@ -1109,11 +1109,23 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2027-01-01T17:30:08Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "target": "both",
       "ready": true,
-      "type": "fix"
+      "type": "fix",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "29c85748c21698aa04a7cdd90d9af43f878ed524"
+        }
+      ]
     },
     {
       "kind": "request",
