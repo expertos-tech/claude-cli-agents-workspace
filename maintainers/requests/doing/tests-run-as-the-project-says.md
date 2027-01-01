@@ -106,23 +106,35 @@ Why: another component, `workbranch`. Covers: BR-6, AC-6.
 - Open: acceptance criteria. Decided: AC-1 to AC-6, derived from the rules. Reason: the report brings the rules and one
   "done when".
 
+---
+
 ## Stopped — step1 — 2027-01-01
 
-Done: BR-1 to BR-4 and AC-1 to AC-4, proven by the tests of `test_tests.List` and `test_workspace.WrongLine`
-(`test_a_test_that_runs_only_in_its_image` goes from `No module named` to the pass by the line, in both flows).
+Built: the report of change-control has `test_files` (each test file chosen, its command and its reasons);
+`flow-tests.py` applies the runner line by the file (`of_the_project`, `command_for`), never by reading the guessed
+command; `tests_of.same_way` judges a line given after a failure, at `find-runner` and at `ask-person` (result `runner`,
+proof `runner-answered`); the signs of the environment are `tests.hints` of `execution-flow/config.json`.
 
-- The report of change-control has `test_files`: each test file chosen, its command and its reasons. `flow-tests.py`
-  applies the runner line by the file (`of_the_project`, `command_for`), never by reading the guessed command. A guess
-  that runs many files becomes one run per file named; it stays for the files no line holds.
-- After a failure, a line given has to change how one failed test runs (`tests_of.same_way`), at `find-runner` and at
-  `ask-person` (result `runner`, proof `runner-answered`); the other failures may be the code, and are left.
-- The signs of the environment are `tests.hints` of `execution-flow/config.json`; they only add words to the message.
+Criteria:
+
+- AC-1: proven, `test_the_line_of_the_project_wins_over_the_guess`, `test_each_file_of_a_guess_runs_by_its_line` and
+  `test_a_test_with_any_name_runs_by_its_line` of `test_tests.List`.
+- AC-2, AC-3 and AC-4: proven, `test_tests.List.test_a_test_that_runs_only_in_its_image` (from `No module named` to the
+  pass by the line, in both flows) and `test_workspace.WrongLine`.
+
+Commits: 7066f1db, 7bd215a7, 6f283fbe and 5836dc6b, in `fix/tests-run-as-the-project-says`.
+
+Decisions: after a failure, a line given has to change how at least one failed test runs; the others may have failed
+for the code, and are left (the README of execution-flow).
+
+Pending: `change-control/test-change-control.sh` did not run. In a Claude session the git guard refuses its fixture (a
+commit on `master`, `git update-ref --stdin` of repo-marks). In its place, the reports of the old and the new code were
+compared on 40 real commits: the same but for `test_files`.
 
 Review: the qa found one BLOCKER and the reviewer three, all corrected; then APPROVED, with no warning.
 
-Not proven: `change-control/test-change-control.sh`. In a Claude session the git guard refuses its fixture (a commit on
-`master`, `git update-ref --stdin` of repo-marks). In its place, the reports of the old and the new code were compared
-on 40 real commits: the same but for `test_files`.
+Tests: `bash components/scripts/execution-flow/test-execution-flow.sh --tmp <folder> <module>.<Class>.<test>`.
 
-For step2: the list is made in `choose()` of `flow-tests.py`; `change_control.selection.test_files()` gives only the
-kinds of `CODE_KINDS`, so a `.gd` is no test to it, and `selection.material()` takes it out of `changed` in silence.
+Next step must know: the list is made in `choose()` of `flow-tests.py`; `change_control.selection.test_files()` gives
+only the kinds of `CODE_KINDS`, so a `.gd` is no test to it, and `selection.material()` takes it out of `changed` in
+silence.
