@@ -129,16 +129,19 @@ def command_for(options, lines):
 def unlisted(options, report, tests, config, files):
     """The changed test files no test of the list runs, each as a test of a file of no kind the flows know: it runs by
     the line of its folder or by its project, else its runner is asked (no_runner), and never leaves in silence. tests:
-    the tests of the list; a file is run by one that is for it, never by one of its folder. The project may say that a
-    file is no test (none of its config)."""
-    listed = {*report['test_files'], *(selection.path_of(test, options.repo) for test in tests)}
+    the tests of the list; a file is run by one that names it, never by one of its folder. Only a file of code, or of a
+    kind change-control does not know (text), may be a test."""
+    may_be = {*of_change_control(options)[0].CODE_KINDS, 'text'}
+    listed = {*report['test_files'], *(path for test in tests for path in selection.files_in(test, options.repo))}
     return {
         test_runners.UNKNOWN + one['path']
         for one in report['changes']
         if one['status'][0] != 'D'
         and one['path'] not in listed
-        and selection.is_test_file(one['path'], files, one['roles'])
-        and not tests_config.said_none(one['path'], config)
+        and one['kind'] in may_be
+        and 'fixture' not in one['roles']
+        and selection.is_test_file(one['path'], files)
+        and not tests_config.never_a_test(one['path'], config)
     }
 
 
@@ -254,12 +257,12 @@ def choose(options):
     called, bare = tests_of_callers(options, report, changes, files, how)
     given, proven, gone = tests_of_config(options, config, changed, files, how)
     asked = tests_asked(options, how) if options.asked else {}
-    lines = [test for test in {*named_by, *called, *given} if test.startswith(test_runners.UNKNOWN)]
+    alone = unlisted(options, report, {*named_by, *called, *given, *asked}, config, files)
+    lines = [test for test in {*named_by, *called, *given, *alone} if test.startswith(test_runners.UNKNOWN)]
     for test in lines:  # the very command a line makes, asked for: one test, never two
         for_all = asked.pop(test_runners.command_of(test, runners), None)
         if for_all:
             asked[test] = (selection.path_of(test, options.repo), *for_all[1:])
-    alone = unlisted(options, report, {*named_by, *called, *given, *asked}, config, files)
     for test in sorted({*named_by, *called, *given, *asked, *alone}):
         path, reasons = selection.path_of(test, options.repo), named_by.get(test, [])
         kept, left = ([path], []) if test in alone else selection.judge(reasons, changes, path, files)

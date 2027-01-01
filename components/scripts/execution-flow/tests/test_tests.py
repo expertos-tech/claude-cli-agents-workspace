@@ -192,10 +192,10 @@ class List(unittest.TestCase):
         """A changed test file of a kind the flows do not know asks for its runner and never leaves in silence; with a
         line, it runs by it. A fixture, a data file and a file of a folder of tests with no name of a test are none."""
         self.write('game/tests/test_player.gd', 'extends Node\n')
-        none = ('fixtures/test_level.gd', 'data/test_map.gd', 'helper.gd', 'setupTests.gd')
-        beside = ('test_player.gd.uid', 'test_player.gd.acme')
-        others = {'test_input.json': '{}\n', 'conftest.py': 'import os\n'}
-        for name, text in {**dict.fromkeys((*none, *beside), 'x\n'), **others}.items():
+        none = ('fixtures/test_level.gd', 'helper.gd', 'setupTests.js', 'test_seed.sql', 'app-test.properties')
+        of_a_tool = ('test_player.gd.uid', 'test_player.gd.acme', 'acme.test.tfvars', '.env.test.example')
+        others = {'test_input.json': '{}\n', 'conftest.py': 'import os\n', 'Acme.Tests.csproj': '<Project/>\n'}
+        for name, text in {**dict.fromkeys((*none, *of_a_tool), ''), **others}.items():
             self.write(f'game/tests/{name}', text)
         control = ('--change-control', CONTROL)
         plan = json.loads(self.call('list', *control, '--json'))
@@ -211,9 +211,9 @@ class List(unittest.TestCase):
         self.call('left', *control, *runner)
 
     def test_a_test_file_is_asked_for_its_runner_only_when_nothing_runs_it(self):
-        """In a folder data of the project it is a test; deleted, run by a command of the project, or none by its word,
-        it is not asked for."""
-        test = 'data/game/tests/test_player.gd'
+        """In a folder data of the tests it is a test. Deleted, run by a command of the project (from its folder too) or
+        none by its word, it is not asked for; asked for by the command its line makes, it runs once."""
+        test = 'data/game/tests/data/test_player.gd'
         self.write(test, 'extends Node\n')
         self.write('data/game/player.gd', 'extends Node\n')
         marks.run_git(self.repo, 'add', '-A')
@@ -221,11 +221,21 @@ class List(unittest.TestCase):
         line = f'grep -c extends {test}'
         self.write(test, 'extends Node\n# 2\n')
         self.write('data/game/player.gd', 'extends Node\n# 2\n')
+        inside = 'env -C data/game grep -c extends tests/data/test_player.gd'
         given, unasked = {'paths': {'data/game/player.gd': [line]}}, {'none': {'data/game/': 'made by a tool'}}
-        for config, run, asked in (({}, [], [test]), (given, [line], []), (unasked, [], [])):
+        from_it = {'paths': {'data/game/player.gd': [inside]}}
+        for config, run, asked in (
+            ({}, [], [test]),
+            (given, [line], []),
+            (from_it, [inside], []),
+            (unasked, [], []),
+        ):
             with self.subTest(config=config):
                 plan = json.loads(self.call('list', '--change-control', CONTROL, *self.config(config), '--json'))
                 self.assertEqual(([item['test'] for item in plan['run']], plan['no_runner']), (run, asked))
+        by_line = self.config({'runners': {'data/game': 'env -C data/game grep -c extends {inside}'}})
+        plan = json.loads(self.call('list', '--change-control', CONTROL, *by_line, '--asked', inside, '--json'))
+        self.assertEqual([item['test'] for item in plan['run']], [inside])
         os.remove(os.path.join(self.repo, test))
         self.assertEqual(json.loads(self.call('list', '--change-control', CONTROL, '--json'))['no_runner'], [])
 

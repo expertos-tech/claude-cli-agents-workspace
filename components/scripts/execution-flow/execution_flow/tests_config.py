@@ -212,6 +212,13 @@ def said_none(path, config):
     return next((why for where, why in config['none'].items() if _is(path, where)), '')
 
 
+def never_a_test(path, config):
+    """Why a file is no test, whatever its name: the word of the project, or of a language whose files never have one
+    (what a build reads); '' when nothing says it."""
+    language = language_of(path, config)
+    return said_none(path, config) or ('' if language.get('tests') else language.get('none', ''))
+
+
 def needs_none(path, config):
     """Why a file needs no test; '' when it needs one."""
     return said_none(path, config) or language_of(path, config).get('none', '')

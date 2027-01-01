@@ -31,6 +31,14 @@ def path_of(command, repo):
     return ''
 
 
+def files_in(command, repo):
+    """The paths a test command may name, from the top of the repository or from a folder it names (env -C <folder>):
+    some are of no file."""
+    words = [word for word in command.split() if not word.startswith('-')]
+    folders = ['', *(word for word in words if os.path.isdir(os.path.join(repo, word)))]
+    return {path_of(command, repo), *(os.path.normpath(os.path.join(top, word)) for top in folders for word in words)}
+
+
 def covers(test, files):
     """The folder a test (a file, or a folder of tests) covers: its own, or the one above its tests folder."""
     folder = os.path.dirname(test) if test in files else test
@@ -87,19 +95,15 @@ def material(path, roles=()):
     return bool(named) or bool({'test', 'fixture'} & set(roles))
 
 
-def is_test_file(path, files, roles=()):
-    """Whether a file is a test: named as one (files of the config), no test material that is none (notTests: a
-    conftest, data), not what a tool keeps beside a test (test_a.gd.uid, with test_a.gd in files, those of the
-    repository), and in no fixture (the role) nor folder of data inside one of tests (dataFolders). A folder of tests
-    alone makes no test."""
+def is_test_file(path, files):
+    """Whether a file that may hold code is a test: named as one (files of the config), no test material that is none
+    (notTests: a conftest, data of a kind nobody knows), and not what a tool keeps beside a test (test_a.gd.uid, with
+    test_a.gd in files, those of the repository). A folder of tests alone makes no test."""
     named, (beside, _last) = any_of(LISTS['files']), os.path.splitext(path)
-    name, folders = os.path.basename(path), path.split('/')[:-1]
-    if not named.search(name) or any_of(LISTS['notTests']).search(name) or 'fixture' in roles:
+    name = os.path.basename(path)
+    if not named.search(name) or any_of(LISTS['notTests']).search(name):
         return False
-    if named.search(os.path.basename(beside)) and beside in files:
-        return False
-    top = next((at for at, one in enumerate(folders) if one in LISTS['folders']), len(folders))
-    return not set(folders[top:]) & set(LISTS['dataFolders'])
+    return not (named.search(os.path.basename(beside)) and beside in files)
 
 
 def named_in(reasons, changes):
