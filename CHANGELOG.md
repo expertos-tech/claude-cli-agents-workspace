@@ -160,8 +160,7 @@ Published within vm0.51.3.
 - Product: a file with brackets in its path counts as tested once its test is named.
 - Product: the commit step accepts a branch pushed with no upstream.
 - Product: the README and the guide say what `/merge` runs. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-- Maintenance: the documents of `/caw-merge` and `/caw-promote main` name the review of each step and the fourth
-  question
+- Maintenance: the documents of `/caw-merge` and `/caw-promote main` name the review of each step and the fourth question
   of the final review; the language links of the README open their pages on GitHub.
 
 ### Product
