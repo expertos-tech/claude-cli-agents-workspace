@@ -3,6 +3,7 @@
   "purpose": "Run a request: one that exists, or the free text the person typed.",
   "source": "workspace/rules/skills/request/procedure.md",
   "first": "identify",
+  "lists": ["repos", "clones", "asked_tests", "deliveries", "tests", "waiting", "explained", "learned", "unproven", "to_deliver", "proven", "not_delivered"],
   "states": {
     "identify": {
       "who": "program",
@@ -148,6 +149,7 @@
     },
     "start-over": {
       "who": "program",
+      "onlyAsked": true,
       "do": "Discard the work the person gave up and open a new clone of the same branch.",
       "allows": { "start-over": null },
       "results": { "opened": "find-step", "refused": "say-refused" },
@@ -403,6 +405,7 @@
     },
     "fix-docker": {
       "who": "ai",
+      "onlyAsked": true,
       "do": "Run the correction. Docker has to restart: say to the person that its containers stop, and only on a yes run it again with --yes. Exit 3: show the command it prints, for a terminal of the person, and wait until it ran.",
       "allows": { "fix-docker": null },
       "results": { "fixed": "publish-copy", "need-person": "ask-docker" }
@@ -455,6 +458,7 @@
     },
     "give-up": {
       "who": "program",
+      "onlyAsked": true,
       "do": "Take what the person no longer wants out of the deliveries.",
       "results": { "none": "find-record" },
       "saves": ["to_deliver", "not_delivered"]
@@ -540,6 +544,7 @@
     },
     "drop-request": {
       "who": "program",
+      "onlyAsked": true,
       "do": "Drop the request.",
       "allows": { "drop": null },
       "results": { "dropped": "end", "refused": "say-refused" }

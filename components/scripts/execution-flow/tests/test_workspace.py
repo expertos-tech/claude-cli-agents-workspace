@@ -800,6 +800,30 @@ class Barred(Workspace):
             self.assertEqual(request_actions.list_tests(self.side, run)['result'], 'none')
         self.assertEqual(listed.call_args.args[-1], ['a', 'z'])
 
+    def test_a_step_done_by_hand_gives_the_actions_what_they_read(self):
+        """One clone, as one --set gives it: the real list goes over the clone, not over the letters of its path."""
+        for skill, state, answer, given, to in cases('a_step_done_by_hand_keeps_its_lists'):
+            path = os.path.join(HERE, '..', 'flows', f'{skill}.json')
+            self.at(state, flow=path, step=1, visits={}, history=[], refused={}, broken=2, data={})
+            machine = Machine(Store(self.side.data))
+            with (
+                self.subTest(skill=skill, state=state),
+                mock.patch.object(Machine, '_advance', lambda _s, _f, run: run),
+            ):
+                run = machine.done('abc123-0', answer, {**given, 'clones': self.clone})
+                self.assertEqual(run['data']['clones'], [self.clone])
+                self.assertEqual(run['state'], to or run['state'])
+            if skill != 'request':
+                continue
+            empty = {name: [] for name in cases('the_parts_of_a_list')}
+            plan = {**empty, 'seconds': 0, 'apart': {'tests': 0, 'seconds': 0, 'unknown': 0}}
+            with (
+                mock.patch.object(tests_of, 'plan_of', return_value=plan) as listed,
+                mock.patch.object(request_actions, 'bases', return_value={self.clone: 'a1'}),
+            ):
+                self.assertEqual(request_actions.list_tests(self.side, run)['result'], 'none')
+            self.assertEqual([one.args[2] for one in listed.call_args_list], [self.clone])
+
     def two_listed(self, plans, **more):
         """(verdict, data, the calls) of the list of two clones, each with its plan."""
         empty = {name: [] for name in cases('the_parts_of_a_list')}
@@ -943,6 +967,32 @@ class Ending(Workspace):
                 self.assertTrue(all(one in board for one in case['with']), board)
                 self.assertFalse(any(one in board for one in case['without']), board)
                 self.assertNotRegex(board, r'\{\w+\}')
+
+    def test_a_test_asked_for_that_no_flow_proved_is_of_the_merge(self):
+        """No changed file leads to it: the list of the merge and what the gate checks have it, by the last flow."""
+        asked, steps = 'npm run test:e2e', ('abc123', 'def456')
+        for case in cases('the_tests_asked_for_that_a_merge_lists'):
+            data = {'work': 'w', 'clones': [self.clone], 'asked_tests': [asked, 'test/gone.test.ts']}
+            for name, started, (state, notes) in zip(steps, '12', case['flows'], strict=False):
+                self.at(state, id=name, started=started, data=data, outside=notes)
+            self.at('end', id='aaa111', started='3', data={**data, 'work': 'z'}, outside=['of another work'])
+            run = {'skill': 'merge', 'data': {'work': 'w', 'clones': [self.clone]}}
+            with (
+                self.subTest(why=case['why']),
+                mock.patch.object(merge_actions, 'list_all', return_value=('none', {'tests': []})) as listed,
+                mock.patch.object(merge_actions, 'bases', return_value={}),
+                mock.patch.object(merge_actions, 'changed', return_value=['a.py']),
+                mock.patch.object(merge_actions, 'target', return_value='origin/developer'),
+                mock.patch.object(merge_actions, 'with_config', return_value=[]),
+            ):
+                merge_actions.list_tests(self.side, run)
+                self.assertEqual(listed.call_args.args[-1], [asked] if case['open'] else [])
+                gate = merge_actions.test_option(self.side, run, self.clone)[1]
+                self.assertEqual(f"--asked '{asked}'" in gate, case['open'], gate)
+                self.assertNotIn('gone.test.ts', gate)
+            for name in steps:
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(os.path.join(self.side.data, 'runs', f'{name}.json'))
 
     def test_what_was_done_outside_reaches_both_boards(self):
         """The one of the work, from its own flow; the one of the merge, and its record, from every flow of the work."""

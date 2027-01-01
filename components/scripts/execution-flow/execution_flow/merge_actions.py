@@ -8,7 +8,9 @@ import re
 import sys
 
 from . import commit_message, ending, next_request, tests_config
+from .asks import test_wrong
 from .config import any_of, section
+from .flow import END
 from .machine import as_list
 from .request_actions import (
     allowed_barred,
@@ -29,7 +31,7 @@ from .request_actions import (
     tests_recorded,
 )
 from .side import SideError, git, not_clean, quoted, said, slug_of, unsettled
-from .tests_of import PROGRAM, answers_of_now, learned, list_all, with_config
+from .tests_of import PROGRAM, answers_of_now, label, learned, list_all, of_clone, unlabel, with_config
 
 ENTER = re.compile(r'gate --merge \S+ (?P<sha>[0-9a-f]{40})')
 AUDIT = re.compile(r'^audit: (?P<path>\S+)$', re.MULTILINE)
@@ -129,9 +131,24 @@ def bases(side, run):
     return {clone: target(side, clone) for clone in run['data']['clones']}
 
 
+def asked_open(side, run):
+    """The tests the person asked for that their flow may have left with no proof: it went outside, or did not end. No
+    changed file has to lead to one, so the list of the work would miss it. The last flow with a test decides, and a
+    file that is not there any more is no test."""
+    clones, found = run['data']['clones'], {}
+    now = {os.path.basename(clone): clone for clone in clones}
+    for past in ending.flows_of(side, [run['data']['work']]):
+        still = bool(past.get('outside')) or past['state'] != END
+        for name in as_list(past['data'].get('asked_tests', [])):
+            clone, test = unlabel(as_list(past['data']['clones']), name)
+            if os.path.basename(clone) in now:
+                found[label(clones, now[os.path.basename(clone)], test)] = still
+    return [name for name, still in found.items() if still and not test_wrong(clones, name)]
+
+
 def list_tests(side, run):
-    """The tests of all the work not proven yet."""
-    verdict, data = list_all(side, run['data']['clones'], bases(side, run), run['skill'])
+    """The tests of all the work not proven yet, with the ones asked for that no flow proved."""
+    verdict, data = list_all(side, run['data']['clones'], bases(side, run), run['skill'], asked_open(side, run))
     return result(verdict, **data, failures=[])
 
 
@@ -142,6 +159,9 @@ def test_option(side, run, clone):
     control = side.path(side.config['changeControl'])
     line = [sys.executable, '-I', '-B', PROGRAM, 'left', '--repo', clone, '--data', side.data]
     line += with_config(side, clone)
+    line += [
+        word for test in of_clone(run['data']['clones'], clone, asked_open(side, run)) for word in ('--asked', test)
+    ]
     return ['--test', quoted(*line, '--change-control', control, '--base', target(side, clone), '--by', run['skill'])]
 
 

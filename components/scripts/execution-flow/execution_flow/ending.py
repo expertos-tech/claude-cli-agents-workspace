@@ -114,10 +114,14 @@ def earlier(side, run):
     ]
 
 
+def flows_of(side, works):
+    """The flows that made these works, the oldest first."""
+    return [one for one in Store(side.data).all() if one['skill'] != 'merge' and one['data'].get('work') in works]
+
+
 def outside_of(side, works):
     """What the flows that made these works did outside their steps, or left with no proof."""
-    found = [one for one in Store(side.data).all() if one['skill'] != 'merge' and one['data'].get('work') in works]
-    return list(dict.fromkeys(line for one in found for line in one.get('outside', [])))
+    return list(dict.fromkeys(line for one in flows_of(side, works) for line in one.get('outside', [])))
 
 
 def board(name, values, *telemetry):

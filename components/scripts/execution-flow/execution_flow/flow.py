@@ -57,6 +57,8 @@ def problems(flow):
             found.append(f'{name}: maxVisits and over go together')
         found += [f'{name}: strict {one}, which is no result' for one in state.get('strict', []) if one not in results]
         found += [f'{name}: resets {to}, which does not exist' for to in state.get('resets', []) if to not in states]
+    saved = {name for state in states.values() for name in state.get('saves', [])}
+    found += [f'lists: {name}, which no step saves' for name in flow.get('lists', []) if name not in saved]
     if found:
         return found
     found = [f'{name}: never reached' for name in sorted(set(states) - reachable(states, first))]

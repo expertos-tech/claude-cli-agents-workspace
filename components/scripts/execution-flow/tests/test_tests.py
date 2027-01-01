@@ -587,6 +587,8 @@ class List(unittest.TestCase):
         self.call('run', '--', *FREIGHT.split())
         plan = json.loads(self.call('list', *control, '--json', *asked))
         self.assertEqual([item['test'] for item in plan['run']], ['grep -c price tax/price.py'])
+        self.call('left', *control)
+        self.assertIn('grep -c price', self.call('left', *control, *asked, code=1))  # what the gate of a merge runs
         self.write('README.md', '# The billing\n')
         plan = json.loads(self.call('list', *control, '--json', *asked))
         self.assertEqual(len(plan['run']), 2)

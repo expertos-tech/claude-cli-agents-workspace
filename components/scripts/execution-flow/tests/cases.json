@@ -290,6 +290,21 @@
     [{"hours": 0, "data": {"name": "other"}}, {}, "found"],
     [{"hours": 30}, {"start_over": "from zero"}, "ask"]
   ],
+  "only_what_the_person_asks_for": ["start-over", "drop-request", "fix-docker", "give-up"],
+  "a_step_done_by_hand_keeps_its_lists": [
+    ["request", "open-clone", "opened", {"work": "w", "branch": "feat/x"}, "find-asks"],
+    ["request", "open-request", "opened", {"work": "w", "branch": "feat/x"}, "find-step"],
+    ["request", "resume", "opened", {"work": "w", "branch": "feat/x"}, "find-step"],
+    ["new-request", "open-clone", "opened", {"work": "w", "branch": "docs/x", "request": "x.md"}, ""]
+  ],
+  "the_tests_asked_for_that_a_merge_lists": [
+    { "why": "its flow proved it", "flows": [["end", []]], "open": false },
+    { "why": "it was left with no proof", "flows": [["end", ["not proven, for the merge: npm run test:e2e: barred"]]], "open": true },
+    { "why": "a jump went past it", "flows": [["end", ["test: --goto commit"]]], "open": true },
+    { "why": "its flow did not end", "flows": [["test", []]], "open": true },
+    { "why": "a later flow proved it", "flows": [["test", ["test: --goto commit"]], ["end", []]], "open": false },
+    { "why": "a later flow left it", "flows": [["end", []], ["end", ["not proven, for the merge: x"]]], "open": true }
+  ],
   "each_record_asks_for_what_was_done_outside": [
     ["request", "write-stopped"], ["request", "update-draft"], ["merge", "write-execution"], ["merge", "write-record"]
   ],

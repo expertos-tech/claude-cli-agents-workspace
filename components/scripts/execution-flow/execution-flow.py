@@ -28,8 +28,8 @@ means the open flow of the session (CLAUDE_CODE_SESSION_ID).
 
 The flow is tried first and never stops the work. What a step refuses is refused once, with what it expects; the same
 again at that step is taken, or runs, outside the flow, and the flow keeps a note of it, shown by where and at the end.
---goto leads to any step by the same rule. A step of the program that fails twice is done by the session, which gives
-its result. A flow with "outside": false, a merge, has none of this.
+--goto leads to any step by the same rule, but to one only the person asks for. A step of the program that fails twice
+is done by the session, which gives its result. A flow with "outside": false, a merge, has none of this.
 
 Inputs:
   --data <dir>         where the runs are kept (<dir>/runs/<run>.json); created when missing
@@ -135,7 +135,7 @@ def show(seen, whole):
         'person': 'Ask the person, then give the answer: ',
         'program': 'The program itself failed at this step, not you; what you gave before was kept: ',
         'by hand': 'The program failed twice at this step. Do it yourself, by the commands of the workspace, then give '
-        'its result and what it leaves (again tries the program once more): ',
+        'its result and what it leaves, a path whole, from / (again tries the program once more): ',
     }
     print(f'DO     {"" if seen["state"] == flows.END else who[seen["who"]]}{seen["do"]}')
     if seen['stuck']:

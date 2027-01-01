@@ -68,6 +68,13 @@ def as_list(value):
     return value if isinstance(value, list) else [value]
 
 
+def shaped(flow, data):
+    """The data of an answer, each name of the "lists" of the flow as a list: one --set gives its value alone, and the
+    actions read a list."""
+    lists = flow.get('lists', [])
+    return {name: (as_list(value) if value else []) if name in lists else value for name, value in data.items()}
+
+
 def by_hand(run, state):
     """Whether this step of the program failed twice, so the session does it."""
     failed = state['who'] == 'program' and run['state'] != flows.END and run.get('broken', 0) > 1
@@ -119,6 +126,7 @@ class Machine:
         with self.store.locked(run_id):
             run = self._current(token)
             flow = flows.load(run['flow'])
+            data = shaped(flow, data)
             if goto:
                 return self._go(flow, run, goto, data)
             state = flow['states'][run['state']]
@@ -211,9 +219,12 @@ class Machine:
                 raise Refused(f'{result} is not proven ({proof}): {why}', run, strict)
 
     def _go(self, flow, run, goto, data):
-        """To any step, outside the order of the flow."""
+        """To any step, outside the order of the flow, but one that only what the person asks for leads to."""
         if goto not in flow['states']:
             raise Refused(f'{goto} is no step: {", ".join(flow["states"])}', run, never=True)
+        if flow['states'][goto].get('onlyAsked'):
+            ways = [name for name, state in flow['states'].items() if goto in state.get('results', {}).values()]
+            raise Refused(f'{goto} is only for what the person asks: {", ".join(ways)} leads there', run, never=True)
         why = f'{run["state"]} does not lead there by itself: its results do'
         if not self._passes(run, f'--goto {goto}', why):
             raise Refused(f'--goto {goto}: {why}', run)

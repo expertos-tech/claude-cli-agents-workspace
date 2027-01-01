@@ -58,10 +58,12 @@ The flow is tried first, and it never stops the work. Nobody asks for a key:
 - What a step refuses is refused once, with what the step expects. The same call again at that step runs, or its result is
   taken, outside the flow. `config.json`, `outside`, has both limits: `sameReason`, and `anyReason` for a refusal whose
   reason changes each time.
-- `done <token> --goto <state>` goes to any step, by the same rule.
+- `done <token> --goto <state>` goes to any step, by the same rule, but to one only the person asks for (`onlyAsked`: a
+  work started over, a request dropped, a delivery given up, the networks of Docker corrected).
 - Entering a step makes the flow strict again.
 - Each one leaves a note, shown by `where` and at the end as `OUTSIDE THE FLOW`, and in the closing board.
-- A merge has none of it, and its actions (`never`) never go outside in any flow.
+- A merge has none of it, and its actions (`never`) never go outside in any flow. It lists again every test with no
+  proof, and the tests the person asked for when their flow went outside or did not end.
 
 ## The exit codes
 
@@ -116,7 +118,7 @@ bash scripts/flow.sh done <token> settled
 ## A flow
 
 `first` names the first state, `never` lists what the skill never does, `outside: false` leaves it with no way
-outside, and `states` holds each step:
+outside, `lists` names what it always keeps as a list, and `states` holds each step:
 
 | Key | What it says |
 | --- | --- |
@@ -126,6 +128,7 @@ outside, and `states` holds each step:
 | `allows` | The actions the step authorizes; with a name, only on the targets the flow keeps under it (`"run-test": "tests"`) |
 | `needs` | What a result has to give (`--set`) |
 | `strict` | The results that never go outside the flow without their proof |
+| `onlyAsked` | Only what the person asks for leads here: `--goto` never does |
 | `proof` | The proof a result has to pass, asked of the actions; `quote-in-text` is made by the machine |
 | `saves` | What a step of the program leaves in the flow, for who reads it |
 | `clears` | What the flow kept that is no longer true once this step ends |

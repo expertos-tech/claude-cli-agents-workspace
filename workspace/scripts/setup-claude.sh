@@ -88,7 +88,7 @@ USAGE
 # (key=value) is refused by guard-bash (RECORD_WRITE_REASON), so the allowed rule only reads.
 # flow.sh runs the flows of /request, /merge and /new-request: each step authorizes what it runs (the tests of its list,
 # the commit of the clone, the Docker copy of the work). What a step refuses twice runs outside the flow, with a note,
-# and only a test or a commit does; the gate of a merge still needs the person's typed order.
+# and only those do; the gate of a merge still needs the person's typed order.
 # A test runs the code of the work, as aiwp-cmds.sh run does. The drafts of .work/requests/ and the
 # requests of custom/requests/ are written by the steps of those flows. run-record.py agent and agent-end only record a
 # subagent for the footer; execute-before-commit.sh only reads.

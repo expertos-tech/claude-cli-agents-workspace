@@ -3,6 +3,7 @@
   "purpose": "Write a request in to-do from the ideas of the person or from a plan. It never runs one.",
   "source": "workspace/rules/skills/new-request/procedure.md",
   "first": "identify",
+  "lists": ["clones", "problems"],
   "states": {
     "identify": {
       "who": "program",

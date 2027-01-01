@@ -172,6 +172,17 @@ class Result(Shared):
         for _ in range(3):
             self.assertIn('is no step', self.refused('--goto', 'nowhere'))
 
+    def test_what_only_the_person_asks_for_is_never_jumped_to(self):
+        """A work started over, a request dropped: the refusal says which step asks, every time, and nothing is done."""
+        self.to_test()
+        for step in cases('only_what_the_person_asks_for'):
+            for _ in range(5):
+                self.assertIn(f'{step} is only for what the person asks', self.refused('--goto', step))
+        self.assertIn('ask-resume leads there', self.refused('--goto', 'start-over'))
+        self.assertEqual(self.notes(), [])
+        self.now = json.loads(self.call('where', self.now['token'], '--json').stdout)
+        self.at('test')
+
     def test_a_strict_result_is_never_taken_without_its_proof(self):
         """A delivery nobody read back has an honest result of its own: failed."""
         self.answers(
