@@ -95,10 +95,11 @@ on outside the flow, noted, and the next step is through the flow again. What we
   `free` or `ask` is a usage error that names `where`.
 - **BR-10 What never goes outside.** The flow of `/merge` takes no outside path: its refusals stay refusals, and a step
   of its program that fails twice still tells the person, who typed `/merge` and is there. The actions of a merge (the
-  gate, the merge, `merged`, the close of the work) never go outside, in any flow, by a command or by a hook.
+  gate, the merge, `merged`, the close of the work) never go outside, in any flow, by a command or by a hook. Nor does a
+  delivery nobody read back: `delivered` needs its proof every time, and `failed` is the honest result.
 - **BR-11 What went outside is told.** The notes are kept in the run, shown by `where` and at the end as
-  `OUTSIDE THE FLOW` lines, and the closing board of `/request` and `/new-request` has an `Outside:` line with them. The
-  record of the work (the step's `## Stopped` section, or the draft) carries them, and `/merge` names them in its closing
+  `OUTSIDE THE FLOW` lines; the closing board of `/request` has an `Outside:` line with them, and the last reply of
+  `/new-request`, which has no board, says them. The record of the work (the step's `## Stopped` section, or the draft) carries them, and `/merge` names them in its closing
   board.
 - **BR-12 The protections stay.** The outside path frees only the order of the steps: the deny rules of secret files,
   the files of the flow written only by its program, the message format of a commit by the command of the flow, the

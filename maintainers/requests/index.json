@@ -1089,6 +1089,12 @@
       "path": "maintainers/requests/doing/2026-12-31-flow-without-key.md",
       "status": "doing",
       "summary": "The flows keep going with no key: refused twice, the work goes on outside the flow and comes back to it",
+      "keywords": [
+        "flow",
+        "execution-flow",
+        "request",
+        "autonomy"
+      ],
       "created": "2027-01-01",
       "since": "2027-01-01",
       "history": [
@@ -1105,7 +1111,9 @@
           "to": "doing"
         }
       ],
-      "ready": true
+      "target": "both",
+      "ready": true,
+      "type": "fix"
     },
     {
       "kind": "request",
