@@ -9677,6 +9677,13 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2027-01-01T20:59:03Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
         }
       ],
       "subject": "tools",
@@ -9694,7 +9701,13 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "doing",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "f0359702c63347ef41b03a3a87b55967bc404052"
+            }
+          ]
         },
         {
           "id": "step2",
