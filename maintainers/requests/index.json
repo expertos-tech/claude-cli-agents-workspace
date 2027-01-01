@@ -1139,6 +1139,13 @@
       "path": "maintainers/requests/doing/2027-01-01-flow-wait-for-the-person.md",
       "status": "doing",
       "summary": "The flow waits when the person asks it to",
+      "keywords": [
+        "flow",
+        "execution-flow",
+        "stop hook",
+        "wait",
+        "request"
+      ],
       "created": "2027-01-01",
       "since": "2027-01-01",
       "history": [
@@ -1155,7 +1162,12 @@
           "to": "doing"
         }
       ],
-      "ready": true
+      "subject": "rules",
+      "criticality": "medium",
+      "priority": "medium",
+      "target": "both",
+      "ready": true,
+      "type": "fix"
     },
     {
       "kind": "request",
