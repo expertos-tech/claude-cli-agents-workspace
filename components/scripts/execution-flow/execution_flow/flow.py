@@ -24,6 +24,11 @@ def targets(state):
     return [name for name in found if name != BACK]
 
 
+def goes_back(state):
+    """Whether a result of this state goes back to the one that led to it."""
+    return BACK in state.get('results', {}).values()
+
+
 def reachable(states, first):
     """The states a run may get to from the given one."""
     seen, queue = {first}, [first]

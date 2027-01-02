@@ -17,7 +17,8 @@ This command runs as a flow: a hook already started it when the person typed it,
 
 - Do the step (`DO`) with what it gives (`DATA`), only by what it authorizes (`MAY`), then make the call of `THEN` with
   the true result. The answer is the next step. Go on to the end without stopping: the turn ends only at a question for
-  the person, or at the end.
+  the person, at their wait (they answer that you wait for their next message: `wait`, then `wait-person`), or at the
+  end.
 - The steps the program did (`DONE`) are done: never do them again, nor by another command.
 - A question for the person goes through `/question`, with a recommendation; their answer is the result of that step.
 - The flow is always tried first, and it never stops the work. Refused: do what the answer says. Refused again for the

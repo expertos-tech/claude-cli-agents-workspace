@@ -79,12 +79,14 @@ class Case(unittest.TestCase):
     def at(self, state):
         self.assertEqual(self.now['state'], state)
 
-    def to_test(self):
+    def to_test(self, waits=False):
         self.start()
         self.done('work')
         self.done('named', 'words=fix-freight')
         self.done('written', *DRAFT)
         self.at('implement')
+        for result in ('need-person', 'wait', 'resumed') if waits else ():
+            self.done(result)
         self.done('done')
         self.at('test')
 
@@ -199,6 +201,40 @@ class FreeText(Case):
         self.at('ask-person')
         self.done('answered')
         self.at('implement')
+
+    def test_the_person_asks_to_wait_as_often_as_they_want(self):
+        """The turn ends there, and their next message goes to the step that asked, never to the question."""
+        self.start()
+        self.done('work')
+        self.done('named', 'words=fix-freight')
+        self.done('written', *DRAFT)
+        for _ in range(3):
+            self.at('implement')
+            self.done('need-person')
+            self.done('wait')
+            self.at('wait-person')
+            self.assertTrue(self.now['mayEndTurn'])
+            self.done('resumed')
+        self.at('implement')
+        self.done('need-person')
+        self.done('answered')
+        self.at('implement')
+
+    def test_a_question_after_a_wait_goes_back_to_its_own_step(self):
+        """The way back a wait kept is of that question only: one from another step takes its own. What the person says
+        is no new try of a step with a limit; a failure is."""
+        self.to_test(waits=True)
+        self.done('failed', 'failures=test_order', 'message=86 != 100')
+        self.at('fix')
+        for result in (('answered',), ('wait', 'resumed')):
+            self.done('need-person')
+            for one in result:
+                self.done(one)
+            self.at('fix')
+        for to in ('fix', 'stuck'):
+            self.done('fixed')
+            self.done('failed', 'failures=test_order', 'message=86 != 100')
+            self.at(to)
 
 
 class Token(Case):

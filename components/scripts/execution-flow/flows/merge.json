@@ -255,10 +255,15 @@
     },
     "ask-person": {
       "who": "person",
-      "do": "Ask what holds the work, with a recommendation. The person answers with how a test runs (a command, a script, an image): runner, as find-runner says it, \"<folder> => <command>\" with {path}, {inside} or {name} (several lines: one --set of the same name for each line, or one value with a line each); it is kept for the project, and the tests run again by it.",
-      "results": { "answered": "@back", "runner": "save-runner" },
+      "do": "Ask what holds the work, with a recommendation. An answer that settles it: answered. The person answers with how a test runs (a command, a script, an image): runner, as find-runner says it, \"<folder> => <command>\" with {path}, {inside} or {name} (several lines: one --set of the same name for each line, or one value with a line each); it is kept for the project, and the tests run again by it. One that asks to stop and wait for their next message (they will send the points one at a time, they will look first): wait; said before and still so: wait, with no question again.",
+      "results": { "answered": "@back", "runner": "save-runner", "wait": "wait-person" },
       "needs": { "runner": ["runner"] },
       "proof": { "runner": "runner-answered" }
+    },
+    "wait-person": {
+      "who": "person",
+      "do": "The person asked you to wait: end your turn, with no call. Once their next message is here: resumed, and the step that asked goes on with it.",
+      "results": { "resumed": "@back" }
     },
     "say-none": {
       "who": "ai",

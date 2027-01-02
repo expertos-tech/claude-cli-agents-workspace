@@ -261,6 +261,20 @@ class Flows(unittest.TestCase):
                 for state, results in case['onlyResults'].items():
                     self.assertEqual(sorted(states[state]['results']), results, state)
 
+    def test_the_person_may_ask_to_wait(self):
+        """In every flow; and only that wait is reached from a step that goes back, whose way back it keeps."""
+        for name in ('request', 'merge', 'new-request'):
+            states = flow.load(os.path.join(HERE, '..', 'flows', f'{name}.json'))['states']
+            with self.subTest(flow=name):
+                results = states['ask-person']['results']
+                self.assertLessEqual({'answered': '@back', 'wait': 'wait-person'}.items(), results.items())
+                self.assertLessEqual(set(results), {'answered', 'wait', 'runner'})
+                self.assertEqual(states['wait-person']['who'], 'person')
+                self.assertEqual(states['wait-person']['results'], {'resumed': '@back'})
+                back = {state for state, step in states.items() if flow.goes_back(step)}
+                pairs = {(state, to) for state in back for to in flow.targets(states[state]) if to in back}
+                self.assertEqual(pairs, {('ask-person', 'wait-person')})
+
     def test_a_long_list_runs_whole_or_stops(self):
         """At a merge the person is told what is left and how long it takes: all of it runs, or nothing enters."""
         states = flow.load(os.path.join(HERE, '..', 'flows', 'merge.json'))['states']
@@ -649,7 +663,7 @@ class WrongLine(Workspace):
         for name in ('request', 'merge'):
             state = flow.load(os.path.join(HERE, '..', 'flows', f'{name}.json'))['states']['ask-person']
             with self.subTest(flow=name):
-                self.assertEqual(state['results'], {'answered': '@back', 'runner': 'save-runner'})
+                self.assertLessEqual({'answered': '@back', 'runner': 'save-runner'}.items(), state['results'].items())
                 self.assertEqual(state['needs'], {'runner': ['runner']})
                 self.assertEqual(state['proof'], {'runner': 'runner-answered'})
         data = {'clones': [self.clone], 'runner': '. => N run {path}', 'failures': []}

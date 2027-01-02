@@ -1135,6 +1135,54 @@
     },
     {
       "kind": "request",
+      "name": "2027-01-01-flow-wait-for-the-person",
+      "path": "maintainers/requests/dev/2027-01-01-flow-wait-for-the-person.md",
+      "status": "dev",
+      "summary": "The flow waits when the person asks it to",
+      "keywords": [
+        "flow",
+        "execution-flow",
+        "stop hook",
+        "wait",
+        "request"
+      ],
+      "created": "2027-01-01",
+      "since": "2027-01-01",
+      "history": [
+        {
+          "at": "2027-01-01T23:07:13Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2027-01-01T23:07:13Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        },
+        {
+          "at": "2027-01-01T23:31:01Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
+        }
+      ],
+      "subject": "rules",
+      "criticality": "medium",
+      "priority": "medium",
+      "target": "both",
+      "ready": true,
+      "type": "fix",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "1fee570b39f01367541b1c25a59f1323c43845be"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "accordion-motion",
       "path": "maintainers/requests/main/accordion-motion.md",
       "status": "main",

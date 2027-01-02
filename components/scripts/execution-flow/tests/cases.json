@@ -135,6 +135,7 @@
   "the_turn_ends_at_the_person_or_at_the_end": [
     ["implement", true],
     ["ask-person", false],
+    ["wait-person", false],
     ["end", false]
   ],
   "the_turn_ends_while_a_task_works": [
@@ -852,6 +853,7 @@
   "where_the_work_goes_on": [
     [["find-asks", "name-asks"], ["x => deliver: y"], "implement"],
     [["find-asks", "name-asks", "ask-person", "name-asks"], ["x => test: npm test"], "implement"],
+    [["find-asks", "name-asks", "ask-person", "wait-person", "name-asks"], ["x => test: npm test"], "implement"],
     [["commit", "implement"], ["x => deliver: y"], "implement"],
     [["ask-warnings"], ["x => test: npm test", "x => deliver: y"], "tests"],
     [["ask-warnings"], ["x => deliver: y"], "copy"],

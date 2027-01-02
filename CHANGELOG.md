@@ -19,6 +19,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### The flow waits when the person asks it to (patch)
+
+- Product: a person who asks a flow to wait is waited for, with no loop of the Stop hook; see
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: built with `/caw-request`; nothing changes in the maintenance, which follows its procedures by hand,
+  with no flow.
+
 ## [0.52.0-rc.1] - 2027-01-01
 
 **A flow that never stops the work**.
